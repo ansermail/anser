@@ -37,26 +37,16 @@ function errorText(error: unknown) {
   const code = error instanceof Error ? error.message : String(error);
   switch (code) {
     case "associationDenied":
-      return t(
-        "macOS did not complete the change. Refresh to check the actual association.",
-      );
+      return t("file.association.macosNotCompleteChange");
     case "associationBusy":
     case "associationPending":
-      return t(
-        "macOS is still processing the change. Refresh to check the actual association.",
-      );
+      return t("file.association.macosStillProcessingChange");
     case "associationNoPrevious":
-      return t(
-        "No previous default application is recorded. Change it with Open With in Finder.",
-      );
+      return t("file.association.noPreviousDefaultApplication");
     case "associationApplicationChanged":
-      return t(
-        "The selected application is no longer available. Refresh and choose again.",
-      );
+      return t("file.association.selectedApplicationNoLonger");
     default:
-      return t(
-        "Could not read or change the default application. Refresh and try again.",
-      );
+      return t("file.association.readChangeDefaultApplication");
   }
 }
 export function FileAssociations() {
@@ -148,7 +138,7 @@ export function FileAssociations() {
         checked
       )
         throw new Error("associationPending");
-      toast.success(t("Default application updated."));
+      toast.success(t("file.association.defaultApplicationUpdated"));
     } catch (e) {
       if (live.current) {
         setError(errorText(e));
@@ -175,7 +165,7 @@ export function FileAssociations() {
       await call("set_default_mail_client");
       const { mailClient: actual } = await read();
       if (!actual.isDefault) throw new Error("associationDenied");
-      toast.success(t("Anser is now the default mail app."));
+      toast.success(t("file.association.anserDefaultMailApp"));
     } catch (e) {
       if (live.current) {
         setError(errorText(e));
@@ -189,7 +179,7 @@ export function FileAssociations() {
   function openDefaultApps() {
     void call("open_file_association_settings").catch((cause) =>
       toast.error(
-        t("Could not open system settings: {value0}", {
+        t("file.association.openSystemSettingsFailed", {
           value0: String(cause),
         }),
       ),
@@ -211,13 +201,14 @@ export function FileAssociations() {
         currentId: "",
         isDefault: false,
       }));
-  const mailApplication = mailClient.currentName || t("Not associated");
+  const mailApplication =
+    mailClient.currentName || t("file.association.notAssociated");
   return (
     <Card className="system-defaults-card">
       <CardHeader>
-        <CardTitle>{t("System default apps")}</CardTitle>
+        <CardTitle>{t("file.association.systemDefaultApps")}</CardTitle>
         <CardDescription>
-          {t("Anser opens EML, EMLX and MSG files in read-only mode.")}
+          {t("file.association.anserOpensEmlEmlx")}
         </CardDescription>
         <CardAction>
           <Button
@@ -228,8 +219,12 @@ export function FileAssociations() {
             onClick={() => void refresh()}
           >
             <RefreshCw className={refreshing ? "animate-spin" : ""} />
-            <ButtonLabel reserve={[t("Refresh"), t("Refreshing…")]}>
-              {refreshing ? t("Refreshing…") : t("Refresh")}
+            <ButtonLabel
+              reserve={[t("common.refresh"), t("file.association.refreshing")]}
+            >
+              {refreshing
+                ? t("file.association.refreshing")
+                : t("common.refresh")}
             </ButtonLabel>
           </Button>
         </CardAction>
@@ -237,14 +232,12 @@ export function FileAssociations() {
       <CardContent className="flex flex-col gap-4">
         {!enabled && (
           <p className="text-sm text-muted-foreground">
-            {t("Sample mode does not read or change system file associations.")}
+            {t("file.association.sampleModeNotRead")}
           </p>
         )}
         {data.busy && (
           <p className="text-sm" role="status">
-            {t(
-              "macOS is still processing the change. Refresh to check the actual association.",
-            )}
+            {t("file.association.macosStillProcessingChange")}
           </p>
         )}
         {error && (
@@ -255,21 +248,23 @@ export function FileAssociations() {
         {enabled && (
           <div className="system-default-mail">
             <div className="grid min-w-0 gap-1">
-              <h3 className="text-sm font-semibold">{t("Default mail app")}</h3>
+              <h3 className="text-sm font-semibold">
+                {t("file.association.defaultMailApp")}
+              </h3>
               <p className="text-sm leading-snug text-muted-foreground [overflow-wrap:anywhere]">
                 {windows
-                  ? t(
-                      "Windows manages the default mail app. Open default app settings to choose Anser.",
-                    )
+                  ? t("file.association.windowsManagesDefaultMail")
                   : mailApplication}
               </p>
             </div>
             {windows ? (
               <Button variant="outline" size="sm" onClick={openDefaultApps}>
-                {t("Open Windows default apps")}
+                {t("file.association.openWindowsDefaultApps")}
               </Button>
             ) : mailClient.isDefault ? (
-              <Badge variant="secondary">{t("Already default")}</Badge>
+              <Badge variant="secondary">
+                {t("file.association.alreadyDefault")}
+              </Badge>
             ) : (
               <Button
                 variant="default"
@@ -279,11 +274,14 @@ export function FileAssociations() {
                 onClick={() => void setDefaultMailClient()}
               >
                 <ButtonLabel
-                  reserve={[t("Set as default mail app"), t("Setting…")]}
+                  reserve={[
+                    t("file.association.setDefaultMailApp"),
+                    t("file.association.setting"),
+                  ]}
                 >
                   {mailClientBusy
-                    ? t("Setting…")
-                    : t("Set as default mail app")}
+                    ? t("file.association.setting")
+                    : t("file.association.setDefaultMailApp")}
                 </ButtonLabel>
               </Button>
             )}
@@ -291,16 +289,19 @@ export function FileAssociations() {
         )}
         {enabled && !data.supported && !windows && (
           <p className="text-xs text-muted-foreground">
-            {t("File association settings are currently available on macOS.")}
+            {t("file.association.settingsCurrentlyAvailableMacos")}
           </p>
         )}
         {!!items.length && (
           <>
             {enabled && <Separator />}
-            <section className="grid gap-2" aria-label={t("Mail files")}>
+            <section
+              className="grid gap-2"
+              aria-label={t("file.association.mailFiles")}
+            >
               <div className="system-file-row text-sm font-semibold">
-                <h3>{t("Mail files")}</h3>
-                <span>{t("Default application")}</span>
+                <h3>{t("file.association.mailFiles")}</h3>
+                <span>{t("file.association.defaultApplication")}</span>
               </div>
               <div>
                 {items.map((item) => (
@@ -318,14 +319,14 @@ export function FileAssociations() {
                       id={`file-association-app-${item.extension}`}
                       className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]"
                     >
-                      {item.currentName || t("Not associated")}
+                      {item.currentName || t("file.association.notAssociated")}
                     </span>
                     <Switch
                       id={`file-association-${item.extension}`}
                       className="justify-self-end"
                       checked={item.isDefault}
                       disabled={disabled}
-                      aria-label={t("Open {extension} files with Anser", {
+                      aria-label={t("file.association.openFilesAnser", {
                         extension: `.${item.extension}`,
                       })}
                       aria-describedby={`file-association-app-${item.extension}`}

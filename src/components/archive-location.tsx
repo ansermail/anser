@@ -71,16 +71,13 @@ export function ArchiveLocation({
     if (request.current || !native || isDemo()) return;
     if (
       !(await askConfirmation({
-        title: t("Move local archives?"),
-        description: t(
-          "Original messages and attachments will move to {value0}. After verification, the location switches and migrated files at the old location are cleaned up. Accounts, indexes and settings stay on this computer. Keep external disks connected.",
-          {
-            value0: parent
-              ? `${parent}/Anser-Archive/archive`
-              : status?.defaultPath,
-          },
-        ),
-        action: t("Start migration"),
+        title: t("archive.location.moveLocalArchives"),
+        description: t("archive.location.originalMessagesAttachmentsMove", {
+          value0: parent
+            ? `${parent}/Anser-Archive/archive`
+            : status?.defaultPath,
+        }),
+        action: t("archive.location.startMigration"),
       }))
     )
       return;
@@ -95,9 +92,7 @@ export function ArchiveLocation({
       if (live.current) {
         setStatus(result);
         onChanged();
-        toast.success(
-          t("Archive location updated. Originals and attachments migrated."),
-        );
+        toast.success(t("archive.location.migrationComplete"));
       }
     } catch (e) {
       if (live.current) {
@@ -116,7 +111,7 @@ export function ArchiveLocation({
     const selected = await open({
       directory: true,
       multiple: false,
-      title: t("Select an archive disk or folder"),
+      title: t("archive.location.selectArchiveDiskFolder"),
     });
     if (typeof selected === "string") await move(selected);
   }
@@ -142,7 +137,7 @@ export function ArchiveLocation({
       <div
         className="flex flex-col gap-4"
         role="group"
-        aria-label={t("Archive management")}
+        aria-label={t("archive.location.archiveManagement")}
       >
         {children && (
           <div className="storage-actions flex-wrap">{children}</div>
@@ -150,7 +145,7 @@ export function ArchiveLocation({
         <Separator />
         <div className="settings-archive-location">
           <div className="min-w-0">
-            <h4>{t("Storage location")}</h4>
+            <h4>{t("archive.location.storageLocation")}</h4>
             <div className="min-w-0 text-xs text-muted-foreground">
               {status ? (
                 <ArchivePath
@@ -160,7 +155,7 @@ export function ArchiveLocation({
               ) : error && initialPath ? (
                 <ArchivePath path={initialPath} />
               ) : (
-                t("Reading archive location…")
+                t("archive.location.readingArchiveLocation")
               )}
             </div>
           </div>
@@ -177,7 +172,7 @@ export function ArchiveLocation({
               onClick={() => void select()}
             >
               <HardDrive data-icon="inline-start" />
-              {t("Change archive location")}
+              {t("archive.location.changeArchiveLocation")}
             </Button>
             {status?.external && (
               <Button
@@ -185,7 +180,7 @@ export function ArchiveLocation({
                 disabled={busy || status.migrating || !status.available}
                 onClick={() => void move("")}
               >
-                {t("Restore default location")}
+                {t("archive.location.restoreDefaultLocation")}
               </Button>
             )}
             <Button
@@ -198,11 +193,11 @@ export function ArchiveLocation({
               }
             >
               <FolderOpen data-icon="inline-start" />
-              {t("Open storage location")}
+              {t("archive.location.openStorageLocation")}
             </Button>
             <TaskRefreshButton
               iconOnly
-              label={t("Refresh archive location")}
+              label={t("archive.location.refreshArchiveLocation")}
               onRefresh={reload}
             />
           </div>
@@ -214,9 +209,7 @@ export function ArchiveLocation({
         )}
         {status?.external && (
           <p className="text-sm text-muted-foreground">
-            {t(
-              "Keep the archive disk connected. The message list remains available when disconnected; original access, backups and saving pause without falling back to this computer.",
-            )}
+            {t("archive.location.keepArchiveDiskConnected")}
           </p>
         )}
         {(busy || status?.migrating) && (
@@ -227,34 +220,30 @@ export function ArchiveLocation({
               }
             />
             <p className="text-sm text-muted-foreground">
-              {t("Migrating & verifying: ")}
+              {t("archive.location.migratingVerifying")}
               {status?.completed || 0} / {status?.total || 0}{" "}
-              {t(" originals. The location switches when complete.")}
+              {t("archive.location.originalsLocationSwitchesComplete")}
             </p>
           </div>
         )}
         {status?.cleanupPending && (
           <Alert>
             <AlertDescription>
-              {t(
-                "The new location holds all originals. Some files at the old location still need cleanup. Connect the disks to continue.",
-              )}
+              {t("archive.location.newLocationHoldsOriginals")}
               <Button
                 variant="outline"
                 size="sm"
                 disabled={busy || status.migrating}
                 onClick={() => void cleanup()}
               >
-                {t("Continue cleanup at old location")}
+                {t("archive.location.continueCleanupOldLocation")}
               </Button>
             </AlertDescription>
           </Alert>
         )}
         {(!native || isDemo()) && (
           <p className="text-sm text-muted-foreground">
-            {t(
-              "Web previews and sample mailboxes do not migrate local files. Choose a location in the desktop app.",
-            )}
+            {t("archive.location.webPreviewsSampleMailboxes")}
           </p>
         )}
       </div>

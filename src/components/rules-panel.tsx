@@ -1,4 +1,4 @@
-import { calendarLocale, t } from "@/lib/i18n";
+import { calendarLocale, t, type TranslationKey } from "@/lib/i18n";
 import { useConfirmation } from "@/hooks/use-confirmation";
 import {
   Empty,
@@ -75,131 +75,131 @@ import {
 
 const fields: { [key: string]: string } = {
   get sender() {
-    return t("From");
+    return t("common.from");
   },
   get recipients() {
-    return t("To");
+    return t("mail.field.to");
   },
   get cc() {
-    return t("Cc");
+    return t("mail.field.cc");
   },
   get recipientsOrCc() {
-    return t("To or Cc");
+    return t("rules.editor.cc");
   },
   get subject() {
-    return t("Subject");
+    return t("common.subject");
   },
   get body() {
-    return t("Body");
+    return t("common.body");
   },
   get attachment() {
-    return t("Has attachments");
+    return t("common.attachments");
   },
   get read() {
-    return t("Read status");
+    return t("rules.editor.readStatus");
   },
   get starred() {
-    return t("Star status");
+    return t("rules.editor.starStatus");
   },
   get priority() {
-    return t("Priority");
+    return t("rules.editor.priority");
   },
   get date() {
-    return t("Message date");
+    return t("rules.editor.messageDate");
   },
   get ageDays() {
-    return t("Age in days");
+    return t("rules.editor.ageDays");
   },
   get sizeKb() {
-    return t("Message size (KB)");
+    return t("rules.editor.messageSizeKb");
   },
 };
-const choiceConditions: Record<string, [string, string][]> = {
+const choiceConditions: Record<string, [string, TranslationKey][]> = {
   attachment: [
-    ["true", "Has attachments"],
-    ["false", "No attachments"],
+    ["true", "common.attachments"],
+    ["false", "rules.editor.noAttachments"],
   ],
   read: [
-    ["true", "Read"],
-    ["false", "Unread"],
+    ["true", "rules.editor.read"],
+    ["false", "reader.unread"],
   ],
   starred: [
-    ["true", "Starred"],
-    ["false", "Not starred"],
+    ["true", "rules.editor.starred"],
+    ["false", "rules.editor.notStarred"],
   ],
   priority: [
-    ["high", "High"],
-    ["normal", "Normal"],
-    ["low", "Low"],
+    ["high", "rules.editor.high"],
+    ["normal", "rules.editor.normal"],
+    ["low", "rules.editor.low"],
   ],
 };
 const conditionValueLabel = (c: Condition) => {
   const choice = choiceConditions[c.field]?.find(
     ([value]) => value === c.value,
   );
-  return choice ? t(choice[1]) : t("“{value0}”", { value0: c.value });
+  return choice ? t(choice[1]) : t("common.format.quoted", { value0: c.value });
 };
 // This suffix is part of the existing preview_rule response.
 const waitingPreviewSuffix = "（等待完整邮件核对）";
 const conditionOperators: Record<string, string> = {
   get contains() {
-    return t("Contains");
+    return t("rules.editor.contains");
   },
   get notContains() {
-    return t("Does not contain");
+    return t("rules.editor.notContain");
   },
   get equals() {
-    return t("Equals");
+    return t("rules.editor.equals");
   },
   get startsWith() {
-    return t("Starts with");
+    return t("rules.editor.starts");
   },
   get endsWith() {
-    return t("Ends with");
+    return t("rules.editor.ends");
   },
   get before() {
-    return t("Before");
+    return t("rules.editor.before");
   },
   get after() {
-    return t("After");
+    return t("rules.editor.after");
   },
   get greaterThan() {
-    return t("Greater than");
+    return t("rules.editor.greater");
   },
   get lessThan() {
-    return t("Less than");
+    return t("rules.editor.less");
   },
 };
 const actions: { [key: string]: string } = {
   get folder() {
-    return t("Move to local folder");
+    return t("archive.moveLocalFolder");
   },
   get tag() {
-    return t("Add tag");
+    return t("rules.editor.addTag");
   },
   get save() {
-    return t("Save complete message locally");
+    return t("archive.saveCompleteMessageLocally");
   },
   get saveFolder() {
-    return t("Save complete message & file locally");
+    return t("rules.editor.saveCompleteMessageFile");
   },
   get read() {
-    return t("Mark as read");
+    return t("common.markRead");
   },
   get unread() {
-    return t("Mark as unread");
+    return t("reader.markUnread");
   },
   get star() {
-    return t("Add star");
+    return t("rules.editor.addStar");
   },
   get trash() {
-    return t("Move to local trash");
+    return t("mail.folder.moveLocalTrash");
   },
   get serverCopy() {
-    return t("Copy to server folder");
+    return t("rules.editor.copyServerFolder");
   },
   get serverMove() {
-    return t("Move to server folder");
+    return t("rules.editor.moveServerFolder");
   },
 };
 const ruleActions = (rule: Rule): RuleAction[] =>
@@ -276,7 +276,7 @@ function ConditionDatePicker({
           variant="outline"
           size="sm"
           className="condition-value justify-start"
-          aria-label={t("Condition date")}
+          aria-label={t("rules.editor.conditionDate")}
         >
           <CalendarDays data-icon="inline-start" />
           <span className="truncate">
@@ -288,14 +288,14 @@ function ConditionDatePicker({
                     : "yyyy/MM/dd",
                   { locale: calendarLocale() },
                 )
-              : t("Choose date")}
+              : t("rules.editor.chooseDate")}
           </span>
         </Button>
       </PopoverTrigger>
       <PopoverContent
         align="start"
         className="w-auto max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0"
-        aria-label={t("Select condition date")}
+        aria-label={t("rules.editor.selectConditionDate")}
       >
         <Calendar
           mode="single"
@@ -366,7 +366,7 @@ export function RulesPanel({
   }, [remoteAccounts]);
   const folderLabel = (r: Rule, path: string, fallback: string) =>
     folderNames[r.accountId]?.[path] ||
-    (path === "INBOX" ? t("Inbox") : fallback);
+    (path === "INBOX" ? t("mail.folder.inbox") : fallback);
   async function save(rs: Rule[]) {
     try {
       await call("save_rules", { rules: rs });
@@ -381,12 +381,7 @@ export function RulesPanel({
     setBusy(true);
     try {
       const n = await call<number>("run_rules");
-      toast.success(
-        t(
-          "Executed or queued {value0} rule actions. See rule tasks and history for asynchronous results.",
-          { value0: n },
-        ),
-      );
+      toast.success(t("rules.editor.executedQueuedRuleActions", { value0: n }));
       onChange();
     } catch (e) {
       toast.error(String(e));
@@ -419,25 +414,21 @@ export function RulesPanel({
       <div className="panel-heading">
         <div className="page-title-row">
           <SidebarTrigger
-            title={t("Toggle sidebar")}
-            aria-label={t("Toggle sidebar")}
+            title={t("app.toggleSidebar")}
+            aria-label={t("app.toggleSidebar")}
           />
-          <h1>{t("Mail rules")}</h1>
+          <h1>{t("rules.editor.mailRules")}</h1>
         </div>
         {data.rules.length > 0 && (
           <Button onClick={createRule}>
             <Plus size={16} />
-            {t("New rule")}
+            {t("rules.editor.newRule")}
           </Button>
         )}
       </div>
       <div className="info-strip">
         <SlidersHorizontal size={16} />
-        <p className="min-w-0 flex-1">
-          {t(
-            "Rules run in order. Local filing keeps originals; existing server actions continue under their configured rules.",
-          )}
-        </p>
+        <p className="min-w-0 flex-1">{t("rules.editor.rulesRunOrderLocal")}</p>
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -447,7 +438,7 @@ export function RulesPanel({
                 aria-label={
                   hasEnabledRule
                     ? undefined
-                    : t("Enable a rule to run it on existing mail.")
+                    : t("rules.editor.enableRuleRunExisting")
                 }
               >
                 <Button
@@ -457,13 +448,15 @@ export function RulesPanel({
                   disabled={busy || !hasEnabledRule}
                 >
                   <Play size={14} />
-                  {busy ? t("Running…") : t("Run on existing mail")}
+                  {busy
+                    ? t("rules.editor.running")
+                    : t("rules.editor.runExistingMail")}
                 </Button>
               </span>
             </TooltipTrigger>
             {!hasEnabledRule && (
               <TooltipContent>
-                {t("Enable a rule to run it on existing mail.")}
+                {t("rules.editor.enableRuleRunExisting")}
               </TooltipContent>
             )}
           </Tooltip>
@@ -495,7 +488,7 @@ export function RulesPanel({
                   )}
                   {r.stop && (
                     <Badge variant="secondary" className="rule-badge">
-                      {t("Stop after match")}
+                      {t("rules.editor.stopMatch")}
                     </Badge>
                   )}
                 </div>
@@ -505,11 +498,14 @@ export function RulesPanel({
                       <span className="rule-clause-group" key={index}>
                         {index > 0 && (
                           <span className="rule-connector">
-                            {(r.mode === "all" ? t(" AND ") : t(" OR ")).trim()}
+                            {(r.mode === "all"
+                              ? t("rules.editor.and")
+                              : t("rules.editor.or")
+                            ).trim()}
                           </span>
                         )}
                         <span className="rule-clause">
-                          {t("{value0} {value1} {value2}", {
+                          {t("rules.editor.value", {
                             value0: fields[c.field],
                             value1:
                               conditionOperators[c.operator] || c.operator,
@@ -549,7 +545,7 @@ export function RulesPanel({
                           )}
                           <span>
                             {step.destination
-                              ? t("{value0} “{value1}”", {
+                              ? t("rules.editor.quotedCondition", {
                                   value0: actions[step.action],
                                   value1: step.destination,
                                 })
@@ -564,7 +560,7 @@ export function RulesPanel({
               <div className="rule-controls">
                 <Switch
                   checked={r.enabled}
-                  aria-label={t("Enable {value0}", { value0: r.name })}
+                  aria-label={t("rules.editor.enable", { value0: r.name })}
                   onCheckedChange={(v) =>
                     void save(
                       data.rules.map((x) =>
@@ -578,7 +574,7 @@ export function RulesPanel({
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    title={t("Move up")}
+                    title={t("mail.list.move")}
                     disabled={i === 0}
                     onClick={() => move(i, -1)}
                   >
@@ -587,7 +583,7 @@ export function RulesPanel({
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    title={t("Move down")}
+                    title={t("mail.list.moveDown")}
                     disabled={i === data.rules.length - 1}
                     onClick={() => move(i, 1)}
                   >
@@ -596,7 +592,7 @@ export function RulesPanel({
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    title={t("Edit rule")}
+                    title={t("rules.editor.editRule")}
                     onClick={() => {
                       setPreview(null);
                       setEditing(
@@ -617,17 +613,15 @@ export function RulesPanel({
               <EmptyMedia variant="icon">
                 <SlidersHorizontal />
               </EmptyMedia>
-              <EmptyTitle>{t("No mail rules yet")}</EmptyTitle>
+              <EmptyTitle>{t("rules.editor.noMailRulesYet")}</EmptyTitle>
               <EmptyDescription>
-                {t(
-                  "Try filing project mail or bills into a local folder automatically.",
-                )}
+                {t("rules.editor.filingProjectMailBills")}
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
               <Button onClick={createRule}>
                 <Plus data-icon="inline-start" />
-                {t("New rule")}
+                {t("rules.editor.newRule")}
               </Button>
             </EmptyContent>
           </Empty>
@@ -648,13 +642,11 @@ export function RulesPanel({
           <DialogHeader className="shrink-0 border-b px-6 py-4 pr-12">
             <DialogTitle>
               {editing && data.rules.some((rule) => rule.id === editing.id)
-                ? t("Edit mail rule")
-                : t("Create mail rule")}
+                ? t("rules.editor.editMailRule")
+                : t("rules.editor.createMailRule")}
             </DialogTitle>
             <DialogDescription className="sr-only">
-              {t(
-                "Set accounts, conditions and actions. Preview before saving.",
-              )}
+              {t("rules.editor.setAccountsConditionsActions")}
             </DialogDescription>
           </DialogHeader>
           {editing && (
@@ -670,7 +662,7 @@ export function RulesPanel({
                     : [...data.rules, editing];
                   if (await save(rs)) {
                     setEditing(null);
-                    toast.success(t("Rule saved"));
+                    toast.success(t("rules.editor.ruleSaved"));
                   }
                 } finally {
                   setSaving(false);
@@ -680,22 +672,22 @@ export function RulesPanel({
               <ScrollArea fade="vertical" className="min-h-0 flex-1">
                 <div className="flex flex-col gap-4 px-6 py-4">
                   <div className="field">
-                    <Label>{t("Rule name")}</Label>
+                    <Label>{t("rules.editor.ruleName")}</Label>
                     <Input
                       required
                       value={editing.name}
                       onChange={(e) =>
                         setEditing({ ...editing, name: e.target.value })
                       }
-                      placeholder={t("For example: File project mail")}
+                      placeholder={t("rules.editor.exampleFileProjectMail")}
                     />
                   </div>
                   <div className="field-row">
                     <div className="field">
-                      <Label>{t("Accounts")}</Label>
+                      <Label>{t("rules.editor.accounts")}</Label>
                       <SelectField
                         value={editing.accountId}
-                        aria-label={t("Rule accounts")}
+                        aria-label={t("rules.editor.ruleAccounts")}
                         onValueChange={(value) =>
                           setEditing(
                             withActions(
@@ -715,7 +707,7 @@ export function RulesPanel({
                       >
                         <SelectGroup>
                           <SelectOption value="" disabled={remote(editing)}>
-                            {t("All accounts")}
+                            {t("common.accounts")}
                           </SelectOption>
                           {data.accounts.map((a) => (
                             <SelectOption
@@ -735,7 +727,7 @@ export function RulesPanel({
                       </SelectField>
                     </div>
                     <div className="field">
-                      <Label>{t("Match mode")}</Label>
+                      <Label>{t("rules.editor.matchMode")}</Label>
                       <SelectField
                         value={editing.mode}
                         onValueChange={(value) =>
@@ -747,10 +739,10 @@ export function RulesPanel({
                       >
                         <SelectGroup>
                           <SelectOption value="all">
-                            {t("Match all conditions")}
+                            {t("rules.editor.matchConditions")}
                           </SelectOption>
                           <SelectOption value="any">
-                            {t("Match any condition")}
+                            {t("rules.editor.matchCondition")}
                           </SelectOption>
                         </SelectGroup>
                       </SelectField>
@@ -760,7 +752,7 @@ export function RulesPanel({
                     {editing.conditions.map((c, i) => (
                       <div className="condition" key={i}>
                         <SelectField
-                          aria-label={t("Condition field")}
+                          aria-label={t("rules.editor.conditionField")}
                           value={c.field}
                           onValueChange={(value) =>
                             setEditing({
@@ -800,7 +792,7 @@ export function RulesPanel({
                           </SelectGroup>
                         </SelectField>
                         <SelectField
-                          aria-label={t("Condition operator")}
+                          aria-label={t("rules.editor.conditionOperator")}
                           key={`${i}-${c.field}`}
                           value={c.operator}
                           onValueChange={(value) =>
@@ -815,29 +807,44 @@ export function RulesPanel({
                           <SelectGroup>
                             {(c.field === "date"
                               ? [
-                                  ["before", t("Before")],
-                                  ["after", t("After")],
+                                  ["before", t("rules.editor.before")],
+                                  ["after", t("rules.editor.after")],
                                 ]
                               : choiceConditions[c.field]
-                                ? [["equals", t("Equals")]]
+                                ? [["equals", t("rules.editor.equals")]]
                                 : c.field === "ageDays"
                                   ? [
-                                      ["greaterThan", t("Greater than")],
-                                      ["lessThan", t("Less than")],
-                                      ["equals", t("Equals")],
+                                      [
+                                        "greaterThan",
+                                        t("rules.editor.greater"),
+                                      ],
+                                      ["lessThan", t("rules.editor.less")],
+                                      ["equals", t("rules.editor.equals")],
                                     ]
                                   : c.field === "sizeKb"
                                     ? [
-                                        ["greaterThan", t("Greater than")],
-                                        ["lessThan", t("Less than")],
-                                        ["equals", t("Equals")],
+                                        [
+                                          "greaterThan",
+                                          t("rules.editor.greater"),
+                                        ],
+                                        ["lessThan", t("rules.editor.less")],
+                                        ["equals", t("rules.editor.equals")],
                                       ]
                                     : [
-                                        ["contains", t("Contains")],
-                                        ["equals", t("Equals")],
-                                        ["notContains", t("Does not contain")],
-                                        ["startsWith", t("Starts with")],
-                                        ["endsWith", t("Ends with")],
+                                        [
+                                          "contains",
+                                          t("rules.editor.contains"),
+                                        ],
+                                        ["equals", t("rules.editor.equals")],
+                                        [
+                                          "notContains",
+                                          t("rules.editor.notContain"),
+                                        ],
+                                        [
+                                          "startsWith",
+                                          t("rules.editor.starts"),
+                                        ],
+                                        ["endsWith", t("rules.editor.ends")],
                                       ]
                             ).map(([k, v]) => (
                               <SelectOption key={k} value={k}>
@@ -849,7 +856,7 @@ export function RulesPanel({
                         {choiceConditions[c.field] ? (
                           <SelectField
                             className="condition-value"
-                            aria-label={t("Condition value")}
+                            aria-label={t("rules.editor.conditionValue")}
                             value={c.value}
                             onValueChange={(value) =>
                               setEditing({
@@ -882,7 +889,7 @@ export function RulesPanel({
                           />
                         ) : (
                           <Input
-                            aria-label={t("Condition value")}
+                            aria-label={t("rules.editor.conditionValue")}
                             required
                             type={
                               ["sizeKb", "ageDays"].includes(c.field)
@@ -901,14 +908,14 @@ export function RulesPanel({
                             }
                             placeholder={
                               c.field === "sizeKb"
-                                ? t("Integer KB")
+                                ? t("rules.editor.integerKb")
                                 : c.field === "ageDays"
-                                  ? t("Days")
+                                  ? t("rules.editor.days")
                                   : c.field === "cc"
-                                    ? t("For example: Cc address or keyword")
+                                    ? t("rules.editor.exampleCcAddressKeyword")
                                     : c.field === "recipientsOrCc"
-                                      ? t("To or Cc address")
-                                      : t("Keyword")
+                                      ? t("rules.editor.ccAddress")
+                                      : t("rules.editor.keyword")
                             }
                             value={c.value}
                             onChange={(e) =>
@@ -927,7 +934,7 @@ export function RulesPanel({
                           size="icon-sm"
                           className="hover:bg-destructive/10 hover:text-destructive focus-visible:text-destructive"
                           disabled={editing.conditions.length === 1}
-                          title={t("Remove condition")}
+                          title={t("rules.editor.removeCondition")}
                           onClick={() =>
                             setEditing({
                               ...editing,
@@ -957,10 +964,10 @@ export function RulesPanel({
                     }
                   >
                     <Plus size={14} />
-                    {t("Add condition")}
+                    {t("rules.editor.addCondition")}
                   </Button>
                   <div className="field">
-                    <Label>{t("Run actions in order")}</Label>
+                    <Label>{t("rules.editor.runActionsOrder")}</Label>
                     {ruleActions(editing).map((step, index) => (
                       <div
                         className="flex flex-col gap-3 rounded-lg bg-secondary/45 p-3"
@@ -974,8 +981,8 @@ export function RulesPanel({
                             className="min-w-[200px] max-w-full flex-1 sm:w-[260px] sm:flex-none"
                             aria-label={
                               index === 0
-                                ? t("Rule action")
-                                : t("Rule action {value0}", {
+                                ? t("rules.editor.ruleAction")
+                                : t("rules.editor.actionNumber", {
                                     value0: index + 1,
                                   })
                             }
@@ -1018,14 +1025,14 @@ export function RulesPanel({
                                 className="shrink-0"
                                 htmlFor={`rule-local-folder-${index}`}
                               >
-                                {t("Local folder")}
+                                {t("rules.editor.localFolder")}
                               </Label>
                               <Input
                                 id={`rule-local-folder-${index}`}
                                 className="min-w-0 flex-1"
                                 required
                                 placeholder={t(
-                                  "For example: Projects / Design",
+                                  "rules.editor.exampleProjectsDesign",
                                 )}
                                 value={step.destination}
                                 onChange={(event) =>
@@ -1053,7 +1060,7 @@ export function RulesPanel({
                                 className="shrink-0"
                                 htmlFor={`rule-tag-${index}`}
                               >
-                                {t("Tag")}
+                                {t("rules.editor.tag")}
                               </Label>
                               <Select
                                 value={
@@ -1076,16 +1083,16 @@ export function RulesPanel({
                               >
                                 <SelectTrigger
                                   id={`rule-tag-${index}`}
-                                  aria-label={t("Tag")}
+                                  aria-label={t("rules.editor.tag")}
                                   className="select-field min-w-0 flex-1"
                                 >
                                   <SelectValue
                                     placeholder={
                                       step.destination
-                                        ? t("Tag not found")
+                                        ? t("rules.editor.tagNotFound")
                                         : tags.length
-                                          ? t("Choose a tag")
-                                          : t("Create a tag first")
+                                          ? t("rules.editor.chooseTag")
+                                          : t("rules.editor.createTagFirst")
                                     }
                                   />
                                 </SelectTrigger>
@@ -1106,7 +1113,7 @@ export function RulesPanel({
                               type="button"
                               variant="ghost"
                               size="icon-sm"
-                              title={t("Move action up")}
+                              title={t("rules.editor.moveAction")}
                               disabled={index === 0}
                               onClick={() => {
                                 const next = [...ruleActions(editing)];
@@ -1123,7 +1130,7 @@ export function RulesPanel({
                               type="button"
                               variant="ghost"
                               size="icon-sm"
-                              title={t("Move action down")}
+                              title={t("rules.editor.moveActionDown")}
                               disabled={
                                 index === ruleActions(editing).length - 1
                               }
@@ -1143,7 +1150,7 @@ export function RulesPanel({
                               variant="ghost"
                               size="icon-sm"
                               className="hover:bg-destructive/10 hover:text-destructive focus-visible:text-destructive"
-                              title={t("Remove action")}
+                              title={t("rules.editor.removeAction")}
                               disabled={ruleActions(editing).length === 1}
                               onClick={() =>
                                 setEditing(
@@ -1211,7 +1218,7 @@ export function RulesPanel({
                       }
                     >
                       <Plus size={14} />
-                      {t("Add action")}
+                      {t("rules.editor.addAction")}
                     </Button>
                   </div>
                   <Label className="switch-label">
@@ -1221,7 +1228,7 @@ export function RulesPanel({
                         setEditing({ ...editing, stop: v === true })
                       }
                     />
-                    {t("Stop processing later rules after a match")}
+                    {t("rules.editor.stopProcessingLaterRules")}
                   </Label>
                   <Button
                     type="button"
@@ -1246,8 +1253,8 @@ export function RulesPanel({
                   >
                     <ButtonLabel
                       reserve={[
-                        t("Previewing matches…"),
-                        t("Preview matches without running actions"),
+                        t("rules.editor.previewingMatches"),
+                        t("rules.editor.previewMatchesWithoutRunning"),
                       ]}
                       reserveIcon
                       icon={
@@ -1257,45 +1264,37 @@ export function RulesPanel({
                       }
                     >
                       {previewing
-                        ? t("Previewing matches…")
-                        : t("Preview matches without running actions")}
+                        ? t("rules.editor.previewingMatches")
+                        : t("rules.editor.previewMatchesWithoutRunning")}
                     </ButtonLabel>
                   </Button>
                   {preview && (
                     <div className="rule-preview tabular-nums">
                       <p>
                         {matchedPreview === 1
-                          ? t("This preview: 1 match.")
-                          : t("This preview: {value0} matches.", {
+                          ? t("rules.editor.previewMatch")
+                          : t("rules.editor.previewMatches", {
                               value0: matchedPreview,
                             })}
                       </p>
                       {waitingPreview > 0 && (
                         <p>
                           {waitingPreview === 1
-                            ? t(
-                                "1 more message awaits complete-message verification.",
-                              )
-                            : t(
-                                "{value0} more messages await complete-message verification.",
-                                {
-                                  value0: waitingPreview,
-                                },
-                              )}
+                            ? t("rules.editor.moreMessageAwaitsComplete")
+                            : t("rules.editor.moreMessagesAwaitComplete", {
+                                value0: waitingPreview,
+                              })}
                         </p>
                       )}
                       {preview.slice(0, 3).map((subject, i) => (
                         <p key={i}>
                           {subject.endsWith(waitingPreviewSuffix)
-                            ? t(
-                                "{value0} (awaiting complete-message verification)",
-                                {
-                                  value0: subject.slice(
-                                    0,
-                                    -waitingPreviewSuffix.length,
-                                  ),
-                                },
-                              )
+                            ? t("rules.preview.waitingForOriginal", {
+                                value0: subject.slice(
+                                  0,
+                                  -waitingPreviewSuffix.length,
+                                ),
+                              })
                             : subject}
                         </p>
                       ))}
@@ -1314,12 +1313,15 @@ export function RulesPanel({
                       if (
                         saving ||
                         !(await askConfirmation({
-                          title: t("Delete rule"),
+                          title: t("rules.editor.deleteRule"),
                           description: t(
-                            "Delete “{value0}”? Existing filed messages are not affected.",
-                            { value0: editing.name || t("Mail rules") },
+                            "rules.editor.deleteExistingFiledMessages",
+                            {
+                              value0:
+                                editing.name || t("rules.editor.mailRules"),
+                            },
                           ),
-                          action: t("Delete rule"),
+                          action: t("rules.editor.deleteRule"),
                           destructive: true,
                         }))
                       )
@@ -1337,7 +1339,7 @@ export function RulesPanel({
                       }
                     }}
                   >
-                    {t("Delete rule")}
+                    {t("rules.editor.deleteRule")}
                   </Button>
                 )}
                 <Button
@@ -1346,7 +1348,7 @@ export function RulesPanel({
                   disabled={saving}
                   onClick={() => setEditing(null)}
                 >
-                  {t("Cancel")}
+                  {t("common.cancel")}
                 </Button>
                 <Button
                   type="submit"
@@ -1354,7 +1356,7 @@ export function RulesPanel({
                   disabled={!valid || saving}
                 >
                   <ButtonLabel
-                    reserve={[t("Saving…"), t("Save rule")]}
+                    reserve={[t("common.saving"), t("rules.editor.saveRule")]}
                     reserveIcon
                     icon={
                       saving ? (
@@ -1362,7 +1364,7 @@ export function RulesPanel({
                       ) : undefined
                     }
                   >
-                    {saving ? t("Saving…") : t("Save rule")}
+                    {saving ? t("common.saving") : t("rules.editor.saveRule")}
                   </ButtonLabel>
                 </Button>
               </DialogFooter>

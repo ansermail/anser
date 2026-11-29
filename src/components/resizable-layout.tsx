@@ -98,7 +98,7 @@ export function NavigationLayout({
       </ResizablePanel>
       <ResizableHandle
         withHandle
-        aria-label={t("Resize navigation pane")}
+        aria-label={t("window.layout.resizeNavigationPane")}
         className={`navigation-handle ${hidden ? "handle-hidden" : ""}`}
         disabled={hidden}
       />
@@ -169,7 +169,7 @@ export function MailLayout({
       </ResizablePanel>
       <ResizableHandle
         withHandle
-        aria-label={t("Resize message list and reading pane")}
+        aria-label={t("window.layout.resizeMessageListReading")}
         className={`mail-pane-handle ${expanded ? "handle-hidden" : ""}`}
         disabled={expanded}
       />

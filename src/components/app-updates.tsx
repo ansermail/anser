@@ -97,9 +97,7 @@ export function useAppUpdate() {
       await previous?.close().catch(() => {});
     } catch (e) {
       if (mounted.current) {
-        setError(
-          t("Could not check for updates: {value0}", { value0: String(e) }),
-        );
+        setError(t("update.updatesFailed", { value0: String(e) }));
         setPhase(resource.current ? "available" : "idle");
       }
     } finally {
@@ -206,7 +204,7 @@ export function useAppUpdate() {
     } catch (e) {
       if (mounted.current) {
         setError(
-          t("Download or signature verification failed: {value0}", {
+          t("update.download.verifyFailed", {
             value0: String(e),
           }),
         );
@@ -224,9 +222,7 @@ export function useAppUpdate() {
     try {
       await invoke("restart_for_update");
     } catch (e) {
-      setError(
-        t("Installed, but restart failed: {value0}", { value0: String(e) }),
-      );
+      setError(t("update.installedButRestartFailed", { value0: String(e) }));
       setPhase("installed");
     } finally {
       busy.current = false;
@@ -242,7 +238,7 @@ export function useAppUpdate() {
       await current.install();
       setPhase("installed");
     } catch (e) {
-      setError(t("Installation failed: {value0}", { value0: String(e) }));
+      setError(t("update.installationFailed", { value0: String(e) }));
       setPhase("ready");
       busy.current = false;
       return;
@@ -282,7 +278,7 @@ function ReleaseNotes({ body, native }: { body: string; native: boolean }) {
     if (url)
       void invoke("open_mail_link", { url }).catch((error) =>
         toast.error(
-          t("Could not open release notes link: {value0}", {
+          t("update.openReleaseNotesLink", {
             value0: String(error),
           }),
         ),
@@ -328,7 +324,7 @@ function VersionNotes({
           <ReleaseNotes body={release.body} native={native} />
         ) : (
           <p className="text-sm text-muted-foreground">
-            {t("No release notes are available for this version.")}
+            {t("update.noReleaseNotesAvailable")}
           </p>
         )}
       </CardContent>
@@ -345,7 +341,7 @@ function UpdateHistory({ updates: u }: { updates: Updates }) {
     return (
       <div role="status" className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">
-          {t("Loading release history…")}
+          {t("update.loadingReleaseHistory")}
         </p>
         <Skeleton className="h-24 w-full" />
         <Skeleton className="h-24 w-full" />
@@ -368,9 +364,7 @@ function UpdateHistory({ updates: u }: { updates: Updates }) {
       <Alert>
         <AlertDescription className="flex flex-col gap-3">
           <p>
-            {t(
-              "Could not load the complete history. Only the target version's notes are shown.",
-            )}
+            {t("update.loadCompleteHistoryTarget")}
             {state.error}
           </p>
           <Button
@@ -379,7 +373,7 @@ function UpdateHistory({ updates: u }: { updates: Updates }) {
             className="self-start"
             onClick={() => void u.loadHistory()}
           >
-            {t("Reload release history")}
+            {t("update.reloadReleaseHistory")}
           </Button>
         </AlertDescription>
       </Alert>
@@ -387,7 +381,7 @@ function UpdateHistory({ updates: u }: { updates: Updates }) {
         native={u.native}
         release={{
           version: releaseVersion(next.version),
-          name: t("Target version notes"),
+          name: t("update.targetVersionNotes"),
           body: next.body || "",
           publishedAt: "",
         }}
@@ -402,8 +396,8 @@ export function UpdateIndicator({ updates }: { updates: Updates }) {
     <Button
       variant="secondary"
       size="icon-sm"
-      aria-label={t("New version available. Open update center.")}
-      title={t("Anser {value0} is available", {
+      aria-label={t("update.newVersionAvailableOpen")}
+      title={t("update.anserAvailable", {
         value0: updates.update.version,
       })}
       onClick={() => updates.setOpen(true)}
@@ -423,9 +417,9 @@ export function UpdateSettings({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("About & updates")}</CardTitle>
+        <CardTitle>{t("update.aboutUpdates")}</CardTitle>
         <CardDescription>
-          {t("Updates are published on GitHub Releases.")}
+          {t("update.updatesPublishedGithubReleases")}
         </CardDescription>
         {updates.version && (
           <CardAction>
@@ -461,9 +455,9 @@ export function UpdateSettings({
               className={checking ? "animate-spin" : undefined}
             />
             <ButtonLabel
-              reserve={[t("Check for updates"), t("Checking for updates…")]}
+              reserve={[t("update.updates"), t("update.checkingUpdates")]}
             >
-              {checking ? t("Checking for updates…") : t("Check for updates")}
+              {checking ? t("update.checkingUpdates") : t("update.updates")}
             </ButtonLabel>
           </Button>
           <Button variant="ghost" asChild>
@@ -478,7 +472,7 @@ export function UpdateSettings({
                   url: "https://github.com/ansermail/anser",
                 }).catch((error) =>
                   toast.error(
-                    t("Could not open project repository: {value0}", {
+                    t("update.openProjectRepositoryFailed", {
                       value0: String(error),
                     }),
                   ),
@@ -486,12 +480,12 @@ export function UpdateSettings({
               }}
             >
               <Github data-icon="inline-start" />
-              {t("Project repository")}
+              {t("update.projectRepository")}
             </a>
           </Button>
           {updates.update && (
             <Button onClick={() => updates.setOpen(true)}>
-              {t("View update")}
+              {t("update.viewUpdate")}
             </Button>
           )}
         </div>
@@ -536,36 +530,34 @@ export function UpdateDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle>{t("Update center")}</DialogTitle>
+          <DialogTitle>{t("update.center")}</DialogTitle>
           <DialogDescription>
             {u.update
-              ? `${u.update.currentVersion} → ${u.update.version}${history?.phase === "ready" ? t(" · {value0} releases", { value0: history.releases.length }) : t(" · Release history")}`
-              : t("Current version {value0}", { value0: u.version || "—" })}
+              ? `${u.update.currentVersion} → ${u.update.version}${history?.phase === "ready" ? t("update.releases", { value0: history.releases.length }) : t("update.releaseHistory")}`
+              : t("update.currentVersion", { value0: u.version || "—" })}
           </DialogDescription>
         </DialogHeader>
         <div
           className="min-h-0 flex-1 overflow-y-auto"
           role="region"
-          aria-label={t("Release history")}
+          aria-label={t("update.history.title")}
         >
           {u.update ? (
             <UpdateHistory updates={u} />
           ) : (
             <p className="text-sm leading-relaxed">
               {u.phase === "checking"
-                ? t("Checking for updates…")
+                ? t("update.checkingUpdates")
                 : u.error
-                  ? t("Update information is temporarily unavailable.")
-                  : t("No updates available.")}
+                  ? t("update.informationTemporarilyUnavailable")
+                  : t("update.noUpdatesAvailable")}
             </p>
           )}
         </div>
         {u.preview && (
           <Alert>
             <AlertDescription>
-              {t(
-                "Development previews can check for updates. Download and install from the released app to avoid replacing the development instance.",
-              )}
+              {t("update.preview.installInstructions")}
             </AlertDescription>
           </Alert>
         )}
@@ -577,9 +569,7 @@ export function UpdateDialog({
         {blocked && (
           <Alert>
             <AlertDescription>
-              {t(
-                "Finish composing and close the editor before installing an update.",
-              )}
+              {t("update.finishComposingCloseEditor")}
             </AlertDescription>
           </Alert>
         )}
@@ -587,27 +577,23 @@ export function UpdateDialog({
           <div className="flex flex-col gap-2" role="status">
             <Progress
               value={u.progress}
-              aria-label={t("Update download progress")}
+              aria-label={t("update.downloadProgress")}
             />
             <p className="text-sm text-muted-foreground">
               {u.progress === null
-                ? t("Downloading…")
-                : t("Downloaded {value0}%", { value0: u.progress })}
+                ? t("update.downloading")
+                : t("update.downloaded", { value0: u.progress })}
             </p>
           </div>
         )}
         {u.phase === "ready" && (
           <p role="status" className="text-sm">
-            {t(
-              "Download and signature verification complete. Ready to install.",
-            )}
+            {t("update.download.ready")}
           </p>
         )}
         {u.phase === "restarting" && (
           <p role="status" className="text-sm">
-            {t(
-              "Waiting for current mail operations to finish, then restarting…",
-            )}
+            {t("update.waitingCurrentMailOperations")}
           </p>
         )}
         <DialogFooter>
@@ -617,7 +603,7 @@ export function UpdateDialog({
               void invoke("open_mail_link", { url: releasePage }).catch(
                 (error) =>
                   toast.error(
-                    t("Could not open release page: {value0}", {
+                    t("update.openReleasePageFailed", {
                       value0: String(error),
                     }),
                   ),
@@ -625,12 +611,12 @@ export function UpdateDialog({
             }
             disabled={!u.native || locked}
           >
-            {t("Open release page")}
+            {t("update.openReleasePage")}
           </Button>
           {u.update && u.phase === "available" && (
             <Button disabled={u.preview} onClick={() => void u.download()}>
               <Download data-icon="inline-start" />
-              {t("Download update")}
+              {t("update.downloadUpdate")}
             </Button>
           )}
           {u.phase === "ready" && (
@@ -639,18 +625,21 @@ export function UpdateDialog({
               onClick={() => void u.install()}
             >
               <RotateCw data-icon="inline-start" />
-              {t("Install & restart")}
+              {t("update.installRestart")}
             </Button>
           )}
           {u.phase === "installed" && (
             <Button disabled={blocked} onClick={() => void u.restart()}>
-              {t("Restart again")}
+              {t("update.install.restartAgain")}
             </Button>
           )}
           {locked && (
             <Button disabled>
-              {t("In progress: ")}
-              {u.phase === "installing" ? t("Install") : t("Restart")}…
+              {t("update.progress")}
+              {u.phase === "installing"
+                ? t("update.install")
+                : t("update.restart")}
+              …
             </Button>
           )}
         </DialogFooter>

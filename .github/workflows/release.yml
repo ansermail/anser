@@ -11,6 +11,9 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     timeout-minutes: 10
     outputs:
       build_required: ${{ steps.release.outputs.build_required }}

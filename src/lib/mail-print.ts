@@ -129,20 +129,20 @@ export function printableMail(detail: Detail, doc: Document = document) {
   const sheet = doc.createElement("main");
   sheet.id = "mail-print-root";
   sheet.setAttribute("inert", "");
-  sheet.setAttribute("aria-label", t("Message to print"));
+  sheet.setAttribute("aria-label", t("reader.print.messagePrint"));
 
   const header = doc.createElement("header");
   header.className = "mail-print-header";
   const subject = doc.createElement("h1");
-  subject.textContent = detail.mail.subject || t("(No subject)");
+  subject.textContent = detail.mail.subject || t("outbox.noSubject");
   header.append(subject);
   const date = new Date(detail.mail.date);
   for (const [label, value] of [
-    [t("From"), detail.mail.sender],
-    [t("Sender"), detail.mail.senderOnBehalfOf || ""],
-    [t("To"), detail.mail.recipients],
+    [t("common.from"), detail.mail.sender],
+    [t("reader.print.sender"), detail.mail.senderOnBehalfOf || ""],
+    [t("mail.field.to"), detail.mail.recipients],
     [
-      t("Date"),
+      t("common.date"),
       Number.isNaN(date.getTime())
         ? detail.mail.date
         : date.toLocaleString(dateLocale()),
@@ -184,7 +184,7 @@ export function printableMail(detail: Detail, doc: Document = document) {
     const attachments = doc.createElement("section");
     attachments.className = "mail-print-attachments";
     const heading = doc.createElement("h2");
-    heading.textContent = t("Attachments");
+    heading.textContent = t("reader.print.attachments");
     const list = doc.createElement("ul");
     for (const attachment of detail.attachments) {
       const item = doc.createElement("li");

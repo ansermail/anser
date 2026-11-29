@@ -45,20 +45,20 @@ pub struct LanguageMenu {
 impl LanguageMenu {
     pub fn apply(&self, language: &str) -> Result<()> {
         self.open
-            .set_text(text(language, "Open Anser"))
+            .set_text(text(language, "app.tray.open"))
             .map_err(err)?;
         self.sync
-            .set_text(text(language, "Check for new mail now"))
+            .set_text(text(language, "app.tray.checkMail"))
             .map_err(err)?;
         self.quiet
-            .set_text(text(language, "Pause new mail notifications"))
+            .set_text(text(language, "app.tray.pauseMail"))
             .map_err(err)?;
         self.quit
-            .set_text(text(language, "Quit Anser"))
+            .set_text(text(language, "app.tray.quit"))
             .map_err(err)?;
         #[cfg(not(target_os = "macos"))]
         self.tray
-            .set_tooltip(Some(text(language, "Anser · Click to open")))
+            .set_tooltip(Some(text(language, "app.tray.tooltip")))
             .map_err(err)?;
         Ok(())
     }

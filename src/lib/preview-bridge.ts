@@ -4,9 +4,7 @@ export function isTauri() {
   return false;
 }
 export async function invoke<T = never>(): Promise<T> {
-  throw new Error(
-    t("Desktop features are unavailable in the web preview. Download Anser."),
-  );
+  throw new Error(t("demo.desktopFeaturesUnavailableWeb"));
 }
 export class Channel<T> {
   onmessage?: (message: T) => void;
@@ -18,7 +16,7 @@ export function getCurrentWebview() {
   return { onDragDropEvent: async () => () => {} };
 }
 export async function getVersion() {
-  return t("Page preview");
+  return t("demo.pagePreview");
 }
 export async function check() {
   return null;

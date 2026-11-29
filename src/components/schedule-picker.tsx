@@ -65,7 +65,7 @@ export function SchedulePicker({
   return (
     <div className="schedule-picker">
       <div className="schedule-controls">
-        <Label htmlFor={`${id}-date`}>{t("Send date")}</Label>
+        <Label htmlFor={`${id}-date`}>{t("outbox.schedule.sendDate")}</Label>
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
             <Button
@@ -74,7 +74,7 @@ export function SchedulePicker({
               variant="outline"
               size="sm"
               disabled={busy}
-              aria-label={t("Choose send date")}
+              aria-label={t("outbox.schedule.chooseSendDate")}
             >
               <CalendarIcon />
               {date
@@ -83,7 +83,7 @@ export function SchedulePicker({
                     month: "2-digit",
                     day: "2-digit",
                   })
-                : t("Choose date")}
+                : t("rules.editor.chooseDate")}
             </Button>
           </PopoverTrigger>
           <PopoverContent className="w-auto p-0" align="start">
@@ -111,12 +111,12 @@ export function SchedulePicker({
           className="inline-flex items-center gap-1"
         >
           <Clock className="size-3.5" />
-          {t("Time")}
+          {t("common.time")}
         </Label>
         <div className="flex items-center gap-1">
           <TimeSpinbox
             id={`${id}-hour`}
-            label={t("Send hour")}
+            label={t("outbox.schedule.sendHour")}
             value={hour}
             min={hourMin}
             max={23}
@@ -126,7 +126,7 @@ export function SchedulePicker({
           <span aria-hidden="true">:</span>
           <TimeSpinbox
             id={`${id}-minute`}
-            label={t("Send minute")}
+            label={t("outbox.schedule.sendMinute")}
             value={minute}
             min={minuteMin}
             max={59}
@@ -140,17 +140,15 @@ export function SchedulePicker({
           disabled={busy || !future}
           onClick={() => future && onConfirm(value)}
         >
-          {busy ? t("Saving…") : t("Confirm scheduled send")}
+          {busy
+            ? t("common.saving")
+            : t("outbox.schedule.confirmScheduledSend")}
         </Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
-          {t("Cancel")}
+          {t("common.cancel")}
         </Button>
       </div>
-      <p>
-        {t(
-          "Scheduled on this computer: Anser must be running and the computer awake. Reschedule if missed by more than 5 minutes.",
-        )}
-      </p>
+      <p>{t("outbox.schedule.scheduledComputerAnserRunning")}</p>
     </div>
   );
 }

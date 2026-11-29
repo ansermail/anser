@@ -480,7 +480,8 @@ pub(crate) fn start_reminders(store: Store, app: tauri::AppHandle) {
                 let language = store
                     .interface_language()
                     .unwrap_or_else(|_| crate::interface_language::default_language().into());
-                let title = crate::interface_language::text(&language, "Anser · Work reminder");
+                let title =
+                    crate::interface_language::text(&language, "notification.workReminder.title");
                 for item in items {
                     let body = format!("{} · {}", item.time, item.title);
                     if let Err(error) = crate::notifications::show(&app, title, &body) {

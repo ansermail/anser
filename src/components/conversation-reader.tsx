@@ -58,16 +58,12 @@ function ParseWarnings({ mail }: { mail: Mail }) {
   return (
     <Alert className="mb-4">
       <AlertTitle>
-        {t("Some content in this message has encoding errors")}
+        {t("reader.conversation.contentMessageEncodingErrors")}
       </AlertTitle>
       <AlertDescription>
         {mail.savedLocally !== false
-          ? t(
-              "The complete original is saved. Other content displays normally.",
-            )
-          : t(
-              "The server original is unchanged. Other content displays normally.",
-            )}
+          ? t("reader.conversation.completeOriginalSavedContent")
+          : t("reader.conversation.serverOriginalUnchangedContent")}
         {mail.parseWarnings.map((warning, index) => (
           <p key={index}>{warning}</p>
         ))}
@@ -94,7 +90,7 @@ function TurnRecipients({
     <dl className="turn-recipient-fields">
       {to && (
         <>
-          <dt>{t("To: ")}</dt>
+          <dt>{t("common.to")}</dt>
           <dd>
             <RecipientAddressSummary
               value={to}
@@ -106,7 +102,7 @@ function TurnRecipients({
       )}
       {cc && (
         <>
-          <dt>{t("Cc: ")}</dt>
+          <dt>{t("common.cc")}</dt>
           <dd>
             <RecipientAddressSummary
               value={cc}
@@ -118,7 +114,7 @@ function TurnRecipients({
       )}
       {bcc && (
         <>
-          <dt>{t("Bcc: ")}</dt>
+          <dt>{t("common.bcc")}</dt>
           <dd>
             <RecipientAddressSummary
               value={bcc}
@@ -211,25 +207,29 @@ function Turn({
     <article
       className={`conversation-turn ${own ? "outgoing" : "incoming"}`}
       data-mail-id={mail.id}
-      aria-label={t("{value0}: {value1}", {
-        value0: own ? t("Messages I sent") : t("Messages received"),
+      aria-label={t("common.value", {
+        value0: own
+          ? t("reader.conversation.messagesISent")
+          : t("reader.conversation.messagesReceived"),
         value1: mail.subject,
       })}
     >
       <div className="turn-byline">
         <span className="sender-avatar" aria-hidden="true">
-          {own ? t("Me") : senderName(mail.sender).slice(0, 1)}
+          {own
+            ? t("reader.conversation.me")
+            : senderName(mail.sender).slice(0, 1)}
         </span>
         <div className="turn-sender">
           <SenderIdentity
             sender={mail.sender}
-            displayName={own ? t("Me") : undefined}
+            displayName={own ? t("reader.conversation.me") : undefined}
             onComposeAddress={onComposeAddress}
             onAddContact={onAddContact}
           />
           {senderOnBehalfOf && (
             <span className="turn-sender-via" title={senderOnBehalfOf}>
-              {t("Sent on behalf of {value0}", {
+              {t("reader.sentBehalf", {
                 value0: senderOnBehalfOf,
               })}
             </span>
@@ -249,7 +249,7 @@ function Turn({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={t("Message actions: {value0}", {
+              aria-label={t("reader.conversation.messageActions", {
                 value0: mail.subject,
               })}
             >
@@ -263,21 +263,21 @@ function Turn({
                 onClick={() => detail && onReply(detail)}
               >
                 <Reply size={14} />
-                {t("Reply to this message")}
+                {t("reader.conversation.replyMessage")}
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={!detail}
                 onClick={() => detail && onReply(detail, false, true)}
               >
                 <ReplyAll size={14} />
-                {t("Reply all")}
+                {t("common.reply")}
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={!detail}
                 onClick={() => detail && onReply(detail, true)}
               >
                 <Send size={14} />
-                {t("Forward")}
+                {t("reader.forward")}
               </DropdownMenuItem>
               {own && (
                 <DropdownMenuItem
@@ -285,32 +285,34 @@ function Turn({
                   onClick={() => detail && onReedit(detail)}
                 >
                   <SquarePen size={14} />
-                  {t("Edit as a new message")}
+                  {t("reader.conversation.editNewMessage")}
                 </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
               {mail.savedLocally === false && (
                 <DropdownMenuItem onClick={() => onAction(mail, "save", "")}>
                   <ArrowDownToLine />
-                  {t("Save complete message locally")}
+                  {t("archive.saveCompleteMessageLocally")}
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem onClick={() => onExport(mail)}>
                 <ArrowDownToLine size={14} />
-                {t("Export original message")}
+                {t("reader.conversation.exportOriginalMessage")}
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => onAction(mail, "star", String(!mail.starred))}
               >
                 <Star size={14} />
-                {mail.starred ? t("Unstar") : t("Star")}
+                {mail.starred ? t("reader.unstar") : t("reader.star")}
               </DropdownMenuItem>
               <DropdownMenuItem
                 variant="destructive"
                 onClick={() => onAction(mail, "trash", String(!mail.trashed))}
               >
                 <Trash2 size={14} />
-                {mail.trashed ? t("Restore message") : t("Move to local trash")}
+                {mail.trashed
+                  ? t("reader.conversation.restoreMessage")
+                  : t("mail.folder.moveLocalTrash")}
               </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>
@@ -334,13 +336,13 @@ function Turn({
         {!detail ? (
           error ? (
             <div role="alert" className="turn-error">
-              {t("Could not load body")}
+              {t("reader.loadBodyFailed")}
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setRetry((n) => n + 1)}
               >
-                {t("Reload")}
+                {t("common.reload")}
               </Button>
             </div>
           ) : (
@@ -364,7 +366,7 @@ function Turn({
               html={detail.html}
               body={detail.mail.body}
               encrypted={!!detail.pgp?.encrypted}
-              title={t("Message body: {value0}", { value0: mail.id })}
+              title={t("reader.conversation.messageBody", { value0: mail.id })}
               actionsContainer={selected ? translationActions : localActions}
               onOpenLink={onLink}
             />
@@ -450,7 +452,9 @@ function QuickReply({
       })
       .catch((e) => {
         if (live)
-          toast.error(t("Could not load reply draft: {value0}", { value0: e }));
+          toast.error(
+            t("reader.conversation.loadReplyDraftFailed", { value0: e }),
+          );
       });
     return () => {
       live = false;
@@ -473,7 +477,7 @@ function QuickReply({
         .catch((e) => {
           setSaving(false);
           setSaveError(true);
-          toast.error(t("Could not save draft: {value0}", { value0: e }));
+          toast.error(t("reader.conversation.saveDraftFailed", { value0: e }));
         });
     }, 600);
     saveTimer.current = timer;
@@ -491,7 +495,9 @@ function QuickReply({
         void savingDraft.current
           .then(() => call("save_draft", { draft: current }))
           .catch((e) =>
-            toast.error(t("Could not save draft: {value0}", { value0: e })),
+            toast.error(
+              t("reader.conversation.saveDraftFailed", { value0: e }),
+            ),
           );
     },
     [],
@@ -544,9 +550,7 @@ function QuickReply({
   if (complex)
     return (
       <div className="conversation-reply quick-rich-draft">
-        <span>
-          {t("Existing reply draft · Original format and attachments retained")}
-        </span>
+        <span>{t("reader.conversation.existingReplyDraftOriginal")}</span>
         <Button
           size="sm"
           disabled={sending}
@@ -556,7 +560,7 @@ function QuickReply({
           }}
         >
           <SquarePen size={14} />
-          {t("Continue editing reply")}
+          {t("reader.conversation.continueEditingReply")}
         </Button>
       </div>
     );
@@ -566,7 +570,7 @@ function QuickReply({
         <>
           <div className="quick-reply-heading">
             <span title={draft?.to || senderName(target.mail.sender)}>
-              {t("Reply to")}{" "}
+              {t("reader.conversation.reply")}{" "}
               <strong>{draft?.to || senderName(target.mail.sender)}</strong>
             </span>
             <Button
@@ -581,12 +585,12 @@ function QuickReply({
               }}
             >
               <SquarePen size={14} />
-              {t("Full editor")}
+              {t("reader.conversation.fullEditor")}
             </Button>
           </div>
           <Textarea
-            aria-label={t("Conversation reply body")}
-            placeholder={t("Write a reply…")}
+            aria-label={t("reader.conversation.replyBody")}
+            placeholder={t("reader.conversation.writeReply")}
             value={draft?.body || ""}
             disabled={!ready || sending}
             onChange={(e) => {
@@ -606,14 +610,14 @@ function QuickReply({
           <div className="quick-reply-actions">
             <span>
               {sending
-                ? t("Sending…")
+                ? t("reader.conversation.sending")
                 : saving
-                  ? t("Saving draft…")
+                  ? t("compose.savingDraft")
                   : saveError
-                    ? t("Could not save draft")
+                    ? t("compose.draft.saveFailed")
                     : draft?.body.trim()
-                      ? t("Draft saved")
-                      : t("Send by email")}
+                      ? t("compose.draftSaved")
+                      : t("reader.conversation.sendEmail")}
             </span>
             <Button
               size="sm"
@@ -623,14 +627,12 @@ function QuickReply({
               onClick={() => void send()}
             >
               <Send size={14} />
-              {t("Send reply")}
+              {t("reader.conversation.sendReply")}
             </Button>
           </div>
         </>
       ) : (
-        <span>
-          {t("The original account is paused or removed. Enable it to reply.")}
-        </span>
+        <span>{t("reader.conversation.originalAccountPausedRemoved")}</span>
       )}
     </div>
   );
@@ -905,19 +907,19 @@ export function ConversationReader({
               <div className="conversation-start">
                 <Badge variant="secondary">
                   {messages.length}
-                  {t("messages (conversation)")}
+                  {t("reader.conversation.messagesConversation")}
                 </Badge>
-                <span>{t("Chronological order")}</span>
+                <span>{t("reader.conversation.chronologicalOrder")}</span>
               </div>
               {error && (
                 <div role="alert" className="turn-error">
-                  {t("Could not load conversation")}
+                  {t("reader.conversation.loadConversationFailed")}
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => setRetry((n) => n + 1)}
                   >
-                    {t("Reload conversation")}
+                    {t("reader.conversation.reloadConversation")}
                   </Button>
                 </div>
               )}
@@ -954,7 +956,7 @@ export function ConversationReader({
             onClick={bottom}
           >
             <ArrowDown size={14} />
-            {t("New messages · View")}
+            {t("reader.conversation.newMessagesView")}
           </Button>
         )}
       </MailSummaryLayer>

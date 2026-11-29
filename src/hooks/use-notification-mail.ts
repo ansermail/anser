@@ -34,7 +34,7 @@ export function useNotificationMail(
       } catch (error) {
         if (!disposed)
           toast.error(
-            t("Could not open notification message: {value0}", {
+            t("app.openNotificationMessageFailed", {
               value0: String(error),
             }),
           );

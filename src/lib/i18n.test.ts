@@ -37,20 +37,20 @@ it("keeps list dates compact in local calendar time and full timestamps availabl
 });
 it("switches catalog, calendar and document language without parsing inserted text", () => {
   setInterfaceLanguage("en");
-  expect(t("All mail")).toBe("All mail");
+  expect(t("mail.navigation.all")).toBe("All mail");
   expect(dateLocale()).toBe("en-US");
   expect(calendarLocale().code).toBe("en-US");
   expect(document.documentElement.lang).toBe("en-US");
-  expect(t("Select {value0}", { value0: "<b>账单 {value1}</b>" })).toBe(
+  expect(t("mail.list.select", { value0: "<b>账单 {value1}</b>" })).toBe(
     "Select <b>账单 {value1}</b>",
   );
-  expect(t("user-defined-folder")).toBe("user-defined-folder");
-  expect(t("constructor")).toBe("constructor");
-  expect(t("__proto__")).toBe("__proto__");
+  for (const value of ["user-defined-folder", "constructor", "__proto__"]) {
+    expect(Reflect.apply(t, undefined, [value])).toBe(value);
+  }
   expect(() => setInterfaceLanguage("fr" as "en")).toThrow();
   expect(interfaceLanguage()).toBe("en");
   setInterfaceLanguage("zh-CN");
-  expect(t("All mail")).toBe("全部邮件");
+  expect(t("mail.navigation.all")).toBe("全部邮件");
   expect(calendarLocale().code).toBe("zh-CN");
 });
 it("localizes system folder display while preserving custom names and wire paths", () => {

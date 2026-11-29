@@ -105,7 +105,7 @@ export function ContactsPanel({
       await call("save_contact", { contact: editing });
       setEditing(null);
       await refresh();
-      toast.success(t("Contact saved"));
+      toast.success(t("contacts.action.contactSaved"));
     } catch (e) {
       toast.error(String(e));
     } finally {
@@ -126,16 +126,16 @@ export function ContactsPanel({
       <div className="panel-heading">
         <div className="page-title-row">
           <SidebarTrigger
-            title={t("Toggle sidebar")}
-            aria-label={t("Toggle sidebar")}
+            title={t("app.toggleSidebar")}
+            aria-label={t("app.toggleSidebar")}
           />
           <span className="page-title-text">
-            <h1>{t("Contacts")}</h1>
+            <h1>{t("app.contacts")}</h1>
             {contacts.length > 0 && (
               <span className="page-title-count tabular-nums">
                 {contacts.length === 1
-                  ? t("1 local contact")
-                  : t("{value0} local contacts", { value0: contacts.length })}
+                  ? t("contacts.localContact")
+                  : t("contacts.localContacts", { value0: contacts.length })}
               </span>
             )}
           </span>
@@ -143,7 +143,7 @@ export function ContactsPanel({
         {(loading || contacts.length > 0) && (
           <Button onClick={addContact}>
             <Plus />
-            {t("Add contact")}
+            {t("contacts.addContact")}
           </Button>
         )}
       </div>
@@ -154,8 +154,8 @@ export function ContactsPanel({
           </InputGroupAddon>
           <InputGroupInput
             ref={searchInput}
-            aria-label={t("Search contacts")}
-            placeholder={t("Search by name or email…")}
+            aria-label={t("contacts.searchContacts")}
+            placeholder={t("contacts.searchNameEmail")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -163,7 +163,7 @@ export function ContactsPanel({
             <InputGroupAddon align="inline-end">
               <InputGroupButton
                 size="icon-sm"
-                aria-label={t("Clear search")}
+                aria-label={t("common.clearSearch")}
                 onClick={clearSearch}
               >
                 <X />
@@ -201,7 +201,7 @@ export function ContactsPanel({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                title={t("Compose")}
+                title={t("compose.compose")}
                 onClick={() => onCompose(c)}
               >
                 <Mail size={16} />
@@ -209,7 +209,7 @@ export function ContactsPanel({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                title={t("Edit contact")}
+                title={t("contacts.editContact")}
                 onClick={() => setEditing(c)}
               >
                 <Pencil size={15} />
@@ -217,18 +217,17 @@ export function ContactsPanel({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                title={t("Delete contact")}
+                title={t("contacts.deleteContact")}
                 data-reveal-row-action=""
                 className="contact-delete"
                 onClick={async () => {
                   if (
                     await askConfirmation({
-                      title: t("Delete contact?"),
-                      description: t(
-                        "Delete the local contact record for {value0}. Messages and conversation history are unaffected.",
-                        { value0: c.name || c.email },
-                      ),
-                      action: t("Delete contact"),
+                      title: t("contacts.confirmDelete"),
+                      description: t("contacts.deleteLocalContactRecord", {
+                        value0: c.name || c.email,
+                      }),
+                      action: t("contacts.deleteContact"),
                       destructive: true,
                     })
                   )
@@ -245,7 +244,7 @@ export function ContactsPanel({
         {loading && (
           <>
             <span role="status" className="sr-only">
-              {t("Loading contacts…")}
+              {t("contacts.loadingContacts")}
             </span>
             {[0, 1, 2].map((index) => (
               <div className="contact-card" aria-hidden="true" key={index}>
@@ -264,7 +263,7 @@ export function ContactsPanel({
               <EmptyMedia variant="icon">
                 <UserRound />
               </EmptyMedia>
-              <EmptyTitle>{t("Could not read")}</EmptyTitle>
+              <EmptyTitle>{t("common.readFailed")}</EmptyTitle>
             </EmptyHeader>
             <EmptyContent>
               <Button
@@ -274,7 +273,7 @@ export function ContactsPanel({
                   void refresh();
                 }}
               >
-                {t("Retry")}
+                {t("common.retry")}
               </Button>
             </EmptyContent>
           </Empty>
@@ -287,24 +286,24 @@ export function ContactsPanel({
               </EmptyMedia>
               <EmptyTitle>
                 {search
-                  ? t("No matching contacts")
-                  : t("Save frequent contacts")}
+                  ? t("contacts.noMatchingContacts")
+                  : t("contacts.saveFrequentContacts")}
               </EmptyTitle>
               {!search && (
                 <EmptyDescription>
-                  {t("You can also add contacts from the sender menu.")}
+                  {t("contacts.addContactsSenderMenu")}
                 </EmptyDescription>
               )}
             </EmptyHeader>
             <EmptyContent>
               {search ? (
                 <Button variant="outline" onClick={clearSearch}>
-                  {t("Clear search")}
+                  {t("common.clearSearch")}
                 </Button>
               ) : (
                 <Button onClick={addContact}>
                   <Plus />
-                  {t("Add contact")}
+                  {t("contacts.addContact")}
                 </Button>
               )}
             </EmptyContent>
@@ -319,9 +318,9 @@ export function ContactsPanel({
       >
         <DialogContent className="sm:max-w-[430px]">
           <DialogHeader>
-            <DialogTitle>{t("Contact details")}</DialogTitle>
+            <DialogTitle>{t("contacts.contactDetails")}</DialogTitle>
             <DialogDescription>
-              {t("Saved on this device, available for address autocomplete.")}
+              {t("contacts.savedDeviceAvailableAddress")}
             </DialogDescription>
           </DialogHeader>
           {editing && (
@@ -333,7 +332,7 @@ export function ContactsPanel({
               }}
             >
               <div className="field">
-                <Label htmlFor="contact-name">{t("Name")}</Label>
+                <Label htmlFor="contact-name">{t("common.name")}</Label>
                 <Input
                   id="contact-name"
                   autoFocus
@@ -344,7 +343,9 @@ export function ContactsPanel({
                 />
               </div>
               <div className="field">
-                <Label htmlFor="contact-email">{t("Email")}</Label>
+                <Label htmlFor="contact-email">
+                  {t("encryption.settings.email")}
+                </Label>
                 <Input
                   id="contact-email"
                   type="email"
@@ -356,7 +357,7 @@ export function ContactsPanel({
                 />
               </div>
               <Button type="submit" disabled={busy}>
-                {busy ? t("Saving…") : t("Save contact")}
+                {busy ? t("common.saving") : t("contacts.saveContact")}
               </Button>
               {editing.email.trim() && (
                 <>
@@ -368,7 +369,7 @@ export function ContactsPanel({
                           className="h-3.5 w-3.5"
                           aria-hidden="true"
                         />
-                        {t("OpenPGP public key")}
+                        {t("contacts.openpgpPublicKey")}
                       </span>
                       {pgpKeyFor(editing.email) && (
                         <Button
@@ -384,13 +385,15 @@ export function ContactsPanel({
                                 fingerprint: k.fingerprint,
                               });
                               await refresh();
-                              toast.success(t("OpenPGP key removed"));
+                              toast.success(
+                                t("encryption.settings.openpgpKeyRemoved"),
+                              );
                             } catch (err) {
                               toast.error(String(err));
                             }
                           }}
                         >
-                          {t("Remove key")}
+                          {t("contacts.removeKey")}
                         </Button>
                       )}
                     </div>
@@ -440,7 +443,7 @@ export function ContactsPanel({
                               setKeyPaste("");
                               await refresh();
                               toast.success(
-                                t("Imported {value0} OpenPGP key(s)", {
+                                t("encryption.settings.importedOpenpgpKeyS", {
                                   value0: res.imported.length,
                                 }),
                               );
@@ -453,8 +456,8 @@ export function ContactsPanel({
                         >
                           <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                           {importingKey
-                            ? t("Importing…")
-                            : t("Import public key")}
+                            ? t("common.importing")
+                            : t("encryption.reader.importPublicKey")}
                         </Button>
                       </div>
                     )}

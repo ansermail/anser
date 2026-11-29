@@ -80,7 +80,7 @@ const BodyPlaceholder = Extension.create({
             return DecorationSet.create(state.doc, [
               Decoration.node(0, node.nodeSize, {
                 "data-placeholder": t(
-                  "Write your email. You can type Markdown, insert tables or drop images.",
+                  "compose.editor.writeEmailUnableypeMarkdown",
                 ),
               }),
             ]);
@@ -121,9 +121,14 @@ export function richExtensions() {
       HTMLAttributes: { "data-type": "taskItem" },
       a11y: {
         checkboxLabel: (node, checked) =>
-          t(checked ? "Mark {task} incomplete" : "Mark {task} complete", {
-            task: node.textContent || t("Task"),
-          }),
+          t(
+            checked
+              ? "compose.checklist.markIncomplete"
+              : "compose.checklist.markComplete",
+            {
+              task: node.textContent || t("compose.checklist.task"),
+            },
+          ),
       },
     }),
     MailTable,

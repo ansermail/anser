@@ -76,21 +76,23 @@ export function DeleteArchiveDialog({ onDeleted }: { onDeleted: () => void }) {
       onDeleted();
       toast.success(
         result.freedBytes
-          ? t("{value0}Deleted {value1} archived messages, freed {value2}", {
-              value0: isDemo() ? t("Demo") : t("Local"),
+          ? t("archive.delete.deletedArchivedMessagesFreed", {
+              value0: isDemo()
+                ? t("archive.delete.demo")
+                : t("archive.delete.local"),
               value1: result.deleted,
               value2: formatSize(result.freedBytes),
             })
-          : t("{value0}Deleted {value1} archived messages{value2}", {
-              value0: isDemo() ? t("Demo") : t("Local"),
+          : t("archive.delete.deletedArchivedMessages", {
+              value0: isDemo()
+                ? t("archive.delete.demo")
+                : t("archive.delete.local"),
               value1: result.deleted,
               value2: "",
             }),
       );
       if (result.cleanupPending)
-        toast.warning(
-          t("File cleanup is incomplete and will continue after relaunch"),
-        );
+        toast.warning(t("account.remove.fileCleanupIncompleteContinue"));
     } catch (e) {
       setError(String(e));
       setConfirmed(false);
@@ -110,7 +112,7 @@ export function DeleteArchiveDialog({ onDeleted }: { onDeleted: () => void }) {
         }}
       >
         <Trash2 size={15} />
-        {t("Delete local archives")}
+        {t("archive.delete.localArchives")}
       </Button>
       <Dialog
         open={open}
@@ -128,26 +130,26 @@ export function DeleteArchiveDialog({ onDeleted }: { onDeleted: () => void }) {
           }}
         >
           <DialogHeader>
-            <DialogTitle>{t("Delete local archives")}</DialogTitle>
+            <DialogTitle>{t("archive.delete.localArchives")}</DialogTitle>
             <DialogDescription>
-              {t(
-                "Remove locally saved message bodies and attachments. Server messages are unaffected.",
-              )}
+              {t("archive.delete.removeLocallySavedMessage")}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-2">
-            <Label htmlFor="archive-delete-scope">{t("Deletion scope")}</Label>
+            <Label htmlFor="archive-delete-scope">
+              {t("archive.delete.deletionScope")}
+            </Label>
             <SelectField
               id="archive-delete-scope"
-              aria-label={t("Deletion scope")}
+              aria-label={t("archive.delete.deletionScope")}
               value={accountId}
               onValueChange={setAccountId}
               disabled={busy || !preview}
             >
-              <SelectOption value="">{t("All accounts")}</SelectOption>
+              <SelectOption value="">{t("common.accounts")}</SelectOption>
               {accounts.map((a) => (
                 <SelectOption key={a.accountId} value={a.accountId}>
-                  {t("{value0} · {value1} ({value2} messages)", {
+                  {t("archive.delete.messages", {
                     value0: a.name,
                     value1: a.email,
                     value2: a.count,
@@ -160,33 +162,24 @@ export function DeleteArchiveDialog({ onDeleted }: { onDeleted: () => void }) {
           {preview && (
             <div className="flex flex-col gap-2 text-sm">
               <p className="tabular-nums">
-                {t(
-                  "Delete {value0} local archives (original size: {value1}).",
-                  {
-                    value0: preview.count,
-                    value1: formatSize(preview.bytes),
-                  },
-                )}
+                {t("archive.delete.localArchivesOriginalSize", {
+                  value0: preview.count,
+                  value1: formatSize(preview.bytes),
+                })}
               </p>
               <p className="text-muted-foreground">
-                {t(
-                  "Messages with a server source remain in the list and can load bodies online. Messages already deleted from the server cannot be recovered online.",
-                )}
+                {t("archive.delete.messagesServerSourceRemain")}
               </p>
               {preview.offlineOnly > 0 && (
                 <Alert variant="destructive">
                   <AlertDescription className="tabular-nums">
                     {preview.offlineOnly}{" "}
-                    {t(
-                      " messages have no available server source and will be removed from the list. Restore only from an existing backup after deletion.",
-                    )}
+                    {t("archive.delete.messagesNoAvailableServer")}
                   </AlertDescription>
                 </Alert>
               )}
               <p className="text-muted-foreground">
-                {t(
-                  "Send history, drafts and exported backups are kept separately.",
-                )}
+                {t("account.remove.sendHistoryDraftsExported")}
               </p>
             </div>
           )}
@@ -198,16 +191,12 @@ export function DeleteArchiveDialog({ onDeleted }: { onDeleted: () => void }) {
               disabled={busy}
             />
             <Label htmlFor="archive-stop-saving">
-              {t(
-                "Also disable future automatic local saving for selected accounts",
-              )}
+              {t("archive.delete.disableFutureAutomaticLocal")}
             </Label>
           </div>
           {!stopSaving && (
             <p className="text-sm text-muted-foreground">
-              {t(
-                "Accounts with local saving enabled will download archives again during future checks.",
-              )}
+              {t("archive.delete.accountsLocalSavingEnabled")}
             </p>
           )}
           <div className="flex items-start gap-2">
@@ -218,9 +207,7 @@ export function DeleteArchiveDialog({ onDeleted }: { onDeleted: () => void }) {
               onCheckedChange={(value) => setConfirmed(value === true)}
             />
             <Label htmlFor="archive-delete-confirm">
-              {t(
-                "I confirm deletion of the selected archives and have kept the backups I need",
-              )}
+              {t("archive.delete.iConfirmDeletionSelected")}
             </Label>
           </div>
           {error && (
@@ -230,7 +217,7 @@ export function DeleteArchiveDialog({ onDeleted }: { onDeleted: () => void }) {
           )}
           {isDemo() && (
             <p className="text-sm text-muted-foreground">
-              {t("Demo mode only clears sample messages.")}
+              {t("archive.delete.demoModeClearsSample")}
             </p>
           )}
           <DialogFooter>
@@ -240,7 +227,7 @@ export function DeleteArchiveDialog({ onDeleted }: { onDeleted: () => void }) {
                 disabled={busy}
                 onClick={() => setRevision((v) => v + 1)}
               >
-                {t("Review scope again")}
+                {t("account.remove.reviewScope")}
               </Button>
             )}
             <Button
@@ -248,7 +235,7 @@ export function DeleteArchiveDialog({ onDeleted }: { onDeleted: () => void }) {
               disabled={busy}
               onClick={() => setOpen(false)}
             >
-              {t("Cancel")}
+              {t("common.cancel")}
             </Button>
             <Button
               variant="destructive"
@@ -257,7 +244,10 @@ export function DeleteArchiveDialog({ onDeleted }: { onDeleted: () => void }) {
               onClick={() => void remove()}
             >
               <ButtonLabel
-                reserve={[t("Deleting…"), t("Confirm deletion")]}
+                reserve={[
+                  t("archive.delete.deleting"),
+                  t("archive.delete.confirmDeletion"),
+                ]}
                 reserveIcon
                 icon={
                   busy ? (
@@ -265,7 +255,9 @@ export function DeleteArchiveDialog({ onDeleted }: { onDeleted: () => void }) {
                   ) : undefined
                 }
               >
-                {busy ? t("Deleting…") : t("Confirm deletion")}
+                {busy
+                  ? t("archive.delete.deleting")
+                  : t("archive.delete.confirmDeletion")}
               </ButtonLabel>
             </Button>
           </DialogFooter>

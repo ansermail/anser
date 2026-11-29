@@ -71,7 +71,7 @@ export function isDemo() {
 }
 export function enterDemo() {
   if (native && !import.meta.env.DEV)
-    throw new Error(t("Sample mailboxes are unavailable in the released app"));
+    throw new Error(t("demo.mailbox.releasedAppUnavailable"));
   demo = makeDemo();
   demoPager.changed();
   demoStorage.setItem(key, JSON.stringify(demo));
@@ -266,14 +266,10 @@ export async function call<T = void>(
       "open_archive_tier",
     ].includes(command)
   )
-    throw new Error(
-      t(
-        "The web preview does not connect, send mail or access local files. Download the Anser desktop app.",
-      ),
-    );
+    throw new Error(t("demo.webPreviewNotConnect"));
   if (demo) {
     if (modelCommands.has(command) && readDemoPreferences().aiEnabled === false)
-      throw new Error(t("AI features are turned off."));
+      throw new Error(t("demo.aiFeaturesTurnedOff"));
     let result: unknown;
     switch (command) {
       case "get_file_associations":
@@ -290,16 +286,14 @@ export async function call<T = void>(
         break;
       case "set_file_association":
       case "set_default_mail_client":
-        throw new Error(
-          t("Sample mode does not read or change system file associations."),
-        );
+        throw new Error(t("file.association.sampleModeNotRead"));
       case "eml_import_jobs":
         result = [];
         break;
       case "prepare_eml_import":
       case "eml_import_action":
       case "eml_import_job":
-        throw new Error(t("Sample mode does not read or import local files."));
+        throw new Error(t("archive.import.sampleModeNotRead"));
       case "archive_location":
         result = {
           path: demo.dataDir,
@@ -315,7 +309,7 @@ export async function call<T = void>(
         break;
       case "move_archive_location":
       case "cleanup_archive_migration":
-        throw new Error(t("Sample mailboxes do not migrate local files"));
+        throw new Error(t("demo.sampleMailboxesNotMigrate"));
       case "archive_tier_status":
         result = {
           configured: true,
@@ -339,9 +333,7 @@ export async function call<T = void>(
       case "archive_tier_retrieve":
       case "archive_tier_normalize":
       case "open_archive_tier":
-        throw new Error(
-          t("Sample mailboxes do not move or open local archive files"),
-        );
+        throw new Error(t("demo.sampleMailboxesNotMove"));
       case "mail_signature":
         result =
           JSON.parse(
@@ -393,7 +385,7 @@ export async function call<T = void>(
 
       case "mail_conversation": {
         const selected = demo.messages.find((m) => m.id === args.id);
-        if (!selected) throw new Error(t("Message not found"));
+        if (!selected) throw new Error(t("demo.messageNotFound"));
         result = structuredClone(conversationMessages(demo.messages, selected));
         break;
       }
@@ -435,13 +427,13 @@ export async function call<T = void>(
       case "create_mail_tag": {
         const name = String(args.name).trim();
         if (!name || name.length > 48 || /[\r\n\0]/.test(name))
-          throw new Error(t("Use a tag name of 1–48 characters."));
+          throw new Error(t("demo.tagNameCharacters"));
         if (
           (demo.tags || []).some(
             (tag) => tag.toLowerCase() === name.toLowerCase(),
           )
         )
-          throw new Error(t("A tag with this name already exists"));
+          throw new Error(t("reader.tagNameAlreadyExists"));
         demo.tags = [...(demo.tags || []), name];
         result = name;
         break;
@@ -454,18 +446,18 @@ export async function call<T = void>(
           replacement.length > 48 ||
           /[\r\n\0]/.test(replacement)
         )
-          throw new Error(t("Use a tag name of 1–48 characters."));
+          throw new Error(t("demo.tagNameCharacters"));
         const existing = (demo.tags || []).find(
           (tag) => tag.toLowerCase() === current.toLowerCase(),
         );
-        if (!existing) throw new Error(t("Tag not found"));
+        if (!existing) throw new Error(t("rules.editor.tagNotFound"));
         if (
           replacement.toLowerCase() !== existing.toLowerCase() &&
           (demo.tags || []).some(
             (tag) => tag.toLowerCase() === replacement.toLowerCase(),
           )
         )
-          throw new Error(t("A tag with this name already exists"));
+          throw new Error(t("reader.tagNameAlreadyExists"));
         demo.tags = (demo.tags || []).map((tag) =>
           tag === existing ? replacement : tag,
         );
@@ -487,7 +479,7 @@ export async function call<T = void>(
         const existing = (demo.tags || []).find(
           (tag) => tag.toLowerCase() === name.toLowerCase(),
         );
-        if (!existing) throw new Error(t("Tag not found"));
+        if (!existing) throw new Error(t("rules.editor.tagNotFound"));
         let affected = 0;
         for (const mail of demo.messages) {
           const before = (mail.tags || []).length;
@@ -503,11 +495,11 @@ export async function call<T = void>(
       }
       case "set_mail_tag": {
         const mail = demo.messages.find((item) => item.id === args.id);
-        if (!mail) throw new Error(t("Message not found"));
+        if (!mail) throw new Error(t("demo.messageNotFound"));
         const name = (demo.tags || []).find(
           (tag) => tag.toLowerCase() === String(args.name).toLowerCase(),
         );
-        if (!name) throw new Error(t("Tag not found"));
+        if (!name) throw new Error(t("rules.editor.tagNotFound"));
         for (const selected of demo.messages.filter(
           (item) =>
             item.id === mail.id ||
@@ -533,7 +525,7 @@ export async function call<T = void>(
           replacement.length > 120 ||
           current === replacement
         )
-          throw new Error(t("Enter a local folder name of 1–120 characters."));
+          throw new Error(t("file.error.enterLocalFolderName"));
         if (
           demo.folders.some(
             (folder) => folder === replacement && folder !== current,
@@ -599,22 +591,14 @@ export async function call<T = void>(
         break;
       case "queue_archives":
       case "archive_job_action":
-        throw new Error(
-          t(
-            "Demo mode does not download server originals. Test complete saving with a real mailbox in the desktop app.",
-          ),
-        );
+        throw new Error(t("demo.modeNotDownloadServer"));
       case "cancel_retention_inspection":
         return undefined as T;
       case "inspect_retention_budget":
-        throw new Error(
-          t(
-            "Sample mailboxes do not connect to servers or read disks. Check estimates in the desktop app.",
-          ),
-        );
+        throw new Error(t("demo.sampleMailboxesNotConnect"));
       case "retention_settings": {
         const account = demo.accounts.find((a) => a.id === args.id);
-        if (!account) throw new Error(t("Account not found"));
+        if (!account) throw new Error(t("demo.accountNotFound"));
         const folders = await call<import("./types").RemoteFolder[]>(
           "account_folders",
           args,
@@ -665,11 +649,7 @@ export async function call<T = void>(
           days != null &&
           (!Number.isInteger(days) || days < 1 || days > 3650)
         )
-          throw new Error(
-            t(
-              "Enter server retention from 1 to 3650 days, or leave blank if unknown",
-            ),
-          );
+          throw new Error(t("demo.enterServerRetentionDays"));
         demoStorage.setItem(
           `${key}:retention:${account.id}`,
           JSON.stringify(args.overrides),
@@ -709,11 +689,7 @@ export async function call<T = void>(
               ),
           )
         )
-          throw new Error(
-            t(
-              "Demo mode does not run server rules. Test them in the native desktop preview.",
-            ),
-          );
+          throw new Error(t("demo.modeNotRunServer"));
         let count = 0;
         const planned = demo.messages.map((mail) => ({ ...mail }));
         const tags = demo.tags ?? [];
@@ -721,11 +697,7 @@ export async function call<T = void>(
           for (const rule of demo.rules) {
             const state = ruleMatchState(rule, mail);
             if (state === "needsBody")
-              throw new Error(
-                t(
-                  "The sample preview does not download online bodies or attachments. Review unknown content in the desktop app.",
-                ),
-              );
+              throw new Error(t("demo.samplePreviewNotDownload"));
             if (state !== "match") continue;
             const steps = rule.actions?.length ? rule.actions : [rule];
             if (
@@ -734,11 +706,7 @@ export async function call<T = void>(
               ) &&
               mail.savedLocally === false
             )
-              throw new Error(
-                t(
-                  "The sample only demonstrates saving and filing complete messages already available; no real downloads",
-                ),
-              );
+              throw new Error(t("demo.sampleDemonstratesSavingFiling"));
             for (const step of steps) {
               switch (step.action) {
                 case "folder":
@@ -814,9 +782,7 @@ export async function call<T = void>(
             );
           })
         )
-          throw new Error(
-            t("Draft list or content changed. Refresh before clearing again."),
-          );
+          throw new Error(t("demo.draftListContentChanged"));
         demoStorage.setItem(
           key + "-drafts",
           JSON.stringify(list.filter((draft) => !ids.has(draft.id))),
@@ -846,11 +812,7 @@ export async function call<T = void>(
               mails.length !== args.expectedCount ||
               token !== args.expectedToken
             )
-              throw new Error(
-                t(
-                  "Archive scope changed. Review it again before confirming deletion.",
-                ),
-              );
+              throw new Error(t("demo.archiveScopeChangedReview"));
             const deleted = mails.length;
             demo.messages = demo.messages.filter(
               (m) => m.accountId !== accountId,
@@ -878,11 +840,9 @@ export async function call<T = void>(
       case "edit_account": {
         const account = args.account as Snapshot["accounts"][number];
         const index = demo.accounts.findIndex((a) => a.id === account.id);
-        if (index < 0) throw new Error(t("Account not found"));
+        if (index < 0) throw new Error(t("demo.accountNotFound"));
         if (demo.accounts[index].email !== account.email)
-          throw new Error(
-            t("Add a new account to use a different email address"),
-          );
+          throw new Error(t("demo.addNewAccountDifferent"));
         demo.accounts[index] = structuredClone(account);
         break;
       }
@@ -900,9 +860,7 @@ export async function call<T = void>(
               x.id !== c.id && x.email.toLowerCase() === c.email.toLowerCase(),
           )
         )
-          throw new Error(
-            t("This email address already exists in your contacts"),
-          );
+          throw new Error(t("contacts.action.emailAddressAlreadyExists"));
         demoStorage.setItem(
           key + "-contacts",
           JSON.stringify([c, ...list.filter((x) => x.id !== c.id)]),
@@ -936,11 +894,7 @@ export async function call<T = void>(
         result = [];
         break;
       case "rule_run_action":
-        throw new Error(
-          t(
-            "The sample preview does not run asynchronous rule tasks. View them in the desktop app.",
-          ),
-        );
+        throw new Error(t("demo.samplePreviewNotRun"));
       case "folder_health":
       case "sync_failures":
       case "directory_operations":
@@ -963,9 +917,7 @@ export async function call<T = void>(
         break;
       case "export_diagnostic_log":
       case "open_log_dir":
-        throw new Error(
-          t("Diagnostic log export is available in the desktop application."),
-        );
+        throw new Error(t("diagnostics.diagnosticLogExportAvailable"));
       case "reorder_accounts": {
         const ids = Array.isArray(args.ids)
           ? args.ids.map((id) => String(id))
@@ -996,11 +948,7 @@ export async function call<T = void>(
       case "queue_server_move":
       case "directory_operation_action":
       case "retry_rule_execution":
-        throw new Error(
-          t(
-            "Demo mode does not perform server folder operations. Test them in the native desktop preview.",
-          ),
-        );
+        throw new Error(t("demo.modeNotPerformServer"));
       case "server_operations":
         result = { pending: 0, blocked: 0, completed: 0, items: [] };
         break;
@@ -1025,14 +973,12 @@ export async function call<T = void>(
           new Date(scheduledAt).getTime() <= Date.now() ||
           !Number.isFinite(new Date(scheduledAt).getTime())
         )
-          throw new Error(t("Choose a future send time"));
+          throw new Error(t("outbox.schedule.chooseFutureSendTime"));
         const records = JSON.parse(
           demoStorage.getItem(key + "-outbox") || "[]",
         ) as OutboxRecord[];
         if (records.some((r) => r.id === draft.id))
-          throw new Error(
-            t("A schedule already exists. Review it in Send history."),
-          );
+          throw new Error(t("demo.scheduleAlreadyExistsReview"));
         records.unshift({
           id: draft.id,
           draft,
@@ -1064,8 +1010,7 @@ export async function call<T = void>(
             r.status === "scheduled" &&
             r.sendKind === "undo",
         );
-        if (!record)
-          throw new Error(t("The undo period ended or sending is in progress"));
+        if (!record) throw new Error(t("demo.undoPeriodEndedSending"));
         record.scheduledAt = new Date().toISOString();
         record.updatedAt = record.scheduledAt;
         demoStorage.setItem(key + "-outbox", JSON.stringify(records));
@@ -1081,7 +1026,7 @@ export async function call<T = void>(
           !record ||
           !["scheduled", "overdue", "paused"].includes(record.status)
         )
-          throw new Error(t("This schedule cannot be changed"));
+          throw new Error(t("demo.scheduleUnableChanged"));
         if (command === "cancel_schedule") {
           record.status = "cancelled";
           result = { ...record.draft, id: crypto.randomUUID() };
@@ -1095,7 +1040,7 @@ export async function call<T = void>(
         } else {
           const at = new Date(args.scheduledAt as string);
           if (!Number.isFinite(at.getTime()) || at.getTime() <= Date.now())
-            throw new Error(t("Choose a future send time"));
+            throw new Error(t("outbox.schedule.chooseFutureSendTime"));
           record.scheduledAt = at.toISOString();
           record.status = "scheduled";
           record.error = "";
@@ -1192,10 +1137,10 @@ export async function call<T = void>(
           (existing?.revision ?? 0) !== (project?.revision ?? args.revision) ||
           (!project && !existing)
         )
-          throw new Error(t("Work project changed. Reload and try again."));
+          throw new Error(t("demo.workProjectChangedReload"));
         const name = project?.name.trim() ?? "";
         if (project && (!name || name.length > 80))
-          throw new Error(t("Enter a project name."));
+          throw new Error(t("workbench.project.enterProjectName"));
         if (
           project &&
           projects.some(
@@ -1204,7 +1149,7 @@ export async function call<T = void>(
               p.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
           )
         )
-          throw new Error(t("A project with this name already exists."));
+          throw new Error(t("workbench.project.nameAlreadyExists"));
         const items: WorkItem[] = JSON.parse(
           demoStorage.getItem(key + "-work-items") || "[]",
         );
@@ -1251,7 +1196,7 @@ export async function call<T = void>(
         const id = item?.id ?? args.id;
         const existing = items.find((entry) => entry.id === id);
         if ((existing?.revision ?? 0) !== (item?.revision ?? args.revision))
-          throw new Error(t("Work item changed. Reload and try again."));
+          throw new Error(t("demo.workItemChangedReload"));
         const remaining = items.filter((entry) => entry.id !== id);
         if (item) {
           const saved = workItemForStorage({
@@ -1273,11 +1218,7 @@ export async function call<T = void>(
           instructions?: string[];
         };
         if (input.kind === "report") {
-          throw new Error(
-            t(
-              "AI work reports require the desktop app and a configured model.",
-            ),
-          );
+          throw new Error(t("demo.aiWorkReportsRequire"));
         }
         const instruction = input.instructions?.at(-1) ?? "";
         const existing = input.paragraphs?.[0] ?? "";
@@ -1286,7 +1227,7 @@ export async function call<T = void>(
         result =
           input.kind === "summary"
             ? {
-                conclusion: t("This is a simulated email summary."),
+                conclusion: t("demo.simulatedEmailSummary"),
                 points: excerpt.map((line) => line.slice(0, 120)),
                 reminders:
                   input.reference &&
@@ -1295,7 +1236,7 @@ export async function call<T = void>(
                   )
                     ? [
                         {
-                          title: t("Sample design review"),
+                          title: t("demo.sampleDesignReview"),
                           date: "2026-10-28",
                           time: "",
                           evidence:
@@ -1305,10 +1246,8 @@ export async function call<T = void>(
                     : [],
               }
             : {
-                message: t("This is a simulated revision."),
-                reasoning: t(
-                  "Demo reasoning: reviewed editable body paragraphs, preserved factual details, and prepared a concise phrasing update for review.",
-                ),
+                message: t("demo.simulatedRevision"),
+                reasoning: t("demo.reasoningReviewedEditableBody"),
                 edits: [
                   {
                     index: 0,
@@ -1317,9 +1256,7 @@ export async function call<T = void>(
                       : /short|精简/i.test(instruction) && existing
                         ? existing.split(/[。.!！]/)[0].slice(0, 35) ||
                           existing.slice(0, 35)
-                        : t(
-                            "Thank you. Please let me know if you have any questions.",
-                          ),
+                        : t("demo.thankPleaseLetMe"),
                   },
                 ],
               };
@@ -1435,11 +1372,7 @@ export async function call<T = void>(
         break;
       case "export_pgp_secret_key":
       case "save_pgp_key_file":
-        throw new Error(
-          t(
-            "Desktop features are unavailable in the web preview. Download Anser.",
-          ),
-        );
+        throw new Error(t("demo.desktopFeaturesUnavailableWeb"));
       case "delete_pgp_key": {
         const stored = (
           JSON.parse(demoStorage.getItem(key + "-pgp-keys") || "[]") as Record<
@@ -1622,13 +1555,8 @@ export async function call<T = void>(
             .sort(),
         );
         if (mails.length !== args.expectedCount || token !== args.expectedToken)
-          throw new Error(
-            t(
-              "Archive scope changed. Review it again before confirming deletion.",
-            ),
-          );
-        if (!mails.length)
-          throw new Error(t("The selected scope has no local archives"));
+          throw new Error(t("demo.archiveScopeChangedReview"));
+        if (!mails.length) throw new Error(t("demo.selectedScopeNoLocal"));
         let offlineRemoved = 0;
         const offline = new Set<string>();
         for (const m of mails) {
@@ -1694,7 +1622,7 @@ export async function call<T = void>(
         throw new Error(
           command === "send_mail"
             ? "演示模式不会发送真实邮件，请连接你的邮箱后使用。"
-            : t("Use this feature in the desktop app."),
+            : t("demo.featureDesktopApp"),
         );
     }
     if (
@@ -1749,7 +1677,7 @@ export async function call<T = void>(
     notifyTranslationActivity(command);
     return result as T;
   }
-  if (!native) throw new Error(t("Use this feature in the desktop app."));
+  if (!native) throw new Error(t("demo.featureDesktopApp"));
   try {
     return await invoke<T>(command, args);
   } finally {

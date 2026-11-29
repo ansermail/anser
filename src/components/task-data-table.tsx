@@ -22,36 +22,36 @@ import {
 
 const headers = {
   complete: () => "",
-  work: () => t("Work item"),
-  project: () => t("Project"),
-  priority: () => t("Work priority"),
-  workDate: () => t("Work date"),
-  important: () => t("Importance"),
-  urgent: () => t("Urgency"),
-  linkedMail: () => t("Linked email"),
-  task: () => t("Subject"),
-  recipient: () => t("Recipient"),
-  rule: () => t("Rule name"),
-  account: () => t("Email address"),
-  folder: () => t("Folder name"),
-  target: () => t("Destination folder"),
-  operation: () => t("Task operation"),
-  step: () => t("Current step"),
-  status: () => t("Task status"),
-  progress: () => t("Task progress"),
-  matched: () => t("Matched count"),
-  added: () => t("Imported count"),
-  upgraded: () => t("Completed originals count"),
-  duplicate: () => t("Duplicate count"),
-  failed: () => t("Failed count"),
-  warnings: () => t("Warning count"),
-  reason: () => t("Details"),
-  checked: () => t("Review time"),
-  scheduled: () => t("Scheduled time"),
-  time: () => t("Time"),
-  copy: () => t("Server copy"),
-  activity: () => t("Activity record"),
-  actions: () => t("Task actions"),
+  work: () => t("table.workItem"),
+  project: () => t("common.project"),
+  priority: () => t("workbench.item.workPriority"),
+  workDate: () => t("workbench.calendar.date"),
+  important: () => t("table.importance"),
+  urgent: () => t("table.urgency"),
+  linkedMail: () => t("table.linkedEmail"),
+  task: () => t("common.subject"),
+  recipient: () => t("outbox.recipient"),
+  rule: () => t("rules.editor.ruleName"),
+  account: () => t("account.email.address"),
+  folder: () => t("table.folderName"),
+  target: () => t("rules.folder.destinationFolder"),
+  operation: () => t("table.taskOperation"),
+  step: () => t("rules.run.currentStep"),
+  status: () => t("table.taskStatus"),
+  progress: () => t("table.taskProgress"),
+  matched: () => t("table.matchedCount"),
+  added: () => t("table.importedCount"),
+  upgraded: () => t("table.completedOriginalsCount"),
+  duplicate: () => t("table.duplicateCount"),
+  failed: () => t("table.countFailed"),
+  warnings: () => t("table.warningCount"),
+  reason: () => t("outbox.details"),
+  checked: () => t("table.reviewTime"),
+  scheduled: () => t("outbox.scheduledTime"),
+  time: () => t("common.time"),
+  copy: () => t("outbox.serverCopy"),
+  activity: () => t("table.activityRecord"),
+  actions: () => t("table.taskActions"),
 };
 
 type TaskColumn = keyof typeof headers;
@@ -313,12 +313,12 @@ export function TaskDataTable({
       </div>
       {(showRecordCount || pageCount > 1) && (
         <div className="task-data-table-footer">
-          <span>{t("{value0} records", { value0: rows.length })}</span>
+          <span>{t("table.records", { value0: rows.length })}</span>
           <div className="task-data-table-pagination">
             {pageCount > 1 && (
               <>
                 <span className="tabular-nums">
-                  {t("Page {page} of {total}", {
+                  {t("table.page", {
                     page: pageIndex + 1,
                     total: pageCount,
                   })}
@@ -326,7 +326,7 @@ export function TaskDataTable({
                 <Button
                   variant="outline"
                   size="icon-sm"
-                  aria-label={t("Previous page")}
+                  aria-label={t("common.previousPage")}
                   disabled={!table.getCanPreviousPage()}
                   onClick={() => setPage(pageIndex - 1)}
                 >
@@ -335,7 +335,7 @@ export function TaskDataTable({
                 <Button
                   variant="outline"
                   size="icon-sm"
-                  aria-label={t("Next page")}
+                  aria-label={t("common.nextPage")}
                   disabled={!table.getCanNextPage()}
                   onClick={() => setPage(pageIndex + 1)}
                 >
@@ -344,7 +344,7 @@ export function TaskDataTable({
               </>
             )}
             {showRecordCount && (
-              <span>{t("{value0} per page", { value0: pageSize })}</span>
+              <span>{t("table.perPage", { value0: pageSize })}</span>
             )}
           </div>
         </div>

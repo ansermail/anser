@@ -221,7 +221,7 @@ export function ComposeDialog({
             token,
             documentToken: externalToken,
           });
-        if (!source) throw new Error(t("Forward source is unavailable"));
+        if (!source) throw new Error(t("compose.forwardSourceUnavailable"));
         return call<ForwardFile[]>("prepare_forward_files", {
           id,
           token,
@@ -293,7 +293,7 @@ export function ComposeDialog({
             return;
           const paths = event.payload.paths;
           if (paths.some((path) => !path || path.includes("\0"))) {
-            toast.error(t("Invalid attachment path. File not added."));
+            toast.error(t("compose.invalidAttachmentPathFile"));
             return;
           }
           const images = paths.filter(isImagePath);
@@ -327,12 +327,9 @@ export function ComposeDialog({
       .catch((error) => {
         if (live)
           toast.error(
-            t(
-              "Attachment drop is unavailable. Use the attachment button: {value0}",
-              {
-                value0: String(error),
-              },
-            ),
+            t("compose.attachments.dropUnavailable", {
+              value0: String(error),
+            }),
           );
       });
     return () => {
@@ -442,7 +439,7 @@ export function ComposeDialog({
   async function close() {
     if (sending || closingNow.current) return;
     if (imageBusy.current) {
-      toast.info(t("Body images are loading. Wait before closing."));
+      toast.info(t("compose.bodyImagesLoadingWait"));
       return;
     }
     const current = latest.current;
@@ -463,11 +460,11 @@ export function ComposeDialog({
       onClose();
     } catch (e) {
       toast.error(
-        t("{value0} failed: {value1}", {
+        t("compose.failed", {
           value0:
             current && !hasDraftContent(current)
-              ? t("Discarding empty message")
-              : t("Save draft"),
+              ? t("compose.discardingEmptyMessage")
+              : t("compose.saveDraft"),
           value1: e,
         }),
       );
@@ -478,19 +475,15 @@ export function ComposeDialog({
   }
   async function valid() {
     if (imageBusy.current) {
-      toast.error(t("Body images are loading. Wait before sending."));
+      toast.error(t("compose.bodyImagesLoadingWaitSending"));
       return false;
     }
     if (forwardLoading || value?.forwardSource || value?.externalForwardToken) {
-      toast.error(
-        t(
-          "Original attachments are not ready. Retry or choose not to include them.",
-        ),
-      );
+      toast.error(t("compose.originalAttachmentsNotReady"));
       return false;
     }
     if (!value?.accountId || !value.to.trim()) {
-      const message = t("Select a sending account and enter recipients");
+      const message = t("compose.selectSendingAccountEnter");
       setFieldErrors(
         !value?.accountId ? { account: message } : { to: message },
       );
@@ -503,21 +496,21 @@ export function ComposeDialog({
     if (value.signature?.accountId !== value.accountId) {
       toast.error(
         signatureError
-          ? t("Could not load signature. Retry or omit it for this message.")
-          : t("Loading the sender's signature. Wait before sending."),
+          ? t("compose.loadSignatureRetryOmit")
+          : t("compose.loadingSenderSignatureWait"),
       );
       return false;
     }
     for (const [key, id, name, addresses] of [
-      ["to", "to", t("To"), value.to],
-      ["cc", "cc", t("Cc"), value.cc],
-      ["bcc", "bcc", t("Bcc"), value.bcc],
+      ["to", "to", t("mail.field.to"), value.to],
+      ["cc", "cc", t("mail.field.cc"), value.cc],
+      ["bcc", "bcc", t("compose.bcc"), value.bcc],
     ] as const) {
       if (
         addressTokens(addresses).filter(Boolean).length !==
         parseAddresses(addresses).length
       ) {
-        const message = t("{value0} contains an invalid email address", {
+        const message = t("compose.containsInvalidEmailAddress", {
           value0: name,
         });
         setFieldErrors({ [key]: message });
@@ -531,23 +524,20 @@ export function ComposeDialog({
     if (
       !value.subject.trim() &&
       !(await askConfirmation({
-        title: t("Empty subject"),
-        description: t(
-          "This message has no subject. Send or schedule it anyway?",
-        ),
-        action: t("Continue"),
+        title: t("compose.emptySubject"),
+        description: t("compose.messageNoSubjectSend"),
+        action: t("common.continue"),
       }))
     )
       return false;
     if (
       attachmentReminderNeedsConfirmation &&
       !(await askConfirmation({
-        title: t("Attachment reminder"),
-        description: t(
-          "The message mentions “{value0}”, but no attachment is included. Continue anyway?",
-          { value0: attachmentReminder.keywords.join(" / ") },
-        ),
-        action: t("Continue"),
+        title: t("compose.attachmentReminder"),
+        description: t("compose.messageMentionsButNo", {
+          value0: attachmentReminder.keywords.join(" / "),
+        }),
+        action: t("common.continue"),
       }))
     )
       return false;
@@ -591,8 +581,8 @@ export function ComposeDialog({
       });
       toast.success(
         isDemo()
-          ? t("Demo schedule saved. No messages will be sent.")
-          : t("Schedule saved. Edit or cancel it in Send history."),
+          ? t("compose.demoScheduleSavedNo")
+          : t("compose.scheduleSavedEditCancel"),
       );
       onSent();
       onClose();
@@ -631,9 +621,7 @@ export function ComposeDialog({
       return;
     try {
       if (file.size > 10 * 1024 * 1024)
-        throw new Error(
-          t("Body file exceeds 10 MB. Reduce its size before importing."),
-        );
+        throw new Error(t("compose.bodyFileExceedsMb"));
       const source = await file.text();
       if (
         id !== latest.current?.id ||
@@ -645,7 +633,7 @@ export function ComposeDialog({
       setMarkdownSource(false);
       setEditorRevision((revision) => revision + 1);
       update({ format, source, ...compileSource(source, format) });
-      toast.success(t("Imported {value0}", { value0: file.name }));
+      toast.success(t("compose.imported", { value0: file.name }));
     } catch (e) {
       toast.error(String(e));
     }
@@ -657,10 +645,10 @@ export function ComposeDialog({
   const format = value ? composeFormat(value) : "plain";
   const hasContent = !!value && hasDraftContent(value);
   const formatChoices = {
-    plain: { icon: Text, label: t("Plain text") },
-    rich: { icon: Pilcrow, label: t("Rich text") },
-    markdown: { icon: Code2, label: t("Markdown") },
-    html: { icon: FileCode2, label: t("HTML source") },
+    plain: { icon: Text, label: t("compose.plainText") },
+    rich: { icon: Pilcrow, label: t("compose.richText") },
+    markdown: { icon: Code2, label: t("compose.markdown") },
+    html: { icon: FileCode2, label: t("compose.htmlSource") },
   };
   const FormatIcon = formatChoices[format].icon;
   const richMode =
@@ -671,7 +659,7 @@ export function ComposeDialog({
     <div
       className="compose-body-actions"
       role="group"
-      aria-label={t("Body actions")}
+      aria-label={t("compose.bodyActions")}
     >
       <Select
         value={format}
@@ -681,7 +669,7 @@ export function ComposeDialog({
         <Tooltip>
           <TooltipTrigger asChild>
             <SelectTrigger
-              aria-label={t("Body format")}
+              aria-label={t("compose.bodyFormat")}
               size="sm"
               className="compose-format-trigger size-8 justify-center border-0 p-0 shadow-none hover:bg-accent"
             >
@@ -689,7 +677,7 @@ export function ComposeDialog({
             </SelectTrigger>
           </TooltipTrigger>
           <TooltipContent>
-            {t("Body format")} · {formatChoices[format].label}
+            {t("compose.bodyFormat")} · {formatChoices[format].label}
           </TooltipContent>
         </Tooltip>
         <SelectContent position="popper" align="end">
@@ -710,7 +698,7 @@ export function ComposeDialog({
               id="compose-markdown-source"
               type="button"
               size="sm"
-              aria-label={t("Markdown source")}
+              aria-label={t("compose.markdownSource")}
               pressed={markdownSource}
               disabled={sending || closing || imageLoading}
               onPressedChange={(pressed) => {
@@ -727,7 +715,9 @@ export function ComposeDialog({
             </Toggle>
           </TooltipTrigger>
           <TooltipContent>
-            {markdownSource ? t("Visual editor") : t("Markdown source")}
+            {markdownSource
+              ? t("compose.visualEditor")
+              : t("compose.markdownSource")}
           </TooltipContent>
         </Tooltip>
       )}
@@ -738,7 +728,7 @@ export function ComposeDialog({
             variant="ghost"
             size="icon-sm"
             ref={deliveryPreviewTrigger}
-            aria-label={t("Send preview")}
+            aria-label={t("compose.sendPreview")}
             aria-expanded={deliveryPreview}
             aria-controls={
               deliveryPreview ? "compose-delivery-preview" : undefined
@@ -754,7 +744,7 @@ export function ComposeDialog({
             <Eye />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>{t("Send preview")}</TooltipContent>
+        <TooltipContent>{t("compose.sendPreview")}</TooltipContent>
       </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>
@@ -762,20 +752,20 @@ export function ComposeDialog({
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label={t("Import body…")}
+            aria-label={t("compose.importBody")}
             disabled={publicPreview}
             onClick={() => sourceFile.current?.click()}
           >
             <FileUp />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>{t("Import body…")}</TooltipContent>
+        <TooltipContent>{t("compose.importBody")}</TooltipContent>
       </Tooltip>
     </div>
   );
   async function attach() {
     if (!native || isDemo()) {
-      toast.info(t("Add real attachments in the desktop app"));
+      toast.info(t("compose.addRealAttachmentsDesktop"));
       return;
     }
     const id = latest.current?.id;
@@ -803,9 +793,7 @@ export function ComposeDialog({
         );
       }
     } catch (error) {
-      toast.error(
-        t("Could not add attachment: {value0}", { value0: String(error) }),
-      );
+      toast.error(t("compose.addAttachmentFailed", { value0: String(error) }));
     }
   }
   return (
@@ -841,10 +829,10 @@ export function ComposeDialog({
             <div className="compose-heading">
               <DialogTitle>
                 {draft?.subject.startsWith("Re:")
-                  ? t("Reply to message")
+                  ? t("compose.replyMessage")
                   : draft?.subject.startsWith("Fwd:")
-                    ? t("Forward message")
-                    : t("Compose")}
+                    ? t("compose.forwardMessage")
+                    : t("compose.compose")}
               </DialogTitle>
               <div>
                 <Button
@@ -853,8 +841,8 @@ export function ComposeDialog({
                   size="icon-sm"
                   aria-label={
                     expanded
-                      ? t("Restore compose window")
-                      : t("Expand compose window")
+                      ? t("compose.restoreComposeWindow")
+                      : t("compose.expandComposeWindow")
                   }
                   onClick={() => setExpanded(!expanded)}
                 >
@@ -866,8 +854,8 @@ export function ComposeDialog({
                   size="icon-sm"
                   aria-label={
                     hasContent
-                      ? t("Save draft & close")
-                      : t("Discard empty message")
+                      ? t("compose.saveDraftClose")
+                      : t("compose.discardEmptyMessage")
                   }
                   disabled={sending || closing || imageLoading}
                   onClick={() => void close()}
@@ -877,9 +865,7 @@ export function ComposeDialog({
               </div>
             </div>
             <DialogDescription className="sr-only">
-              {t(
-                "Messages with content are saved as drafts automatically. Empty messages are discarded on close.",
-              )}
+              {t("compose.messagesContentSavedDrafts")}
             </DialogDescription>
           </DialogHeader>
           {value && (
@@ -890,7 +876,7 @@ export function ComposeDialog({
               >
                 <div className="compose-fields-layout">
                   <div className="compose-row">
-                    <Label htmlFor="compose-sender">{t("From")}</Label>
+                    <Label htmlFor="compose-sender">{t("common.from")}</Label>
                     <SelectField
                       id="compose-sender"
                       className="compose-sender"
@@ -908,7 +894,7 @@ export function ComposeDialog({
                       }}
                     >
                       <SelectOption value="" disabled>
-                        {t("Select sending account")}
+                        {t("compose.selectSendingAccount")}
                       </SelectOption>
                       {accounts
                         .filter((a) => a.enabled)
@@ -928,7 +914,7 @@ export function ComposeDialog({
                     </FieldError>
                   )}
                   <div className="compose-row">
-                    <Label htmlFor="to">{t("To")}</Label>
+                    <Label htmlFor="to">{t("mail.field.to")}</Label>
                     <RecipientInput
                       id="to"
                       autoFocus
@@ -949,7 +935,7 @@ export function ComposeDialog({
                       className="text-link"
                       onClick={() => setExtra(!extra)}
                     >
-                      {t("Cc / Bcc")}
+                      {t("compose.ccBcc")}
                     </Button>
                   </div>
                   {fieldErrors.to && (
@@ -960,7 +946,7 @@ export function ComposeDialog({
                   {extra && (
                     <>
                       <div className="compose-row">
-                        <Label htmlFor="cc">{t("Cc")}</Label>
+                        <Label htmlFor="cc">{t("mail.field.cc")}</Label>
                         <RecipientInput
                           id="cc"
                           value={value.cc}
@@ -987,7 +973,7 @@ export function ComposeDialog({
                         </FieldError>
                       )}
                       <div className="compose-row">
-                        <Label htmlFor="bcc">{t("Bcc")}</Label>
+                        <Label htmlFor="bcc">{t("compose.bcc")}</Label>
                         <RecipientInput
                           id="bcc"
                           value={value.bcc}
@@ -1016,12 +1002,12 @@ export function ComposeDialog({
                     </>
                   )}
                   <div className="compose-row">
-                    <Label htmlFor="subject">{t("Subject")}</Label>
+                    <Label htmlFor="subject">{t("common.subject")}</Label>
                     <Input
                       id="subject"
                       value={value.subject}
                       onChange={(e) => update({ subject: e.target.value })}
-                      placeholder={t("Give this message a subject")}
+                      placeholder={t("compose.giveMessageSubject")}
                     />
                   </div>
                   <TooltipProvider delayDuration={300}>
@@ -1045,7 +1031,7 @@ export function ComposeDialog({
                                       className="animate-spin"
                                       size={18}
                                     />
-                                    {t("Loading editor…")}
+                                    {t("compose.loadingEditor")}
                                   </div>
                                 </div>
                               }
@@ -1099,9 +1085,7 @@ export function ComposeDialog({
                                     interactionLocked.current
                                   )
                                     throw new Error(
-                                      t(
-                                        "Body images can only be read in the current desktop compose window",
-                                      ),
+                                      t("compose.bodyImagesReadCurrent"),
                                     );
                                   const token = await lease.promise;
                                   if (
@@ -1110,9 +1094,7 @@ export function ComposeDialog({
                                     interactionLocked.current
                                   )
                                     throw new Error(
-                                      t(
-                                        "The compose window was closed or submitted",
-                                      ),
+                                      t("compose.windowClosedSubmitted"),
                                     );
                                   return call<BodyImage[]>("read_body_images", {
                                     id,
@@ -1128,18 +1110,14 @@ export function ComposeDialog({
                             className="compose-body compose-source"
                             aria-label={
                               format === "markdown"
-                                ? t("Markdown source")
-                                : t("HTML source")
+                                ? t("compose.markdownSource")
+                                : t("compose.htmlSource")
                             }
                             spellCheck={false}
                             placeholder={
                               format === "markdown"
-                                ? t(
-                                    "# Heading\n\nSupports **bold**, lists, links and tables…",
-                                  )
-                                : t(
-                                    "Paste a complete HTML document or fragment…",
-                                  )
+                                ? t("compose.headingSupportsBoldLists")
+                                : t("compose.pasteCompleteHtmlDocument")
                             }
                             value={value.source ?? ""}
                             onChange={(e) =>
@@ -1155,8 +1133,8 @@ export function ComposeDialog({
                         ) : (
                           <Textarea
                             className="compose-body"
-                            aria-label={t("Message body")}
-                            placeholder={t("Start with a greeting…")}
+                            aria-label={t("common.messageBody")}
+                            placeholder={t("compose.startGreeting")}
                             value={value.body}
                             onChange={(e) => update({ body: e.target.value })}
                           />
@@ -1167,7 +1145,7 @@ export function ComposeDialog({
                         type="file"
                         accept=".html,.htm,.md,.markdown"
                         className="sr-only"
-                        aria-label={t("Import body file")}
+                        aria-label={t("compose.importBodyFile")}
                         disabled={publicPreview}
                         onChange={(e) => {
                           const file = e.target.files?.[0];
@@ -1182,7 +1160,7 @@ export function ComposeDialog({
                       <Alert variant="destructive" className="mx-6 w-auto">
                         <AlertDescription className="flex flex-wrap items-center gap-2">
                           <span className="text-sm text-destructive">
-                            {t("Could not load signature: ")}
+                            {t("compose.loadSignatureFailed")}
                             {signatureError}
                           </span>
                           <Button
@@ -1190,7 +1168,7 @@ export function ComposeDialog({
                             size="sm"
                             onClick={() => setSignatureReload((v) => v + 1)}
                           >
-                            {t("Reload signature")}
+                            {t("compose.reloadSignature")}
                           </Button>
                           <Button
                             variant="ghost"
@@ -1207,7 +1185,7 @@ export function ComposeDialog({
                               });
                             }}
                           >
-                            {t("Omit signature for this message")}
+                            {t("compose.omitSignatureMessage")}
                           </Button>
                         </AlertDescription>
                       </Alert>
@@ -1225,23 +1203,23 @@ export function ComposeDialog({
                             update({ quote: { ...value.quote!, included } })
                           }
                         />
-                        {t("Include original")}
+                        {t("compose.includeOriginal")}
                       </Label>
                     )}
                     {value.quote?.included && (
                       <section
                         className="compose-quoted-original"
-                        aria-label={t("Quoted original message")}
+                        aria-label={t("compose.quotedOriginalMessage")}
                       >
                         <div className="compose-quote-heading">
-                          {t("Original · ")}
+                          {t("compose.original")}
                           {value.quote.subject}
                         </div>
                         <MailContent
                           html={
                             value.quote.html || textToHtml(value.quote.body)
                           }
-                          title={t("Quoted original")}
+                          title={t("compose.quotedOriginal")}
                           onOpenLink={() => {}}
                         />
                       </section>
@@ -1251,11 +1229,9 @@ export function ComposeDialog({
                         <FileUp />
                         <AlertDescription>
                           {forwardLoading
-                            ? t(
-                                "Preparing original attachments. Originals remain unchanged…",
-                              )
+                            ? t("compose.attachments.preparingOriginals")
                             : forwardError ||
-                              t("Waiting for original attachments")}
+                              t("compose.waitingOriginalAttachments")}
                           <div className="flex flex-wrap gap-2">
                             {!forwardLoading && (
                               <Button
@@ -1266,7 +1242,7 @@ export function ComposeDialog({
                                   setForwardReload((n) => n + 1);
                                 }}
                               >
-                                {t("Retry preparation")}
+                                {t("compose.retryPreparation")}
                               </Button>
                             )}
                             <Button
@@ -1282,7 +1258,7 @@ export function ComposeDialog({
                                 setForwardLoading(false);
                               }}
                             >
-                              {t("Do not include original attachments")}
+                              {t("compose.notIncludeOriginalAttachments")}
                             </Button>
                           </div>
                         </AlertDescription>
@@ -1290,7 +1266,9 @@ export function ComposeDialog({
                     )}
                     {!!value.forwardFiles?.length && (
                       <FieldSet className="min-w-0 shrink-0 px-7 py-3">
-                        <FieldLegend>{t("Original attachments")}</FieldLegend>
+                        <FieldLegend>
+                          {t("compose.originalAttachments")}
+                        </FieldLegend>
                         <FieldGroup>
                           {value.forwardFiles.map((file) => (
                             <Field key={file.id} orientation="horizontal">
@@ -1342,8 +1320,8 @@ export function ComposeDialog({
                               <MiddleTruncateFilename name={name} />
                               <Button
                                 variant="ghost"
-                                title={t("Remove attachment")}
-                                aria-label={t("Remove attachment")}
+                                title={t("compose.removeAttachment")}
+                                aria-label={t("compose.removeAttachment")}
                                 onClick={() =>
                                   update({
                                     attachments: value.attachments.filter(
@@ -1383,9 +1361,14 @@ export function ComposeDialog({
                     <Send size={16} />
                   )}
                   <ButtonLabel
-                    reserve={[t("Send message"), t("Preparing to send…")]}
+                    reserve={[
+                      t("compose.sendMessage"),
+                      t("compose.preparingSend"),
+                    ]}
                   >
-                    {sending ? t("Preparing to send…") : t("Send message")}
+                    {sending
+                      ? t("compose.preparingSend")
+                      : t("compose.sendMessage")}
                   </ButtonLabel>
                 </Button>
                 <Popover
@@ -1407,7 +1390,7 @@ export function ComposeDialog({
                       }
                     >
                       <Clock3 size={16} />
-                      {t("Schedule send")}
+                      {t("compose.scheduleSend")}
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent
@@ -1443,7 +1426,7 @@ export function ComposeDialog({
                           })
                         }
                       />
-                      {t("Include email signature")}
+                      {t("compose.includeEmailSignature")}
                     </Label>
                   )}
                 <Button
@@ -1452,7 +1435,7 @@ export function ComposeDialog({
                   disabled={sending || closing}
                 >
                   <Paperclip data-icon="inline-start" />
-                  {t("Add attachment")}
+                  {t("compose.addAttachment")}
                 </Button>
                 <ComposePgpControl
                   accountId={value.accountId}
@@ -1472,19 +1455,13 @@ export function ComposeDialog({
                     <AlertDescription className="compose-attachment-reminder-content">
                       <Paperclip aria-hidden="true" />
                       <span
-                        title={t(
-                          "The message mentions “{value0}”, but no file is attached.",
-                          {
-                            value0: attachmentReminder.keywords.join(" / "),
-                          },
-                        )}
+                        title={t("compose.messageMentionsButNoFile", {
+                          value0: attachmentReminder.keywords.join(" / "),
+                        })}
                       >
-                        {t(
-                          "The message mentions “{value0}”, but no file is attached.",
-                          {
-                            value0: attachmentReminder.keywords.join(" / "),
-                          },
-                        )}
+                        {t("compose.messageMentionsButNoFile", {
+                          value0: attachmentReminder.keywords.join(" / "),
+                        })}
                       </span>
                       <Button
                         type="button"
@@ -1492,14 +1469,14 @@ export function ComposeDialog({
                         size="sm"
                         onClick={() => void attach()}
                       >
-                        {t("Add attachment")}
+                        {t("compose.addAttachment")}
                       </Button>
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon-sm"
-                        aria-label={t("Dismiss reminder")}
-                        title={t("Dismiss reminder")}
+                        aria-label={t("compose.dismissReminder")}
+                        title={t("compose.dismissReminder")}
                         onClick={() =>
                           setDismissedAttachmentReminder(attachmentReminder.key)
                         }
@@ -1512,14 +1489,14 @@ export function ComposeDialog({
                 <span>
                   {hasContent && saved && <Check size={13} />}{" "}
                   {closing
-                    ? t("Closing…")
+                    ? t("compose.closing")
                     : !hasContent
-                      ? t("Empty messages are not saved")
+                      ? t("compose.emptyMessagesNotSaved")
                       : saved
-                        ? t("Draft saved")
-                        : t("Saving draft…")}
+                        ? t("compose.draftSaved")
+                        : t("compose.savingDraft")}
                 </span>
-                {isDemo() && <small>{t("Demo mode does not send mail")}</small>}
+                {isDemo() && <small>{t("compose.demoModeNotSend")}</small>}
               </div>
             </>
           )}
@@ -1537,13 +1514,13 @@ export function ComposeDialog({
                 id="compose-delivery-preview-title"
                 className="text-sm font-semibold"
               >
-                {t("Final message preview")}
+                {t("compose.finalMessagePreview")}
               </h3>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={t("Close send preview")}
+                aria-label={t("compose.closeSendPreview")}
                 onClick={closeDeliveryPreview}
               >
                 <X />
@@ -1562,7 +1539,7 @@ export function ComposeDialog({
             >
               <MailContent
                 originalColors
-                title={t("Outgoing message body preview")}
+                title={t("compose.outgoingMessageBodyPreview")}
                 html={
                   previewContent.deliveryHtml ||
                   textToHtml(previewContent.deliveryBody || "")

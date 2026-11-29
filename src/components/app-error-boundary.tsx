@@ -37,15 +37,13 @@ export class AppErrorBoundary extends Component<
       <main className="app-error-screen">
         <Alert variant="destructive">
           <AlertCircle />
-          <AlertTitle>{t("Something went wrong")}</AlertTitle>
+          <AlertTitle>{t("app.error.somethingWentWrong")}</AlertTitle>
           <AlertDescription>
-            {t(
-              "The interface could not continue rendering. Reload to restore the mailbox.",
-            )}
+            {t("app.error.interfaceFailedContinueRendering")}
           </AlertDescription>
         </Alert>
         <Button onClick={() => window.location.reload()}>
-          {t("Reload app")}
+          {t("app.error.reloadApp")}
         </Button>
       </main>
     );

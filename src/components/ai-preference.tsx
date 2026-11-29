@@ -20,12 +20,10 @@ export function AiPreference({
     <Card className="workspace-settings-card">
       <CardHeader>
         <CardTitle>
-          <Label htmlFor="ai-enabled">{t("AI features")}</Label>
+          <Label htmlFor="ai-enabled">{t("ai.preference.aiFeatures")}</Label>
         </CardTitle>
         <CardDescription id="ai-enabled-description">
-          {t(
-            "Use AI for translation, summaries, writing assistance and work reports.",
-          )}
+          {t("ai.preference.aiTranslationSummariesWriting")}
         </CardDescription>
         <CardAction className="self-center">
           <Switch
@@ -37,7 +35,7 @@ export function AiPreference({
               void preference
                 .change(enabled)
                 .catch(() =>
-                  toast.error(t("Could not save the AI preference.")),
+                  toast.error(t("ai.preference.saveAiPreferenceFailed")),
                 )
             }
           />

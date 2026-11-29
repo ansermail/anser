@@ -43,36 +43,36 @@ function pgpStatusMeta(pgp: PgpMessageInfo) {
   const titleParts: string[] = [];
   if (pgp.encrypted) {
     if (pgp.encryptionState === "decrypted") {
-      titleParts.push(t("OpenPGP encrypted (decrypted)"));
+      titleParts.push(t("encryption.reader.openpgpEncryptedDecrypted"));
     } else if (pgp.encryptionState === "passphraseRequired") {
-      titleParts.push(t("OpenPGP encrypted — passphrase required"));
+      titleParts.push(t("encryption.reader.passphraseRequired"));
     } else if (pgp.encryptionState === "missingKey") {
-      titleParts.push(t("OpenPGP encrypted — matching private key not found"));
+      titleParts.push(t("encryption.reader.openpgpEncryptedMatchingPrivate"));
     } else {
-      titleParts.push(t("OpenPGP decryption failed"));
+      titleParts.push(t("encryption.reader.openpgpDecryptionFailed"));
     }
   }
   if (pgp.signed) {
     if (pgp.signatureState === "valid") {
       titleParts.push(
         pgp.senderMatchesSigner
-          ? t("Signature verified")
-          : t("Valid signature, but signer does not match sender"),
+          ? t("encryption.reader.signatureVerified")
+          : t("encryption.reader.validSignatureButSigner"),
       );
     } else if (pgp.signatureState === "invalid") {
-      titleParts.push(t("Invalid digital signature"));
+      titleParts.push(t("encryption.reader.invalidDigitalSignature"));
     } else if (pgp.signatureState === "missingKey") {
-      titleParts.push(t("Signed — sender public key not imported"));
+      titleParts.push(t("encryption.reader.signedSenderPublicKey"));
     } else if (pgp.signatureState === "expiredKey") {
-      titleParts.push(t("Signed with an expired key"));
+      titleParts.push(t("encryption.reader.signedExpiredKey"));
     } else if (pgp.signatureState === "revokedKey") {
-      titleParts.push(t("Signed with a revoked key"));
+      titleParts.push(t("encryption.reader.signedRevokedKey"));
     } else if (pgp.signatureState === "error") {
-      titleParts.push(t("Could not verify digital signature"));
+      titleParts.push(t("encryption.reader.verifyDigitalSignatureFailed"));
     }
   }
   if (!titleParts.length && pgp.hasAttachedPublicKey) {
-    titleParts.push(t("Contains an OpenPGP public key attachment"));
+    titleParts.push(t("encryption.reader.containsOpenpgpPublicKey"));
   }
 
   const Icon = isWarning
@@ -132,7 +132,7 @@ export function OpenPgpIndicator({
       });
       setPassphrase("");
       setOpen(false);
-      toast.success(t("OpenPGP key unlocked"));
+      toast.success(t("encryption.reader.openpgpKeyUnlocked"));
       onReload?.();
     } catch (error) {
       toast.error(String(error));
@@ -150,7 +150,7 @@ export function OpenPgpIndicator({
         { mailId, index: keyAttachment.index },
       );
       toast.success(
-        t("Imported {value0} OpenPGP key(s)", {
+        t("encryption.settings.importedOpenpgpKeyS", {
           value0: result.imported.length,
         }),
       );
@@ -203,7 +203,7 @@ export function OpenPgpIndicator({
             )}
             {pgp.encrypted && (
               <Badge variant="secondary" className="text-[11px] font-normal">
-                {t("AI disabled for encrypted mail")}
+                {t("encryption.reader.aiDisabledEncryptedMail")}
               </Badge>
             )}
           </div>
@@ -228,16 +228,20 @@ export function OpenPgpIndicator({
             <div className="space-y-1.5 text-xs">
               {pgp.signed && (
                 <div>
-                  <span className="text-muted-foreground">{t("Signer")}: </span>
+                  <span className="text-muted-foreground">
+                    {t("encryption.reader.signer")}:{" "}
+                  </span>
                   <span className="break-all">
-                    {pgp.signerUserId || pgp.signerKeyId || t("Unknown signer")}
+                    {pgp.signerUserId ||
+                      pgp.signerKeyId ||
+                      t("encryption.reader.unknownSigner")}
                   </span>
                 </div>
               )}
               {pgp.signerFingerprint && (
                 <div className="font-mono text-[11px] break-words">
                   <span className="font-sans text-muted-foreground">
-                    {t("Signer fingerprint")}:{" "}
+                    {t("encryption.reader.signerFingerprint")}:{" "}
                   </span>
                   {formatFingerprint(pgp.signerFingerprint)}
                 </div>
@@ -245,7 +249,7 @@ export function OpenPgpIndicator({
               {pgp.decryptionKeyFingerprint && (
                 <div className="font-mono text-[11px] break-words">
                   <span className="font-sans text-muted-foreground">
-                    {t("Decryption key")}:{" "}
+                    {t("encryption.reader.decryptionKey")}:{" "}
                   </span>
                   {formatFingerprint(pgp.decryptionKeyFingerprint)}
                 </div>
@@ -255,7 +259,7 @@ export function OpenPgpIndicator({
                 pgp.recipientKeyIds.length > 0 && (
                   <div className="font-mono text-[11px] break-all">
                     <span className="font-sans text-muted-foreground">
-                      {t("Encrypted for key IDs")}:{" "}
+                      {t("encryption.reader.encryptedKeyIds")}:{" "}
                     </span>
                     {pgp.recipientKeyIds.join(", ")}
                   </div>
@@ -277,15 +281,15 @@ export function OpenPgpIndicator({
               <PasswordInput
                 value={passphrase}
                 onChange={(e) => setPassphrase(e.target.value)}
-                placeholder={t("Enter OpenPGP key passphrase")}
-                aria-label={t("Enter OpenPGP key passphrase")}
+                placeholder={t("encryption.reader.enterOpenpgpKeyPassphrase")}
+                aria-label={t("encryption.reader.enterOpenpgpKeyPassphrase")}
               />
               <Label className="flex items-center gap-1.5 text-xs font-normal">
                 <Checkbox
                   checked={remember}
                   onCheckedChange={(v) => setRemember(v === true)}
                 />
-                {t("Remember passphrase in encrypted vault")}
+                {t("encryption.reader.rememberPassphraseEncryptedVault")}
               </Label>
               <Button
                 type="submit"
@@ -293,7 +297,9 @@ export function OpenPgpIndicator({
                 className="w-full"
                 disabled={unlocking || !passphrase}
               >
-                {unlocking ? t("Unlocking…") : t("Unlock & decrypt")}
+                {unlocking
+                  ? t("encryption.reader.unlocking")
+                  : t("encryption.reader.unlockDecrypt")}
               </Button>
             </form>
           </>
@@ -311,7 +317,7 @@ export function OpenPgpIndicator({
               onClick={() => void handleImportAttachedKey()}
             >
               <KeyRound className="size-3.5" aria-hidden="true" />
-              {t("Import public key")}
+              {t("encryption.reader.importPublicKey")}
             </Button>
           </>
         )}
@@ -360,7 +366,7 @@ export function OpenPgpBanner({
         remember,
       });
       setPassphrase("");
-      toast.success(t("OpenPGP key unlocked"));
+      toast.success(t("encryption.reader.openpgpKeyUnlocked"));
       onReload?.();
     } catch (error) {
       toast.error(String(error));
@@ -380,7 +386,7 @@ export function OpenPgpBanner({
         <div className="flex flex-wrap items-center gap-2">
           <AlertTitle className="m-0 text-sm font-medium">{title}</AlertTitle>
           <Badge variant="secondary" className="text-[11px] font-normal">
-            {t("AI disabled for encrypted mail")}
+            {t("encryption.reader.aiDisabledEncryptedMail")}
           </Badge>
         </div>
 
@@ -396,19 +402,21 @@ export function OpenPgpBanner({
               <PasswordInput
                 value={passphrase}
                 onChange={(e) => setPassphrase(e.target.value)}
-                placeholder={t("Enter OpenPGP key passphrase")}
-                aria-label={t("Enter OpenPGP key passphrase")}
+                placeholder={t("encryption.reader.enterOpenpgpKeyPassphrase")}
+                aria-label={t("encryption.reader.enterOpenpgpKeyPassphrase")}
               />
             </div>
             <Button type="submit" size="sm" disabled={unlocking || !passphrase}>
-              {unlocking ? t("Unlocking…") : t("Unlock & decrypt")}
+              {unlocking
+                ? t("encryption.reader.unlocking")
+                : t("encryption.reader.unlockDecrypt")}
             </Button>
             <Label className="flex items-center gap-1.5 text-xs font-normal">
               <Checkbox
                 checked={remember}
                 onCheckedChange={(v) => setRemember(v === true)}
               />
-              {t("Remember passphrase in encrypted vault")}
+              {t("encryption.reader.rememberPassphraseEncryptedVault")}
             </Label>
           </form>
         )}
@@ -424,7 +432,7 @@ export function OpenPgpBanner({
           pgp.recipientKeyIds.length > 0 && (
             <AlertDescription className="font-mono text-[11px] break-all">
               <span className="font-sans text-muted-foreground">
-                {t("Encrypted for key IDs")}:{" "}
+                {t("encryption.reader.encryptedKeyIds")}:{" "}
               </span>
               {pgp.recipientKeyIds.join(", ")}
             </AlertDescription>

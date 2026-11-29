@@ -44,58 +44,58 @@ import { TaskCellText, TaskDataTable } from "./task-data-table";
 
 const uploadLabels: Record<string, string> = {
   get queued() {
-    return t("Waiting to save to server");
+    return t("outbox.waitingSaveServer");
   },
   get preparing() {
-    return t("Checking Sent folder");
+    return t("outbox.checkingSentFolder");
   },
   get submitted() {
-    return t("Upload submitted");
+    return t("outbox.uploadSubmitted");
   },
   get confirmed() {
-    return t("Receipt saved; awaiting verification");
+    return t("outbox.receiptSavedAwaitingVerification");
   },
   get verifying() {
-    return t("Checking server copy");
+    return t("outbox.checkingServerCopy");
   },
   get checking() {
-    return t("Awaiting read-only verification");
+    return t("outbox.awaitingReadVerification");
   },
   get completed() {
-    return t("Server sent copy verified");
+    return t("outbox.serverSentCopyVerified");
   },
   get blocked() {
-    return t("Not uploaded; needs attention");
+    return t("outbox.notUploadedNeedsAttention");
   },
   get uncertain() {
-    return t("Save result unconfirmed");
+    return t("outbox.saveResultUnconfirmed");
   },
 };
 
 const labels = {
   get sending() {
-    return t("Sending");
+    return t("outbox.sending");
   },
   get sent() {
-    return t("Sent · SMTP confirmed");
+    return t("outbox.sentSmtpConfirmed");
   },
   get failed() {
-    return t("Send failed");
+    return t("notification.send.failed");
   },
   get uncertain() {
-    return t("Result unconfirmed");
+    return t("common.resultUnconfirmed");
   },
   get scheduled() {
-    return t("Scheduled");
+    return t("outbox.scheduled");
   },
   get overdue() {
-    return t("Scheduled time missed");
+    return t("outbox.scheduledTimeMissed");
   },
   get paused() {
-    return t("Schedule paused");
+    return t("outbox.schedulePaused");
   },
   get cancelled() {
-    return t("Schedule canceled");
+    return t("outbox.scheduleCanceled");
   },
 };
 
@@ -124,9 +124,9 @@ function OutboxAddressList({ value }: { value: string }) {
 
 function OutboxRecipientCell({ record }: { record: OutboxRecord }) {
   const groups = [
-    { label: t("To: "), value: record.draft.to || "" },
-    { label: t("Cc: "), value: record.draft.cc || "" },
-    { label: t("Bcc: "), value: record.draft.bcc || "" },
+    { label: t("common.to"), value: record.draft.to || "" },
+    { label: t("common.cc"), value: record.draft.cc || "" },
+    { label: t("common.bcc"), value: record.draft.bcc || "" },
   ].map((group) => ({
     ...group,
     tokens: addressTokens(group.value).filter(Boolean),
@@ -217,7 +217,7 @@ export function OutboxPanel({
 
   function statusText(record: OutboxRecord) {
     if (record.status === "scheduled" && record.sendKind === "undo")
-      return t("Waiting to send · {value0}s", {
+      return t("outbox.waitingSendS", {
         value0: Math.max(
           0,
           Math.ceil((Date.parse(record.scheduledAt || "") - now) / 1000),
@@ -243,9 +243,9 @@ export function OutboxPanel({
     if (record.serverCopy)
       return (
         uploadLabels[record.serverCopy.status] ||
-        t("Save status needs verification")
+        t("outbox.saveStatusNeedsVerification")
       );
-    return record.archived ? t("Local sent copy saved") : "";
+    return record.archived ? t("outbox.localSentCopySaved") : "";
   }
 
   async function sendNow(record: OutboxRecord) {
@@ -254,9 +254,7 @@ export function OutboxPanel({
       await call("send_queued_now", { id: record.id });
       dismissSendUndoToast(record.id);
       await refresh();
-      toast.success(
-        t("Handed to the send queue. Check Send history for the SMTP result."),
-      );
+      toast.success(t("outbox.handedSendQueueSend"));
     } catch (error) {
       toast.error(String(error));
       await refresh();
@@ -271,9 +269,7 @@ export function OutboxPanel({
       const draft = await call<Compose>("cancel_schedule", { id: record.id });
       dismissSendUndoToast(record.id);
       await refresh();
-      toast.success(
-        t("Schedule canceled. Body and attachments restored as a draft."),
-      );
+      toast.success(t("outbox.undo.scheduleCanceledBodyAttachments"));
       setDetailsId("");
       setEditing("");
       onDraft(draft);
@@ -297,7 +293,7 @@ export function OutboxPanel({
       await call("reschedule_mail", { id, scheduledAt });
       setEditing("");
       await refresh();
-      toast.success(t("Scheduled time updated"));
+      toast.success(t("outbox.scheduledTimeUpdated"));
     } catch (error) {
       toast.error(String(error));
     } finally {
@@ -310,11 +306,9 @@ export function OutboxPanel({
     if (
       uncertain &&
       !(await askConfirmation({
-        title: t("Prepare to resend an unconfirmed message?"),
-        description: t(
-          "This message may have arrived. Check the server's Sent folder first. Continuing creates an editable draft; resending may produce duplicates.",
-        ),
-        action: t("Create resend draft"),
+        title: t("outbox.prepareResendUnconfirmedMessage"),
+        description: t("outbox.messageArrivedServerSent"),
+        action: t("outbox.createResendDraft"),
       }))
     )
       return;
@@ -338,7 +332,7 @@ export function OutboxPanel({
     try {
       await call("archive_outbox", { id: record.id });
       await refresh();
-      toast.success(t("Local sent archive restored"));
+      toast.success(t("outbox.localSentArchiveRestored"));
     } catch (error) {
       toast.error(String(error));
     } finally {
@@ -353,8 +347,8 @@ export function OutboxPanel({
       await refresh();
       toast.success(
         action === "verify"
-          ? t("Read-only verification queued. No repeat upload or send.")
-          : t("Copy saving queued. The message will not be sent again."),
+          ? t("outbox.readVerificationQueuedNo")
+          : t("outbox.copySavingQueuedMessage"),
       );
     } catch (error) {
       toast.error(String(error));
@@ -378,8 +372,8 @@ export function OutboxPanel({
       ),
       task: (
         <TaskCellText
-          text={record.draft.subject || t("(No subject)")}
-          detail={record.draft.subject || t("(No subject)")}
+          text={record.draft.subject || t("outbox.noSubject")}
+          detail={record.draft.subject || t("outbox.noSubject")}
         />
       ),
       recipient:
@@ -394,7 +388,7 @@ export function OutboxPanel({
           : "",
       time: record.updatedAt
         ? displayTime(record.updatedAt)
-        : t("Earlier send history"),
+        : t("outbox.earlierSendHistory"),
       copy: copy ? (
         <TaskCellText text={copy} detail={record.serverCopy?.error || copy} />
       ) : (
@@ -406,8 +400,8 @@ export function OutboxPanel({
           variant="ghost"
           size="sm"
           className="h-7 px-2 text-xs"
-          aria-label={t("View details for {value0}", {
-            value0: record.draft.subject || t("No subject"),
+          aria-label={t("outbox.viewDetails", {
+            value0: record.draft.subject || t("outbox.message.noSubject"),
           })}
           onClick={() => {
             setDetailsId(record.id);
@@ -415,31 +409,29 @@ export function OutboxPanel({
           }}
         >
           <Eye size={13} aria-hidden="true" />
-          {t("Details")}
+          {t("outbox.details")}
         </Button>
       ),
     };
   });
 
   const empty = failure
-    ? t("Could not read")
-    : t(
-        "Review send results here. Failed messages can be prepared for resending.",
-      );
+    ? t("common.readFailed")
+    : t("outbox.reviewSendResultsFailed");
 
   return (
     <section className="workspace-panel">
       <div className="panel-heading">
         <div className="page-title-row">
           <SidebarTrigger
-            title={t("Toggle sidebar")}
-            aria-label={t("Toggle sidebar")}
+            title={t("app.toggleSidebar")}
+            aria-label={t("app.toggleSidebar")}
           />
-          <h1>{t("Send history")}</h1>
+          <h1>{t("outbox.sendHistory")}</h1>
         </div>
         <TaskRefreshButton
           variant="outline"
-          label={t("Refresh")}
+          label={t("common.refresh")}
           onRefresh={refresh}
         />
       </div>
@@ -455,7 +447,7 @@ export function OutboxPanel({
               {failure ? <AlertCircle /> : <History />}
             </EmptyMedia>
             <EmptyTitle>
-              {failure ? t("Could not read") : t("No send history yet")}
+              {failure ? t("common.readFailed") : t("outbox.noSendHistoryYet")}
             </EmptyTitle>
             <EmptyDescription>{failure || empty}</EmptyDescription>
           </EmptyHeader>
@@ -466,18 +458,18 @@ export function OutboxPanel({
                 size="sm"
                 onClick={() => void refresh()}
               >
-                {t("Retry")}
+                {t("common.retry")}
               </Button>
             </EmptyContent>
           )}
         </Empty>
       ) : (
         <TaskDataTable
-          label={t("Send history")}
+          label={t("outbox.sendHistory")}
           rows={rows}
           columnWidths={{ status: 12 }}
           empty={empty}
-          loadingLabel={loading ? t("Loading send history…") : undefined}
+          loadingLabel={loading ? t("outbox.loadingSendHistory") : undefined}
           pageSize={pageSize}
           fields={[
             "status",
@@ -504,7 +496,7 @@ export function OutboxPanel({
             <>
               <DialogHeader className="outbox-detail-header shrink-0 border-b px-6 py-4 pr-12">
                 <DialogTitle className="break-words">
-                  {selected.draft.subject || t("(No subject)")}
+                  {selected.draft.subject || t("outbox.noSubject")}
                 </DialogTitle>
                 <DialogDescription className="outbox-detail-description">
                   <span
@@ -521,7 +513,7 @@ export function OutboxPanel({
                   <dl className="outbox-detail-meta">
                     <div className="outbox-detail-address-field">
                       <dt>
-                        {t("Recipient")}
+                        {t("outbox.recipient")}
                         {!!selected.draft.to && (
                           <span className="outbox-detail-address-count">
                             {
@@ -542,7 +534,7 @@ export function OutboxPanel({
                     {!!selected.draft.cc?.trim() && (
                       <div className="outbox-detail-address-field">
                         <dt>
-                          {t("Cc")}
+                          {t("mail.field.cc")}
                           <span className="outbox-detail-address-count">
                             {
                               addressTokens(selected.draft.cc).filter(Boolean)
@@ -558,7 +550,7 @@ export function OutboxPanel({
                     {!!selected.draft.bcc?.trim() && (
                       <div className="outbox-detail-address-field">
                         <dt>
-                          {t("Bcc")}
+                          {t("compose.bcc")}
                           <span className="outbox-detail-address-count">
                             {
                               addressTokens(selected.draft.bcc).filter(Boolean)
@@ -573,7 +565,7 @@ export function OutboxPanel({
                     )}
                     {selected.scheduledAt && selected.sendKind !== "undo" && (
                       <div>
-                        <dt>{t("Scheduled time")}</dt>
+                        <dt>{t("outbox.scheduledTime")}</dt>
                         <dd>{displayTime(selected.scheduledAt)}</dd>
                       </div>
                     )}
@@ -584,11 +576,11 @@ export function OutboxPanel({
                           : "outbox-detail-time-only"
                       }
                     >
-                      <dt>{t("Time")}</dt>
+                      <dt>{t("common.time")}</dt>
                       <dd>
                         {selected.updatedAt
                           ? displayTime(selected.updatedAt)
-                          : t("Earlier send history")}
+                          : t("outbox.earlierSendHistory")}
                       </dd>
                     </div>
                   </dl>
@@ -596,28 +588,18 @@ export function OutboxPanel({
                     {selected.status === "uncertain" && (
                       <div className="outbox-detail-result is-attention">
                         <AlertCircle aria-hidden="true" />
-                        <p>
-                          {t(
-                            "Send was not confirmed; the message may have arrived. Check the server's Sent folder first.",
-                          )}
-                        </p>
+                        <p>{t("outbox.sendNotConfirmedMessage")}</p>
                       </div>
                     )}
                     {selected.status === "sent" && (
                       <div className="outbox-detail-result is-sent">
                         <CheckCircle2 aria-hidden="true" />
                         <div>
-                          <p>
-                            {t(
-                              "The outgoing server accepted the message. This does not confirm recipient delivery.",
-                            )}
-                          </p>
+                          <p>{t("outbox.outgoingServerAcceptedMessage")}</p>
                           <span>
                             {selected.archived
-                              ? t("Local sent copy saved")
-                              : t(
-                                  "Local copy is not yet archived. The original remains in Send history.",
-                                )}
+                              ? t("outbox.localSentCopySaved")
+                              : t("outbox.localCopyNotYet")}
                           </span>
                         </div>
                       </div>
@@ -631,15 +613,15 @@ export function OutboxPanel({
                     {selected.status === "sent" && selected.serverCopy && (
                       <div className="outbox-detail-copy">
                         <div className="outbox-detail-copy-heading">
-                          <span>{t("Server copy")}</span>
+                          <span>{t("outbox.serverCopy")}</span>
                           <Badge variant="secondary">
                             {uploadLabels[selected.serverCopy.status] ||
-                              t("Save status needs verification")}
+                              t("outbox.saveStatusNeedsVerification")}
                           </Badge>
                         </div>
                         {selected.serverCopy.target && (
                           <p className="outbox-detail-copy-note">
-                            {t("Server folder: ")}
+                            {t("outbox.serverFolder")}
                             {selected.serverCopy.targetLabel ||
                               selected.serverCopy.target}
                           </p>
@@ -652,7 +634,7 @@ export function OutboxPanel({
                                 size="xs"
                                 className="self-start"
                               >
-                                {t("Technical details")}
+                                {t("outbox.technicalDetails")}
                               </Button>
                             </PopoverTrigger>
                             <PopoverContent
@@ -665,33 +647,23 @@ export function OutboxPanel({
                         )}
                         {selected.serverCopy.origin === "existing" && (
                           <p className="outbox-detail-copy-note">
-                            {t(
-                              "An identical copy exists on the server. No duplicate upload.",
-                            )}
+                            {t("outbox.identicalCopyExistsServer")}
                           </p>
                         )}
                         {selected.serverCopy.origin === "smtpReported" && (
                           <p className="outbox-detail-copy-note">
                             {selected.serverCopy.status === "completed"
-                              ? t(
-                                  "The server reported an SMTP-saved copy. The unique copy was verified; no duplicate upload.",
-                                )
+                              ? t("outbox.serverReportedSmtpSaved")
                               : ["checking", "verifying"].includes(
                                     selected.serverCopy.status,
                                   )
-                                ? t(
-                                    "The server reported an SMTP-saved copy. Checking the unique copy; no repeat upload.",
-                                  )
-                                : t(
-                                    "The server reported an SMTP-saved copy, but the result is unconfirmed. Read-only verification only; no repeat upload.",
-                                  )}
+                                ? t("outbox.serverReportedSmtpSavedCopy")
+                                : t("outbox.serverReportedSmtpSavedCopyBut")}
                           </p>
                         )}
                         {selected.serverCopy.status === "uncertain" && (
                           <p className="outbox-detail-copy-note">
-                            {t(
-                              "SMTP sending succeeded and the copy may already be saved. Verification only; no automatic repeat upload.",
-                            )}
+                            {t("outbox.smtpSendingSucceededCopy")}
                           </p>
                         )}
                       </div>
@@ -716,7 +688,7 @@ export function OutboxPanel({
                                     80,
                               ),
                             )}
-                            aria-label={t("Send delay progress")}
+                            aria-label={t("outbox.sendDelayProgress")}
                           />
                           <p className="tabular-nums">{statusText(selected)}</p>
                         </div>
@@ -744,14 +716,14 @@ export function OutboxPanel({
                           disabled={!!busy}
                           onClick={() => void cancel(selected)}
                         >
-                          {t("Cancel & edit")}
+                          {t("outbox.cancelEdit")}
                         </Button>
                         <Button
                           size="sm"
                           disabled={!!busy}
                           onClick={() => void sendNow(selected)}
                         >
-                          {t("Send now")}
+                          {t("outbox.send")}
                         </Button>
                       </>
                     )}
@@ -764,7 +736,7 @@ export function OutboxPanel({
                         disabled={!!busy}
                         onClick={() => void upload(selected, "queue")}
                       >
-                        {t("Save to server Sent folder")}
+                        {t("outbox.saveServerSentFolder")}
                       </Button>
                     )}
                   {selected.status === "sent" &&
@@ -776,7 +748,7 @@ export function OutboxPanel({
                         disabled={!!busy}
                         onClick={() => void upload(selected, "retry")}
                       >
-                        {t("Retry saving copy")}
+                        {t("outbox.retrySavingCopy")}
                       </Button>
                     )}
                   {selected.status === "sent" &&
@@ -792,7 +764,7 @@ export function OutboxPanel({
                         disabled={!!busy}
                         onClick={() => void upload(selected, "verify")}
                       >
-                        {t("Verify copy (read-only)")}
+                        {t("outbox.verifyCopyRead")}
                       </Button>
                     )}
                   {["scheduled", "overdue", "paused"].includes(
@@ -820,7 +792,7 @@ export function OutboxPanel({
                             );
                           }}
                         >
-                          {t("Change time")}
+                          {t("outbox.changeTime")}
                         </Button>
                         <Button
                           variant="outline"
@@ -828,7 +800,7 @@ export function OutboxPanel({
                           disabled={!!busy}
                           onClick={() => void cancel(selected)}
                         >
-                          {t("Cancel schedule & edit")}
+                          {t("outbox.cancelScheduleEdit")}
                         </Button>
                       </>
                     )}
@@ -841,8 +813,8 @@ export function OutboxPanel({
                       onClick={() => void retry(selected)}
                     >
                       {busy === selected.id
-                        ? t("Preparing…")
-                        : t("Edit & prepare resend")}
+                        ? t("outbox.preparing")
+                        : t("outbox.editPrepareResend")}
                     </Button>
                   )}
                   {selected.status === "sent" && (
@@ -852,7 +824,7 @@ export function OutboxPanel({
                       disabled={!!busy}
                       onClick={() => void retry(selected)}
                     >
-                      {t("Edit this message as new")}
+                      {t("outbox.editMessageNew")}
                     </Button>
                   )}
                   {selected.status === "sent" && !selected.archived && (
@@ -862,7 +834,7 @@ export function OutboxPanel({
                       disabled={!!busy}
                       onClick={() => void archive(selected)}
                     >
-                      {t("Restore local copy")}
+                      {t("outbox.restoreLocalCopy")}
                     </Button>
                   )}
                 </div>

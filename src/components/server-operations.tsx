@@ -36,22 +36,22 @@ export type OperationSnapshot = {
 };
 const states = {
   get queued() {
-    return t("Sync pending");
+    return t("server.operation.syncPending");
   },
   get running() {
-    return t("Syncing");
+    return t("server.operation.syncing");
   },
   get completed() {
-    return t("Synced");
+    return t("server.operation.synced");
   },
   get blocked() {
-    return t("Needs attention");
+    return t("common.needsAttention");
   },
   get paused() {
-    return t("Account paused");
+    return t("account.paused");
   },
   get isolated() {
-    return t("Source quarantined");
+    return t("server.health.sourceQuarantined");
   },
 };
 export function ServerOperations({
@@ -113,8 +113,7 @@ export function ServerOperations({
           },
         );
         await reload();
-        if (!changed)
-          setError(t("The sync task changed. Review its latest status."));
+        if (!changed) setError(t("server.operation.syncTaskChangedReview"));
         return;
       }
       await call("retry_server_operation", { id: item.id });
@@ -132,14 +131,8 @@ export function ServerOperations({
     >
       <Card>
         <TaskPanelHeader
-          title={t("Server flag synchronization")}
-          description={
-            <>
-              {t(
-                "Read and star flags sync automatically for supported accounts. Locally saved flags remain on this device.",
-              )}
-            </>
-          }
+          title={t("server.operation.serverFlagSynchronization")}
+          description={<>{t("server.operation.readStarFlagsSync")}</>}
           onRefresh={() => reload()}
         />
         <CollapsibleContent asChild>
@@ -147,27 +140,29 @@ export function ServerOperations({
             {error && (
               <Alert variant="destructive">
                 <AlertCircle />
-                <AlertTitle>{t("Could not update sync task")}</AlertTitle>
+                <AlertTitle>
+                  {t("server.operation.updateSyncTaskFailed")}
+                </AlertTitle>
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
             {data && (
               <div className="flex flex-wrap gap-2 tabular-nums">
                 <Badge variant="secondary">
-                  {t("Pending ")}
+                  {t("server.operation.pending")}
                   {data.pending}
                 </Badge>
                 <Badge variant={data.blocked ? "destructive" : "secondary"}>
-                  {t("Needs attention ")}
+                  {t("server.operation.needsAttention")}
                   {data.blocked}
                 </Badge>
                 <Badge variant="outline">
-                  {t("Synced ")}
+                  {t("server.operation.syncedPrefix")}
                   {data.completed}
                 </Badge>
                 {!!data.isolated && (
                   <Badge variant="secondary">
-                    {t("Source quarantined ")}
+                    {t("server.operation.sourceQuarantined")}
                     {data.isolated}
                   </Badge>
                 )}
@@ -175,7 +170,9 @@ export function ServerOperations({
             )}
             {(data || !error) && (
               <TaskDataTable
-                loadingLabel={!data ? t("Loading sync tasks") : undefined}
+                loadingLabel={
+                  !data ? t("server.operation.loadingSyncTasks") : undefined
+                }
                 actionsWidth={9}
                 columnWidths={{
                   task: 10,
@@ -185,8 +182,8 @@ export function ServerOperations({
                   status: 8,
                   reason: 8,
                 }}
-                label={t("Server sync tasks")}
-                empty={t("No sync tasks")}
+                label={t("server.operation.serverSyncTasks")}
+                empty={t("server.operation.noSyncTasks")}
                 fields={[
                   "task",
                   "account",
@@ -201,7 +198,9 @@ export function ServerOperations({
                   return {
                     id: item.id,
                     task: (
-                      <TaskCellText text={item.subject || t("(No subject)")} />
+                      <TaskCellText
+                        text={item.subject || t("outbox.noSubject")}
+                      />
                     ),
                     account: item.accountEmail && (
                       <TaskCellText text={item.accountEmail} />
@@ -212,17 +211,17 @@ export function ServerOperations({
                         text={
                           item.action === "read"
                             ? item.value
-                              ? t("Mark read")
-                              : t("Mark unread")
+                              ? t("reader.markRead")
+                              : t("reader.action.markUnread")
                             : item.value
-                              ? t("Add star")
-                              : t("Unstar")
+                              ? t("rules.editor.addStar")
+                              : t("reader.unstar")
                         }
                       />
                     ),
                     reason: retired ? (
                       <TaskCellText
-                        text={t("Account removed. Local archives are kept.")}
+                        text={t("server.operation.accountRemovedLocalArchives")}
                         detail={item.error}
                       />
                     ) : (
@@ -235,9 +234,9 @@ export function ServerOperations({
                         }
                       >
                         {retired
-                          ? t("Removed account")
+                          ? t("common.removedAccount")
                           : item.status === "queued" && item.error
-                            ? t("Waiting to retry")
+                            ? t("server.operation.waitingRetry")
                             : states[item.status]}
                       </Badge>
                     ),
@@ -254,16 +253,16 @@ export function ServerOperations({
                           >
                             <ButtonLabel
                               reserve={[
-                                t("Dismiss"),
-                                t("Retrying…"),
-                                t("Retry"),
+                                t("server.operation.dismiss"),
+                                t("server.sync.retrying"),
+                                t("common.retry"),
                               ]}
                             >
                               {retired
-                                ? t("Dismiss")
+                                ? t("server.operation.dismiss")
                                 : busy === item.id
-                                  ? t("Retrying…")
-                                  : t("Retry")}
+                                  ? t("server.sync.retrying")
+                                  : t("common.retry")}
                             </ButtonLabel>
                           </Button>
                         </div>
@@ -274,7 +273,7 @@ export function ServerOperations({
             )}
             {(data?.items.length ?? 0) >= 50 && (
               <p className="text-xs text-muted-foreground">
-                {t("Up to 50 entries, with pending tasks first.")}
+                {t("server.operation.entriesPendingTasksFirst")}
               </p>
             )}
           </CardContent>

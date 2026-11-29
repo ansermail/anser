@@ -1,7 +1,7 @@
 import { Copy, Mail, UserPlus } from "lucide-react";
 import { cn } from "cn";
 import { toast } from "sonner";
-import { t } from "@/lib/i18n";
+import { t, type TranslationKey } from "@/lib/i18n";
 import { copyText } from "@/lib/clipboard";
 import {
   displayAddress,
@@ -35,9 +35,9 @@ export function ContactAddress({
 }) {
   const addressLabel = displayAddress(address);
   const label = text ?? addressLabel;
-  async function copy(value: string, success: string) {
+  async function copy(value: string, success: TranslationKey) {
     if (await copyText(value)) toast.success(t(success));
-    else toast.error(t("Could not copy email address"));
+    else toast.error(t("contacts.address.copyEmailAddressFailed"));
   }
   return (
     <ContextMenu>
@@ -49,7 +49,7 @@ export function ContactAddress({
           className={cn("contact-address", className)}
           title={label}
           aria-haspopup="menu"
-          aria-label={t("Email address actions for {value0}", {
+          aria-label={t("contacts.address.emailAddressActions", {
             value0: address.email,
           })}
           onKeyDown={(event) => {
@@ -83,22 +83,24 @@ export function ContactAddress({
           onSelect={() => onComposeAddress?.(address)}
         >
           <Mail />
-          {t("Compose")}
+          {t("compose.compose")}
         </ContextMenuItem>
         <ContextMenuItem
-          onSelect={() => void copy(address.email, "Copied email address")}
+          onSelect={() =>
+            void copy(address.email, "contacts.address.copiedEmailAddress")
+          }
         >
           <Copy />
-          {t("Copy email address")}
+          {t("contacts.address.copyEmailAddress")}
         </ContextMenuItem>
         {hasAddressName(address) && (
           <ContextMenuItem
             onSelect={() =>
-              void copy(addressLabel, "Copied name and email address")
+              void copy(addressLabel, "contacts.address.copiedNameEmailAddress")
             }
           >
             <Copy />
-            {t("Copy name and email address")}
+            {t("contacts.address.copyNameEmailAddress")}
           </ContextMenuItem>
         )}
         <ContextMenuSeparator />
@@ -107,7 +109,7 @@ export function ContactAddress({
           onSelect={() => onAddContact?.(address)}
         >
           <UserPlus />
-          {t("Add contact")}
+          {t("contacts.addContact")}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

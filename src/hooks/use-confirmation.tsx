@@ -61,13 +61,13 @@ export function useConfirmation() {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={() => finish(false)}>
-            {t("Cancel")}
+            {t("common.cancel")}
           </AlertDialogCancel>
           <AlertDialogAction
             variant={request?.destructive ? "destructive" : "default"}
             onClick={() => finish(true)}
           >
-            {request?.action || t("Continue")}
+            {request?.action || t("common.continue")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

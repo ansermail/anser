@@ -24,15 +24,15 @@ export function WorkspaceSettings({
     <Card className="workspace-settings-card">
       <CardHeader>
         <CardTitle>
-          <Label htmlFor="show-workbench">{t("Workbench")}</Label>
+          <Label htmlFor="show-workbench">{t("app.workbench")}</Label>
         </CardTitle>
         <CardDescription id="show-workbench-description">
-          {t("Hiding the entry keeps all locally saved work items.")}
+          {t("settings.workspace.hidingEntryKeepsLocally")}
         </CardDescription>
         <CardAction className="self-center">
           <Switch
             id="show-workbench"
-            aria-label={t("Show workbench")}
+            aria-label={t("settings.workspace.showWorkbench")}
             aria-describedby="show-workbench-description"
             checked={visible}
             disabled={!ready || saving}

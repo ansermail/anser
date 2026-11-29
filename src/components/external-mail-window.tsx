@@ -184,7 +184,7 @@ export function ExternalMailWindow() {
     if (!document) return;
     const account = accounts.find((item) => item.enabled);
     if (!account) {
-      toast.error(t("Enable a mailbox account to reply or forward"));
+      toast.error(t("file.reader.enableMailboxAccountReply"));
       return;
     }
     const value = newDraft(account.id);
@@ -215,14 +215,14 @@ export function ExternalMailWindow() {
   function composeTo(address: { name: string; email: string }) {
     const account = accounts.find((item) => item.enabled);
     if (!account) {
-      toast.error(t("Enable a mailbox account to write mail"));
+      toast.error(t("file.reader.enableMailboxAccountWrite"));
       return;
     }
     setDraft({ ...newDraft(account.id), to: formatAddress(address) });
   }
   async function downloadAttachment(index: number, name: string) {
     if (!document) return;
-    const filename = name.split(/[\\/]/).pop() || t("Attachments");
+    const filename = name.split(/[\\/]/).pop() || t("reader.print.attachments");
     const path = await save({ defaultPath: filename });
     if (path)
       await invoke("save_eml_attachment", {
@@ -283,7 +283,7 @@ export function ExternalMailWindow() {
                         className="sender-on-behalf-of"
                         title={document.detail.mail.senderOnBehalfOf}
                       >
-                        {t("Sent on behalf of {value0}", {
+                        {t("reader.sentBehalf", {
                           value0: document.detail.mail.senderOnBehalfOf,
                         })}
                       </span>
@@ -298,14 +298,16 @@ export function ExternalMailWindow() {
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            aria-label={t("Previous message")}
+                            aria-label={t("reader.previousMessage")}
                             disabled
                           >
                             <ArrowLeft size={17} />
                           </Button>
                         </span>
                       </TooltipTrigger>
-                      <TooltipContent>{t("Previous message")}</TooltipContent>
+                      <TooltipContent>
+                        {t("reader.previousMessage")}
+                      </TooltipContent>
                     </Tooltip>
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -313,14 +315,14 @@ export function ExternalMailWindow() {
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            aria-label={t("Next message")}
+                            aria-label={t("reader.nextMessage")}
                             disabled
                           >
                             <ArrowRight size={17} />
                           </Button>
                         </span>
                       </TooltipTrigger>
-                      <TooltipContent>{t("Next message")}</TooltipContent>
+                      <TooltipContent>{t("reader.nextMessage")}</TooltipContent>
                     </Tooltip>
                     <Separator
                       orientation="vertical"
@@ -331,11 +333,11 @@ export function ExternalMailWindow() {
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={t("Print this message")}
+                          aria-label={t("reader.printMessage")}
                           onClick={() =>
                             void printMail(document.detail).catch((cause) =>
                               toast.error(
-                                t("Printing failed: {value0}", {
+                                t("common.printingFailed", {
                                   value0: String(cause),
                                 }),
                               ),
@@ -345,22 +347,29 @@ export function ExternalMailWindow() {
                           <Printer size={17} />
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>{t("Print this message")}</TooltipContent>
+                      <TooltipContent>
+                        {t("reader.printMessage")}
+                      </TooltipContent>
                     </Tooltip>
                   </div>
                   <div className="reader-actions">
                     <div className="reader-reply-group">
-                      <MailActionTooltip action="reply" label={t("Reply")}>
+                      <MailActionTooltip
+                        action="reply"
+                        label={t("reader.reply")}
+                      >
                         <Button
                           variant="ghost"
                           size="sm"
                           className="reader-primary-action"
-                          aria-label={t("Reply")}
+                          aria-label={t("reader.reply")}
                           aria-keyshortcuts="Meta+R Control+R"
                           onClick={() => compose()}
                         >
                           <Reply size={15} />
-                          <span className="action-label">{t("Reply")}</span>
+                          <span className="action-label">
+                            {t("reader.reply")}
+                          </span>
                         </Button>
                       </MailActionTooltip>
                       <DropdownMenu>
@@ -371,14 +380,14 @@ export function ExternalMailWindow() {
                                 variant="ghost"
                                 size="icon-sm"
                                 className="reader-reply-options"
-                                aria-label={t("More reply actions")}
+                                aria-label={t("reader.moreReplyActions")}
                               >
                                 <ChevronDown size={12} />
                               </Button>
                             </DropdownMenuTrigger>
                           </TooltipTrigger>
                           <TooltipContent>
-                            {t("More reply actions")}
+                            {t("reader.moreReplyActions")}
                           </TooltipContent>
                         </Tooltip>
                         <DropdownMenuContent align="end">
@@ -387,7 +396,7 @@ export function ExternalMailWindow() {
                             onClick={() => compose(false, true)}
                           >
                             <ReplyAll size={15} />
-                            {t("Reply all")}
+                            {t("common.reply")}
                             <DropdownMenuShortcut>
                               {mailShortcutKeys.replyAll}
                             </DropdownMenuShortcut>
@@ -395,16 +404,21 @@ export function ExternalMailWindow() {
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </div>
-                    <MailActionTooltip action="forward" label={t("Forward")}>
+                    <MailActionTooltip
+                      action="forward"
+                      label={t("reader.forward")}
+                    >
                       <Button
                         variant="ghost"
                         size="sm"
-                        aria-label={t("Forward")}
+                        aria-label={t("reader.forward")}
                         aria-keyshortcuts="Meta+Shift+F Control+Shift+F"
                         onClick={() => compose(true)}
                       >
                         <Send size={15} />
-                        <span className="action-label">{t("Forward")}</span>
+                        <span className="action-label">
+                          {t("reader.forward")}
+                        </span>
                       </Button>
                     </MailActionTooltip>
                   </div>
@@ -440,7 +454,7 @@ export function ExternalMailWindow() {
                 </div>
               </div>
               <div className="message-title-row">
-                <h1>{document.detail.mail.subject || t("(No subject)")}</h1>
+                <h1>{document.detail.mail.subject || t("outbox.noSubject")}</h1>
                 <div className="shrink-0" ref={setTranslationActions} />
               </div>
               <div ref={setTranslatedSubject} />
@@ -456,7 +470,7 @@ export function ExternalMailWindow() {
               onAddWorkItem={(item) =>
                 void invoke("open_mail_reminder", {
                   item: { ...item, mailId: "" },
-                }).catch(() => toast.error(t("Could not open calendar.")))
+                }).catch(() => toast.error(t("file.reader.openCalendarFailed")))
               }
               editorOpen={!!draft}
               onReply={(_, forward = false, all = false) =>
@@ -480,7 +494,7 @@ export function ExternalMailWindow() {
           </section>
         ) : (
           <main className="external-mail-loading" role="status">
-            {t("Reading email file…")}
+            {t("file.reader.readingEmailFile")}
           </main>
         )}
         <ComposeDialog

@@ -5,10 +5,14 @@ export function MailBodySkeleton({ images = false }: { images?: boolean }) {
     <div
       className={`mail-body-skeleton ${images ? "images-pending" : ""}`}
       role="status"
-      aria-label={images ? t("Loading images") : t("Loading body")}
+      aria-label={
+        images ? t("reader.loading.images") : t("reader.loading.body")
+      }
     >
       <span className="sr-only">
-        {images ? t("Loading images…") : t("Loading body…")}
+        {images
+          ? t("reader.loading.loadingImages")
+          : t("reader.loading.loadingBody")}
       </span>
       {images ? (
         <Skeleton className="h-2 w-full" />
@@ -31,9 +35,9 @@ export function MailReaderSkeleton() {
     <div
       className="reader-skeleton"
       role="status"
-      aria-label={t("Loading message")}
+      aria-label={t("reader.loading.message")}
     >
-      <span className="sr-only">{t("Loading message…")}</span>
+      <span className="sr-only">{t("reader.loading.loadingMessage")}</span>
       <div className="reader-skeleton-header">
         <Skeleton className="size-10 rounded-xl" />
         <div className="flex-1">
@@ -53,8 +57,8 @@ export function MailReaderSkeleton() {
 }
 export function MailListSkeleton() {
   return (
-    <div role="status" aria-label={t("Opening your message")}>
-      <span className="sr-only">{t("Opening your message…")}</span>
+    <div role="status" aria-label={t("reader.loading.openingMessage")}>
+      <span className="sr-only">{t("reader.loading.opening")}</span>
       {Array.from({ length: 6 }, (_, i) => (
         <div key={i} className="mail-row-skeleton">
           <div className="flex justify-between gap-4">

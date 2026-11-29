@@ -74,11 +74,7 @@ export function RichImageControls({
   };
   const apply = (w: number | null, h: number | null) => {
     if (disabled || !resizeImage(editor, target.current, w, h)) {
-      setError(
-        t(
-          "The image changed or cannot be edited now. Close this panel and select the image again.",
-        ),
-      );
+      setError(t("compose.image.changedUnableEditedClose"));
       return false;
     }
     changeOpen(false);
@@ -217,17 +213,17 @@ export function RichImageControls({
                 onSelect={() => changeOpen(true)}
               >
                 <Scaling />
-                {t("Resize image")}
+                {t("compose.image.resizeImage")}
               </ContextMenuItem>
               <ContextMenuItem
                 disabled={disabled}
                 onSelect={() => {
                   if (!apply(null, null))
-                    toast.error(t("The image changed. Select it again."));
+                    toast.error(t("compose.image.changedSelect"));
                 }}
               >
                 <RotateCcw />
-                {t("Restore original size")}
+                {t("compose.image.restoreOriginalSize")}
               </ContextMenuItem>
             </ContextMenuGroup>
           )}
@@ -242,11 +238,9 @@ export function RichImageControls({
           }}
         >
           <DialogHeader>
-            <DialogTitle>{t("Resize image")}</DialogTitle>
+            <DialogTitle>{t("compose.image.resizeImage")}</DialogTitle>
             <DialogDescription>
-              {t(
-                "Only changes display size. Image quality and file content are preserved.",
-              )}
+              {t("compose.image.changesDisplaySizeImage")}
             </DialogDescription>
           </DialogHeader>
           <form
@@ -255,11 +249,7 @@ export function RichImageControls({
               const w = imageDimension(width),
                 h = imageDimension(height);
               if (!w || !h) {
-                setError(
-                  t(
-                    "Enter width and height as integers from 1 to 10000 pixels.",
-                  ),
-                );
+                setError(t("compose.image.enterWidthHeightIntegers"));
                 return;
               }
               apply(w, h);
@@ -269,7 +259,7 @@ export function RichImageControls({
               <div className="grid grid-cols-2 gap-3">
                 <Field data-invalid={!!error}>
                   <FieldLabel htmlFor="rich-image-width">
-                    {t("Width (px)")}
+                    {t("compose.image.widthPx")}
                   </FieldLabel>
                   <Input
                     id="rich-image-width"
@@ -287,7 +277,7 @@ export function RichImageControls({
                 </Field>
                 <Field data-invalid={!!error}>
                   <FieldLabel htmlFor="rich-image-height">
-                    {t("Height (px)")}
+                    {t("compose.image.heightPx")}
                   </FieldLabel>
                   <Input
                     id="rich-image-height"
@@ -319,12 +309,12 @@ export function RichImageControls({
                   }}
                 />
                 <FieldLabel htmlFor="rich-image-proportion">
-                  {t("Lock aspect ratio")}
+                  {t("compose.image.lockAspectRatio")}
                 </FieldLabel>
               </Field>
               <Field>
                 <FieldLabel htmlFor="rich-image-scale">
-                  {t("Scale original")}
+                  {t("compose.image.scaleOriginal")}
                 </FieldLabel>
                 <SelectField
                   id="rich-image-scale"
@@ -347,7 +337,7 @@ export function RichImageControls({
                 >
                   <SelectGroup>
                     <SelectOption value="custom">
-                      {t("Custom size")}
+                      {t("compose.image.customSize")}
                     </SelectOption>
                     {[25, 50, 75, 100].map((value) => (
                       <SelectOption key={value} value={value}>
@@ -365,10 +355,10 @@ export function RichImageControls({
                   disabled={disabled}
                   onClick={() => apply(null, null)}
                 >
-                  {t("Restore original")}
+                  {t("compose.image.restoreOriginal")}
                 </Button>
                 <Button type="submit" disabled={disabled}>
-                  {t("Apply size")}
+                  {t("compose.image.applySize")}
                 </Button>
               </DialogFooter>
             </FieldGroup>

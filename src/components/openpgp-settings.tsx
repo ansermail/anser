@@ -111,7 +111,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
       setGenerateOpen(false);
       setGenPassphrase("");
       await refresh();
-      toast.success(t("OpenPGP key pair generated"));
+      toast.success(t("encryption.settings.openpgpKeyPairGenerated"));
     } catch (error) {
       toast.error(String(error));
     } finally {
@@ -134,7 +134,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
       setImportPassphrase("");
       await refresh();
       toast.success(
-        t("Imported {value0} OpenPGP key(s)", {
+        t("encryption.settings.importedOpenpgpKeyS", {
           value0: result.imported.length,
         }),
       );
@@ -147,7 +147,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
 
   async function handleImportFile() {
     if (!native) {
-      toast.error(t("File import is available in the desktop app."));
+      toast.error(t("encryption.settings.fileImportAvailableDesktop"));
       return;
     }
     try {
@@ -170,7 +170,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
       setImportPassphrase("");
       await refresh();
       toast.success(
-        t("Imported {value0} OpenPGP key(s)", {
+        t("encryption.settings.importedOpenpgpKeyS", {
           value0: result.imported.length,
         }),
       );
@@ -187,7 +187,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
         fingerprint,
       });
       await navigator.clipboard.writeText(armored);
-      toast.success(t("Public key copied to clipboard"));
+      toast.success(t("encryption.settings.publicKeyCopiedClipboard"));
     } catch (error) {
       toast.error(String(error));
     }
@@ -196,17 +196,15 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
   async function handleExportFile(key: PgpKeyInfo, secret: boolean) {
     if (secret) {
       const confirmed = await askConfirmation({
-        title: t("Export private key backup"),
-        description: t(
-          "Your private key grants access to decrypt your messages and sign as you. Store the exported file in a secure offline location and never share it.",
-        ),
-        action: t("Export private key"),
+        title: t("encryption.settings.exportPrivateKeyBackup"),
+        description: t("encryption.settings.privateKeyGrantsAccess"),
+        action: t("encryption.settings.exportPrivateKey"),
         destructive: true,
       });
       if (!confirmed) return;
     }
     if (!native) {
-      toast.error(t("File export is available in the desktop app."));
+      toast.error(t("encryption.settings.fileExportAvailableDesktop"));
       return;
     }
     try {
@@ -223,7 +221,9 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
         path,
       });
       toast.success(
-        secret ? t("Private key backup saved") : t("Public key saved"),
+        secret
+          ? t("encryption.settings.privateKeyBackupSaved")
+          : t("encryption.settings.publicKeySaved"),
       );
     } catch (error) {
       toast.error(String(error));
@@ -233,24 +233,21 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
   async function handleDelete(key: PgpKeyInfo) {
     const confirmed = await askConfirmation({
       title: key.isSecret
-        ? t("Delete own OpenPGP key")
-        : t("Remove contact public key"),
+        ? t("encryption.settings.deleteOwnOpenpgpKey")
+        : t("encryption.settings.removeContactPublicKey"),
       description: key.isSecret
-        ? t(
-            "Removing this private key from Anser means previously encrypted emails using it can no longer be decrypted unless you have a backup.",
-          )
-        : t(
-            "Remove the saved OpenPGP public key for {value0}. Existing emails are not modified.",
-            { value0: key.email || key.keyId },
-          ),
-      action: t("Delete key"),
+        ? t("encryption.settings.removingPrivateKeyAnser")
+        : t("encryption.settings.removeSavedOpenpgpPublic", {
+            value0: key.email || key.keyId,
+          }),
+      action: t("encryption.settings.deleteKey"),
       destructive: true,
     });
     if (!confirmed) return;
     try {
       await call("delete_pgp_key", { fingerprint: key.fingerprint });
       await refresh();
-      toast.success(t("OpenPGP key removed"));
+      toast.success(t("encryption.settings.openpgpKeyRemoved"));
     } catch (error) {
       toast.error(String(error));
     }
@@ -263,7 +260,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
         fingerprint: accountId === "__none__" ? "" : fingerprint,
       });
       await refresh();
-      toast.success(t("Account key updated"));
+      toast.success(t("encryption.settings.accountKeyUpdated"));
     } catch (error) {
       toast.error(String(error));
     }
@@ -273,11 +270,11 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <CardTitle>{t("OpenPGP encryption & keys")}</CardTitle>
+          <CardTitle>
+            {t("encryption.settings.openpgpEncryptionKeys")}
+          </CardTitle>
           <CardDescription>
-            {t(
-              "Sign and encrypt messages using standard PGP/MIME. Private keys stay in the local encrypted vault and decrypted mail is never indexed or sent to AI.",
-            )}
+            {t("encryption.settings.signEncryptMessagesStandard")}
           </CardDescription>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -288,11 +285,11 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
             onClick={() => setImportOpen(true)}
           >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            {t("Import key")}
+            {t("encryption.settings.importKey")}
           </Button>
           <Button type="button" size="sm" onClick={() => setGenerateOpen(true)}>
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            {t("Generate key")}
+            {t("encryption.settings.generateKey")}
           </Button>
         </div>
       </CardHeader>
@@ -300,7 +297,9 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
       <CardContent className="space-y-5">
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-medium">{t("My private keys")}</h3>
+            <h3 className="text-sm font-medium">
+              {t("encryption.settings.myPrivateKeys")}
+            </h3>
             {ownKeys.some((k) => k.isPassphraseProtected) && (
               <Button
                 type="button"
@@ -308,22 +307,26 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
                 size="sm"
                 onClick={() =>
                   void call("lock_pgp_session")
-                    .then(() => toast.success(t("Session passphrases cleared")))
+                    .then(() =>
+                      toast.success(
+                        t("encryption.settings.sessionPassphrasesCleared"),
+                      ),
+                    )
                     .catch((e) => toast.error(String(e)))
                 }
               >
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("Lock session keys")}
+                {t("encryption.settings.lockSessionKeys")}
               </Button>
             )}
           </div>
           {loading ? (
-            <p className="text-xs text-muted-foreground">{t("Loading…")}</p>
+            <p className="text-xs text-muted-foreground">
+              {t("common.loading")}
+            </p>
           ) : ownKeys.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              {t(
-                "No personal OpenPGP key yet. Generate a new key pair or import an existing secret key to sign and decrypt emails.",
-              )}
+              {t("encryption.settings.noPersonalOpenpgpKey")}
             </p>
           ) : (
             <div className="space-y-2.5">
@@ -343,12 +346,12 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
                         </Badge>
                         {key.isPassphraseProtected && (
                           <Badge variant="outline" className="text-[11px]">
-                            {t("Passphrase protected")}
+                            {t("encryption.settings.passphraseProtected")}
                           </Badge>
                         )}
                         {key.expired && (
                           <Badge variant="destructive" className="text-[11px]">
-                            {t("Expired")}
+                            {t("encryption.settings.expired")}
                           </Badge>
                         )}
                       </div>
@@ -364,7 +367,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
                         onClick={() => void handleCopyPublic(key.fingerprint)}
                       >
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                        {t("Copy public key")}
+                        {t("encryption.settings.copyPublicKey")}
                       </Button>
                       <Button
                         type="button"
@@ -373,7 +376,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
                         onClick={() => void handleExportFile(key, false)}
                       >
                         <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                        {t("Public")}
+                        {t("encryption.settings.public")}
                       </Button>
                       <Button
                         type="button"
@@ -382,13 +385,13 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
                         onClick={() => void handleExportFile(key, true)}
                       >
                         <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                        {t("Backup private")}
+                        {t("encryption.settings.backupPrivate")}
                       </Button>
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon-sm"
-                        aria-label={t("Delete key")}
+                        aria-label={t("encryption.settings.deleteKey")}
                         onClick={() => void handleDelete(key)}
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -398,7 +401,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
                   {accounts.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <span className="text-xs text-muted-foreground">
-                        {t("Bound account")}:
+                        {t("encryption.settings.boundAccount")}:
                       </span>
                       <div className="w-60 max-w-full">
                         <SelectField
@@ -406,10 +409,10 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
                           onValueChange={(value) =>
                             void handleBindAccount(key.fingerprint, value)
                           }
-                          aria-label={t("Bound account")}
+                          aria-label={t("encryption.settings.boundAccount")}
                         >
                           <SelectOption value="__none__">
-                            {t("Match by email automatically")}
+                            {t("encryption.settings.matchEmailAutomatically")}
                           </SelectOption>
                           {accounts.map((acc) => (
                             <SelectOption key={acc.id} value={acc.id}>
@@ -433,7 +436,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-medium">
-              {t("Contact public keys")}
+              {t("encryption.settings.contactPublicKeys")}
               {contactKeys.length > 0 && (
                 <span className="ml-2 text-xs font-normal text-muted-foreground tabular-nums">
                   {contactKeys.length}
@@ -443,9 +446,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
           </div>
           {contactKeys.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              {t(
-                "No contact public keys imported yet. Import a recipient's .asc public key here, in Contacts, or directly from a received email attachment.",
-              )}
+              {t("encryption.settings.noContactPublicKeys")}
             </p>
           ) : (
             <div className="space-y-2">
@@ -464,12 +465,12 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
                       </Badge>
                       {key.expired && (
                         <Badge variant="destructive" className="text-[11px]">
-                          {t("Expired")}
+                          {t("encryption.settings.expired")}
                         </Badge>
                       )}
                       {key.revoked && (
                         <Badge variant="destructive" className="text-[11px]">
-                          {t("Revoked")}
+                          {t("encryption.settings.revoked")}
                         </Badge>
                       )}
                     </div>
@@ -482,7 +483,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
                       type="button"
                       variant="ghost"
                       size="icon-sm"
-                      aria-label={t("Copy public key")}
+                      aria-label={t("encryption.settings.copyPublicKey")}
                       onClick={() => void handleCopyPublic(key.fingerprint)}
                     >
                       <Copy className="h-3.5 w-3.5" aria-hidden="true" />
@@ -491,7 +492,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
                       type="button"
                       variant="ghost"
                       size="icon-sm"
-                      aria-label={t("Export public key")}
+                      aria-label={t("encryption.settings.exportPublicKey")}
                       onClick={() => void handleExportFile(key, false)}
                     >
                       <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -500,7 +501,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
                       type="button"
                       variant="ghost"
                       size="icon-sm"
-                      aria-label={t("Delete key")}
+                      aria-label={t("encryption.settings.deleteKey")}
                       onClick={() => void handleDelete(key)}
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -516,21 +517,21 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
       <Dialog open={generateOpen} onOpenChange={setGenerateOpen}>
         <DialogContent className="sm:max-w-[460px]">
           <DialogHeader>
-            <DialogTitle>{t("Generate OpenPGP key pair")}</DialogTitle>
+            <DialogTitle>
+              {t("encryption.settings.generateOpenpgpKeyPair")}
+            </DialogTitle>
             <DialogDescription>
-              {t(
-                "Creates a new OpenPGP key pair locally. The private key is stored encrypted in the local vault.",
-              )}
+              {t("encryption.settings.createsNewOpenpgpKey")}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-1">
             {accounts.length > 0 && (
               <div className="space-y-1.5">
-                <Label>{t("Email account")}</Label>
+                <Label>{t("encryption.settings.emailAccount")}</Label>
                 <SelectField
                   value={genAccountId}
                   onValueChange={selectGenAccount}
-                  aria-label={t("Email account")}
+                  aria-label={t("encryption.settings.emailAccount")}
                   className="w-full"
                 >
                   {accounts.map((acc) => (
@@ -543,7 +544,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
             )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="pgp-gen-name">{t("Name")}</Label>
+                <Label htmlFor="pgp-gen-name">{t("common.name")}</Label>
                 <Input
                   id="pgp-gen-name"
                   value={genName}
@@ -551,7 +552,9 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="pgp-gen-email">{t("Email")}</Label>
+                <Label htmlFor="pgp-gen-email">
+                  {t("encryption.settings.email")}
+                </Label>
                 <Input
                   id="pgp-gen-email"
                   type="email"
@@ -562,11 +565,11 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>{t("Algorithm")}</Label>
+                <Label>{t("encryption.settings.algorithm")}</Label>
                 <SelectField
                   value={genAlgorithm}
                   onValueChange={setGenAlgorithm}
-                  aria-label={t("Algorithm")}
+                  aria-label={t("encryption.settings.algorithm")}
                   className="w-full"
                 >
                   <SelectOption value="ed25519">
@@ -576,29 +579,39 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
                 </SelectField>
               </div>
               <div className="space-y-1.5">
-                <Label>{t("Validity")}</Label>
+                <Label>{t("encryption.settings.validity")}</Label>
                 <SelectField
                   value={genExpires}
                   onValueChange={setGenExpires}
-                  aria-label={t("Validity")}
+                  aria-label={t("encryption.settings.validity")}
                   className="w-full"
                 >
-                  <SelectOption value="365">{t("1 year")}</SelectOption>
-                  <SelectOption value="730">{t("2 years")}</SelectOption>
-                  <SelectOption value="1825">{t("5 years")}</SelectOption>
-                  <SelectOption value="0">{t("Never expires")}</SelectOption>
+                  <SelectOption value="365">
+                    {t("encryption.settings.year")}
+                  </SelectOption>
+                  <SelectOption value="730">
+                    {t("encryption.settings.years")}
+                  </SelectOption>
+                  <SelectOption value="1825">
+                    {t("encryption.settings.expiresFiveYears")}
+                  </SelectOption>
+                  <SelectOption value="0">
+                    {t("encryption.settings.neverExpires")}
+                  </SelectOption>
                 </SelectField>
               </div>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="pgp-gen-passphrase">
-                {t("Passphrase (optional)")}
+                {t("encryption.settings.passphraseOptional")}
               </Label>
               <PasswordInput
                 id="pgp-gen-passphrase"
                 value={genPassphrase}
                 onChange={(e) => setGenPassphrase(e.target.value)}
-                placeholder={t("Optional extra protection for key backups")}
+                placeholder={t(
+                  "encryption.settings.optionalExtraProtectionKey",
+                )}
               />
             </div>
           </div>
@@ -609,14 +622,16 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
               disabled={busy}
               onClick={() => setGenerateOpen(false)}
             >
-              {t("Cancel")}
+              {t("common.cancel")}
             </Button>
             <Button
               type="button"
               disabled={busy || !genEmail.trim()}
               onClick={() => void handleGenerate()}
             >
-              {busy ? t("Generating…") : t("Generate key")}
+              {busy
+                ? t("encryption.settings.generating")
+                : t("encryption.settings.generateKey")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -625,17 +640,17 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
       <Dialog open={importOpen} onOpenChange={setImportOpen}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
-            <DialogTitle>{t("Import OpenPGP key")}</DialogTitle>
+            <DialogTitle>
+              {t("encryption.settings.importOpenpgpKey")}
+            </DialogTitle>
             <DialogDescription>
-              {t(
-                "Import a public or private OpenPGP key from a file (.asc / .gpg) or paste ASCII-armored key text.",
-              )}
+              {t("encryption.settings.importPublicPrivateOpenpgp")}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-1">
             <div className="flex items-center justify-between gap-2">
               <Label htmlFor="pgp-import-text">
-                {t("ASCII-armored key block")}
+                {t("encryption.settings.asciiArmoredKeyBlock")}
               </Label>
               <Button
                 type="button"
@@ -645,7 +660,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
                 onClick={() => void handleImportFile()}
               >
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("Choose key file…")}
+                {t("encryption.settings.chooseKeyFile")}
               </Button>
             </div>
             <Textarea
@@ -658,16 +673,16 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
             />
             {accounts.length > 0 && (
               <div className="space-y-1.5">
-                <Label>{t("Bind imported private key to account")}</Label>
+                <Label>{t("encryption.settings.bindImportedPrivateKey")}</Label>
                 <SelectField
                   value={importAccountId || "__auto__"}
                   onValueChange={(v) =>
                     setImportAccountId(v === "__auto__" ? "" : v)
                   }
-                  aria-label={t("Bind imported private key to account")}
+                  aria-label={t("encryption.settings.bindImportedPrivateKey")}
                 >
                   <SelectOption value="__auto__">
-                    {t("Match by email automatically")}
+                    {t("encryption.settings.matchEmailAutomatically")}
                   </SelectOption>
                   {accounts.map((acc) => (
                     <SelectOption key={acc.id} value={acc.id}>
@@ -679,7 +694,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
             )}
             <div className="space-y-1.5">
               <Label htmlFor="pgp-import-pass">
-                {t("Private key passphrase (if protected)")}
+                {t("encryption.settings.privateKeyPassphraseIf")}
               </Label>
               <PasswordInput
                 id="pgp-import-pass"
@@ -692,7 +707,7 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
                 checked={importRemember}
                 onCheckedChange={(v) => setImportRemember(v === true)}
               />
-              {t("Remember passphrase in encrypted vault")}
+              {t("encryption.reader.rememberPassphraseEncryptedVault")}
             </Label>
           </div>
           <DialogFooter>
@@ -702,14 +717,16 @@ export function OpenPgpSettings({ accounts }: { accounts: Account[] }) {
               disabled={busy}
               onClick={() => setImportOpen(false)}
             >
-              {t("Cancel")}
+              {t("common.cancel")}
             </Button>
             <Button
               type="button"
               disabled={busy || !importText.trim()}
               onClick={() => void handleImportText()}
             >
-              {busy ? t("Importing…") : t("Import key")}
+              {busy
+                ? t("common.importing")
+                : t("encryption.settings.importKey")}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1,4 +1,4 @@
-import { dateLocale, t } from "./i18n";
+import { dateLocale, t, type TranslationKey } from "./i18n";
 import type { Account, RemoteFolder } from "./types";
 
 const gmailContainer = (name: string) =>
@@ -160,16 +160,16 @@ export function localizedFolderLabel(
   folder: RemoteFolder | undefined,
   label: string,
 ) {
-  const labels: Record<string, string> = {
-    inbox: "Inbox",
-    sent: "Sent",
-    drafts: "Drafts",
-    trash: "Trash",
-    junk: "Junk",
-    archive: "Archive",
-    all: "All mail",
-    flagged: "Starred mail",
-    important: "Important",
+  const labels: Record<string, TranslationKey> = {
+    inbox: "mail.folder.inbox",
+    sent: "common.sent",
+    drafts: "mail.folder.drafts",
+    trash: "server.folder.trash",
+    junk: "server.folder.junk",
+    archive: "common.archive",
+    all: "mail.navigation.all",
+    flagged: "common.starredMail",
+    important: "server.folder.important",
   };
   const role =
     folder?.roles?.[0] ||

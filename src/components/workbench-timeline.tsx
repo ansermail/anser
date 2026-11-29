@@ -114,7 +114,7 @@ export function WorkbenchTimeline({
               className={time ? "wb-timed-event" : "wb-all-day-event"}
               title={`${item.title} · ${workStatus(item.status)}`}
               aria-label={`${item.title}. ${workStatus(item.status)}. ${
-                time || t("All day")
+                time || t("workbench.calendar.day")
               }`}
               data-work-status={item.status}
               data-project-tone={projectTone(item.project)}
@@ -123,13 +123,15 @@ export function WorkbenchTimeline({
               <span className="wb-event-meta">
                 <span className="wb-event-status-dot" />
                 <span className="wb-event-time">
-                  {time ? item.time : t("All day")}
+                  {time ? item.time : t("workbench.calendar.day")}
                 </span>
                 <span className="wb-event-status-label">
                   {workStatus(item.status)}
                 </span>
                 {item.date !== date && (
-                  <span className="wb-event-continued">{t("Continued")}</span>
+                  <span className="wb-event-continued">
+                    {t("workbench.calendar.continued")}
+                  </span>
                 )}
                 {item.priority === "high" && (
                   <Flag className="wb-event-priority" />
@@ -156,9 +158,9 @@ export function WorkbenchTimeline({
         size="icon-sm"
         className="workbench-time-add"
         disabled={disabled}
-        aria-label={t("Add work item on {value0} at {value1}", {
+        aria-label={t("workbench.calendar.addWorkItem", {
           value0: date,
-          value1: time || t("All day"),
+          value1: time || t("workbench.calendar.day"),
         })}
         onClick={() => onAdd(date, time)}
       >
@@ -176,7 +178,11 @@ export function WorkbenchTimeline({
       <div
         className="workbench-timeline"
         data-mode={mode}
-        aria-label={mode === "week" ? t("Week view") : t("Day view")}
+        aria-label={
+          mode === "week"
+            ? t("workbench.calendar.weekView")
+            : t("workbench.calendar.dayView")
+        }
       >
         <div className="wb-timeline-heading" style={grid}>
           <div className="wb-time-zone">
@@ -204,7 +210,7 @@ export function WorkbenchTimeline({
               </Button>
             </div>
           ))}
-          <div className="wb-all-day-label">{t("All day")}</div>
+          <div className="wb-all-day-label">{t("workbench.calendar.day")}</div>
           {days.map(({ date, allDay }) => slot(date, "", allDay))}
         </div>
         <ScrollArea className="wb-hours" type="always" viewportRef={viewport}>

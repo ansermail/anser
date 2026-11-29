@@ -11,21 +11,15 @@ export class RichEditorBoundary extends Component<
 > {
   state = { error: "" };
   static getDerivedStateFromError(error: Error) {
-    return { error: error.message || t("Unknown error") };
+    return { error: error.message || t("compose.editor.unknownError") };
   }
   render() {
     if (!this.state.error) return this.props.children;
     return (
       <Alert variant="destructive" className="m-6 w-auto">
-        <AlertTitle>
-          {t("The rich-text editor is temporarily unavailable")}
-        </AlertTitle>
+        <AlertTitle>{t("compose.editor.richTextEditorTemporarily")}</AlertTitle>
         <AlertDescription>
-          <p>
-            {t(
-              "Your draft is preserved. Retry or switch to HTML source to continue editing.",
-            )}
-          </p>
+          <p>{t("compose.editor.draftPreservedRetrySwitch")}</p>
           <p>{this.state.error}</p>
           <Button
             type="button"
@@ -33,7 +27,7 @@ export class RichEditorBoundary extends Component<
             size="sm"
             onClick={() => this.setState({ error: "" })}
           >
-            {t("Retry editor")}
+            {t("compose.editor.retryEditor")}
           </Button>
         </AlertDescription>
       </Alert>

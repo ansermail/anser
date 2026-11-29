@@ -416,22 +416,22 @@ it("summarizes only the selected message, reopens a cached result and ignores la
     );
     expect(host.textContent).toContain("Project due Friday");
     const collapse = host.querySelector<HTMLButtonElement>(
-      `button[aria-label="${t("Collapse summary")}"]`,
+      `button[aria-label="${t("reader.summary.collapseSummary")}"]`,
     )!;
     await act(async () => collapse.click());
     expect(host.textContent).not.toContain("Project due Friday");
     const collapsed = host.querySelector<HTMLButtonElement>(
-      `button[aria-label="${t("Show summary")}"]`,
+      `button[aria-label="${t("reader.summary.showSummary")}"]`,
     )!;
     expect(document.activeElement).toBe(collapsed);
     await act(async () => collapsed.click());
     expect(host.textContent).toContain("Project due Friday");
-    expect(host.textContent).toContain(t("Email reminders"));
+    expect(host.textContent).toContain(t("reader.summary.emailReminders"));
     expect(
       host.querySelector(".test-mail-scroll .mail-summary-result"),
     ).toBeNull();
     const addButton = host.querySelector<HTMLButtonElement>(
-      `.mail-summary-layer button[aria-label="${t("Add to calendar")}"]`,
+      `.mail-summary-layer button[aria-label="${t("reader.summary.addCalendar")}"]`,
     )!;
     expect(add).not.toHaveBeenCalled();
     await act(async () => addButton.click());
@@ -444,10 +444,12 @@ it("summarizes only the selected message, reopens a cached result and ignores la
       }),
     );
     expect(document.activeElement).toBe(
-      host.querySelector(`button[aria-label="${t("Collapse summary")}"]`),
+      host.querySelector(
+        `button[aria-label="${t("reader.summary.collapseSummary")}"]`,
+      ),
     );
     const close = host.querySelector(
-      '.mail-summary-result button[aria-label="' + t("Close") + '"]',
+      '.mail-summary-result button[aria-label="' + t("common.close") + '"]',
     ) as HTMLButtonElement;
     await act(async () => close.click());
     expect(document.activeElement).toBe(

@@ -60,7 +60,7 @@ export function AccountEmailField({
   if (disabled || !preset) {
     return (
       <Field className="field">
-        <FieldLabel htmlFor="email">{t("Email address")}</FieldLabel>
+        <FieldLabel htmlFor="email">{t("account.email.address")}</FieldLabel>
         <Input
           id="email"
           type="email"
@@ -75,7 +75,7 @@ export function AccountEmailField({
   }
   return (
     <Field className="field">
-      <FieldLabel htmlFor="email">{t("Email address")}</FieldLabel>
+      <FieldLabel htmlFor="email">{t("account.email.address")}</FieldLabel>
       <InputGroup>
         <InputGroupInput
           id="email"
@@ -85,14 +85,10 @@ export function AccountEmailField({
           autoComplete="username"
           spellCheck={false}
           placeholder={
-            domain ? t("Enter your email account") : "you@example.com"
+            domain ? t("account.email.enterEmailAccount") : "you@example.com"
           }
           pattern={domain ? "[^\\s@]+" : undefined}
-          title={
-            domain
-              ? t("Enter the part before @, or paste your full email address")
-              : undefined
-          }
+          title={domain ? t("account.email.enterPartPasteFull") : undefined}
           aria-describedby={domain ? "email-domain" : undefined}
           value={local}
           required
@@ -102,7 +98,7 @@ export function AccountEmailField({
           <Select value={domain || "custom"} onValueChange={changeDomain}>
             <SelectTrigger
               id="email-domain"
-              aria-label={t("Email domain")}
+              aria-label={t("account.email.domain")}
               className="w-auto border-0 shadow-none"
             >
               <SelectValue />
@@ -114,7 +110,9 @@ export function AccountEmailField({
                     @{name}
                   </SelectItem>
                 ))}
-                <SelectItem value="custom">{t("Full address")}</SelectItem>
+                <SelectItem value="custom">
+                  {t("account.email.fullAddress")}
+                </SelectItem>
               </SelectGroup>
             </SelectContent>
           </Select>

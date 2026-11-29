@@ -26,7 +26,9 @@ export function WorkItemDeleteMenuItem({
       onSelect={onDelete}
     >
       <Trash2 />
-      <span className="wb-context-label">{t("Delete work item")}</span>
+      <span className="wb-context-label">
+        {t("workbench.item.deleteWorkItem")}
+      </span>
     </ContextMenuItem>
   );
 }
@@ -58,7 +60,9 @@ export function WorkItemContextMenu({
         <ContextMenuGroup>
           <ContextMenuItem disabled={disabled} onSelect={() => onOpen(item)}>
             <Pencil />
-            <span className="wb-context-label">{t("Edit work item")}</span>
+            <span className="wb-context-label">
+              {t("workbench.item.editWorkItem")}
+            </span>
           </ContextMenuItem>
         </ContextMenuGroup>
         <ContextMenuSeparator />

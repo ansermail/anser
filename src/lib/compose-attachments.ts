@@ -1,7 +1,7 @@
 import { t } from "./i18n";
 export function mergeAttachmentPaths(existing: string[], incoming: string[]) {
   if (incoming.some((path) => !path || path.includes("\0")))
-    throw new Error(t("Invalid attachment path. File not added."));
+    throw new Error(t("compose.invalidAttachmentPathFile"));
   return [
     ...new Set([
       ...existing,

@@ -4,14 +4,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { Toaster, toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { call } from "./api";
+import { setInterfaceLanguage } from "./i18n";
 import { dismissSendUndoToast, queueSendWithUndo } from "./send-undo-toast";
 import type { Compose } from "./types";
 
 vi.mock("./api", () => ({ call: vi.fn() }));
-vi.mock("./i18n", () => ({
-  t: (key: string, values?: { value0: number }) =>
-    values ? key.replace("{value0}", String(values.value0)) : key,
-}));
 
 const draft = { id: "queued-draft" } as Compose;
 const notice = () =>
@@ -33,6 +30,7 @@ async function enqueue(onUndo = vi.fn()) {
 }
 
 beforeEach(async () => {
+  setInterfaceLanguage("en");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
@@ -55,6 +53,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.mocked(call).mockReset();
   vi.restoreAllMocks();
+  setInterfaceLanguage("zh-CN");
 });
 
 it("counts down from the persisted deadline and dismisses while hidden and hovered", async () => {

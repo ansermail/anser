@@ -244,8 +244,8 @@ export function RetentionDialog({
       if (epoch.current !== current) return;
       toast.success(
         account.protocol === "imap"
-          ? t("Folder retention scope saved")
-          : t("Local storage settings saved"),
+          ? t("archive.retention.folderRetentionScopeSaved")
+          : t("archive.retention.localStorageSettingsSaved"),
       );
       onSaved();
       onClose();
@@ -275,10 +275,10 @@ export function RetentionDialog({
         <DialogHeader>
           <DialogTitle>
             {onboarding
-              ? t("Mailbox connected")
+              ? t("archive.retention.mailboxConnected")
               : account.protocol === "imap"
-                ? t("Folder retention scope")
-                : t("Local storage settings")}
+                ? t("mail.folder.retentionScope")
+                : t("archive.localStorageSettings")}
           </DialogTitle>
           <DialogDescription>
             {account.name} · {account.email}
@@ -289,31 +289,23 @@ export function RetentionDialog({
             {onboarding && (
               <Alert>
                 <AlertDescription>
-                  {t(
-                    "Incoming and outgoing servers verified. Background checks use your selected account default. Adjust the retention scope here or later in Settings & accounts.",
-                  )}
+                  {t("archive.retention.incomingOutgoingServersVerified")}
                 </AlertDescription>
               </Alert>
             )}
             <p className="text-sm text-muted-foreground">
-              {t("Account default: ")}
+              {t("archive.retention.accountDefault")}
               {settings
                 ? settings.defaultSave
-                  ? t("Save complete messages")
-                  : t("Read online")
-                : t("Reading")}
-              {t(
-                ". Each folder can override this; existing full archives remain.",
-              )}
+                  ? t("archive.retention.saveCompleteMessages")
+                  : t("archive.retention.readOnline")
+                : t("archive.retention.reading")}
+              {t("archive.retention.folderOverrideExistingFull")}
             </p>
             <p className="text-sm text-muted-foreground">
               {account.protocol === "pop3"
-                ? t(
-                    "POP3 saves messages available from the server and mail sent by this client, following the account setting.",
-                  )
-                : t(
-                    "Junk and Trash are not fetched automatically. Choosing Save complete messages includes them in background checks; the next check fills in available bodies and attachments.",
-                  )}
+                ? t("archive.retention.pop3SavesMessagesAvailable")
+                : t("archive.retention.junkTrashNotFetched")}
             </p>
             {settings?.summary && (
               <RetentionSummaryView
@@ -344,7 +336,7 @@ export function RetentionDialog({
                         data-icon="inline-start"
                         className="animate-spin"
                       />
-                      {t("Cancel estimate")}
+                      {t("archive.retention.cancelEstimate")}
                     </Button>
                   ) : (
                     <Button
@@ -355,7 +347,7 @@ export function RetentionDialog({
                       }
                       onClick={() => void inspectBudget()}
                     >
-                      {t("Check server count & space")}
+                      {t("archive.retention.serverCountSpace")}
                     </Button>
                   )
                 }
@@ -364,7 +356,7 @@ export function RetentionDialog({
             {loading && !settings && (
               <Skeleton
                 className="h-48"
-                aria-label={t("Loading retention scope")}
+                aria-label={t("archive.retention.loadingRetentionScope")}
               />
             )}
             {settings && (
@@ -372,16 +364,12 @@ export function RetentionDialog({
                 <Field orientation="horizontal" data-invalid={!validDays}>
                   <FieldContent>
                     <FieldLabel htmlFor="server-retention-days">
-                      {t("Server retention (days, optional)")}
+                      {t("archive.retention.serverRetentionDaysOptional")}
                     </FieldLabel>
                     <FieldDescription id="server-retention-description">
                       {validDays
-                        ? t(
-                            "Used for saving reminders. Server deletion rules stay the same.",
-                          )
-                        : t(
-                            "Enter an integer from 1 to 3650, or leave blank if unknown.",
-                          )}
+                        ? t("archive.retention.savingRemindersServerDeletion")
+                        : t("archive.retention.enterIntegerLeaveBlank")}
                     </FieldDescription>
                   </FieldContent>
                   <Input
@@ -394,7 +382,7 @@ export function RetentionDialog({
                     disabled={busy || loading}
                     aria-invalid={!validDays}
                     aria-describedby="server-retention-description"
-                    placeholder={t("For example: 3. Leave blank if unknown.")}
+                    placeholder={t("archive.retention.exampleLeaveBlankIf")}
                     onChange={(e) => setDays(e.target.value)}
                     className="w-40 shrink-0 tabular-nums"
                   />
@@ -407,9 +395,7 @@ export function RetentionDialog({
                       </FieldLabel>
                       {folder.syncError && (
                         <FieldDescription>
-                          {t(
-                            "Source needs review. Saving settings does not bypass source verification.",
-                          )}
+                          {t("archive.retention.sourceNeedsReviewSaving")}
                         </FieldDescription>
                       )}
                     </div>
@@ -427,7 +413,7 @@ export function RetentionDialog({
                     >
                       <SelectTrigger
                         id={`retention-${i}`}
-                        aria-label={t("Retention for {value0}", {
+                        aria-label={t("archive.retention.retention", {
                           value0: folder.displayName,
                         })}
                         className="w-40 shrink-0"
@@ -437,13 +423,13 @@ export function RetentionDialog({
                       <SelectContent>
                         <SelectGroup>
                           <SelectItem value="inherit">
-                            {t("Follow account default")}
+                            {t("archive.retention.followAccountDefault")}
                           </SelectItem>
                           <SelectItem value="save">
-                            {t("Save complete messages")}
+                            {t("archive.retention.saveCompleteMessages")}
                           </SelectItem>
                           <SelectItem value="online">
-                            {t("Read online")}
+                            {t("archive.retention.readOnline")}
                           </SelectItem>
                         </SelectGroup>
                       </SelectContent>
@@ -452,17 +438,15 @@ export function RetentionDialog({
                 ))}
                 {!folders.length && account.protocol === "imap" && (
                   <FieldDescription>
-                    {t(
-                      "No readable folders. Refresh the folders or complete a mail check. The account default applies for now.",
-                    )}
+                    {t("archive.retention.noReadableFoldersRefresh")}
                   </FieldDescription>
                 )}
                 {missing.length > 0 && (
                   <Alert variant="destructive">
                     <AlertDescription>
-                      {t("There are ")}
+                      {t("archive.retention.thereAre")}
                       {missing.length}
-                      {t(" obsolete folder settings. Refresh folders, or ")}
+                      {t("archive.retention.obsoleteFolderSettingsRefresh")}
                       <Button
                         variant="link"
                         disabled={busy || loading}
@@ -476,9 +460,9 @@ export function RetentionDialog({
                           )
                         }
                       >
-                        {t("remove obsolete settings")}
+                        {t("archive.retention.removeObsoleteSettings")}
                       </Button>
-                      {t(" before saving.")}
+                      {t("archive.retention.saving")}
                     </AlertDescription>
                   </Alert>
                 )}
@@ -498,10 +482,10 @@ export function RetentionDialog({
             onClick={() => void refresh()}
           >
             <RefreshCw />
-            {t("Refresh folders")}
+            {t("archive.retention.refreshFolders")}
           </Button>
           <Button variant="outline" disabled={busy} onClick={onClose}>
-            {onboarding ? t("Set up later") : t("Cancel")}
+            {onboarding ? t("archive.retention.setLater") : t("common.cancel")}
           </Button>
           <Button
             disabled={
@@ -510,10 +494,10 @@ export function RetentionDialog({
             onClick={() => void save()}
           >
             {busy
-              ? t("Saving…")
+              ? t("common.saving")
               : account.protocol === "imap"
-                ? t("Save scope")
-                : t("Save settings")}
+                ? t("archive.retention.saveScope")
+                : t("account.editor.saveSettings")}
           </Button>
         </DialogFooter>
       </DialogContent>

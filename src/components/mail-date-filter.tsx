@@ -25,7 +25,7 @@ function selectedRange(from?: string, before?: string): DateRange | undefined {
 }
 export function MailDateFilter({
   id,
-  placeholder = t("Date range"),
+  placeholder = t("common.date.range"),
   dateFrom,
   dateBefore,
   onChange,
@@ -69,7 +69,7 @@ export function MailDateFilter({
           id={id}
           variant={dateFrom ? "secondary" : "outline"}
           size="sm"
-          aria-label={t("Filter messages by date")}
+          aria-label={t("mail.dateFilter.filterMessagesDate")}
           title={label}
         >
           <CalendarDays data-icon="inline-start" />
@@ -79,15 +79,13 @@ export function MailDateFilter({
       <PopoverContent
         align="start"
         className="w-80 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto"
-        aria-label={t("Message date range")}
+        aria-label={t("mail.dateFilter.messageDateRange")}
       >
         <FieldGroup>
           <Field>
-            <FieldLabel>{t("Message date range")}</FieldLabel>
+            <FieldLabel>{t("mail.dateFilter.messageDateRange")}</FieldLabel>
             <FieldDescription>
-              {t(
-                "Both dates are included, using your local time zone. Messages without a known date are excluded.",
-              )}
+              {t("mail.dateFilter.datesIncludedLocalTime")}
             </FieldDescription>
             <Button
               variant="ghost"
@@ -95,7 +93,7 @@ export function MailDateFilter({
               className="self-start"
               onClick={() => setRange(undefined)}
             >
-              {t("Choose again")}
+              {t("mail.dateFilter.choose")}
             </Button>
             <Calendar
               mode="range"
@@ -117,7 +115,7 @@ export function MailDateFilter({
                 setOpen(false);
               }}
             >
-              {t("Any time")}
+              {t("mail.dateFilter.time")}
             </Button>
             <Button
               disabled={!range?.from}
@@ -126,7 +124,7 @@ export function MailDateFilter({
                 setOpen(false);
               }}
             >
-              {t("Apply filters")}
+              {t("mail.dateFilter.applyFilters")}
             </Button>
           </div>
         </FieldGroup>

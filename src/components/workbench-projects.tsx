@@ -43,9 +43,9 @@ export function WorkbenchProjects({
     >
       <DialogContent className="wb-project-dialog">
         <DialogHeader>
-          <DialogTitle>{t("Manage work projects")}</DialogTitle>
+          <DialogTitle>{t("workbench.project.manageWorkProjects")}</DialogTitle>
           <DialogDescription>
-            {t("Renaming a project updates its work records.")}
+            {t("workbench.project.renamingProjectUpdatesWork")}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -57,7 +57,7 @@ export function WorkbenchProjects({
         >
           <Field>
             <FieldLabel htmlFor="new-work-project">
-              {t("New work project")}
+              {t("workbench.project.newWorkProject")}
             </FieldLabel>
             <div className="flex gap-2">
               <Input
@@ -69,7 +69,7 @@ export function WorkbenchProjects({
               />
               <Button type="submit" disabled={busy || !name.trim()}>
                 <Plus />
-                {t("Add")}
+                {t("common.add")}
               </Button>
             </div>
           </Field>
@@ -79,7 +79,7 @@ export function WorkbenchProjects({
             <div className="wb-project-row" key={project.id}>
               <div className="min-w-0 flex-1">
                 <Input
-                  aria-label={t("Project name {value0}", {
+                  aria-label={t("workbench.project.name", {
                     value0: project.name,
                   })}
                   maxLength={80}
@@ -93,7 +93,7 @@ export function WorkbenchProjects({
                   }
                 />
                 <span className="text-xs text-muted-foreground tabular-nums">
-                  {t("{value0} work records", {
+                  {t("workbench.project.workRecords", {
                     value0: items.filter(
                       (item) => item.project === project.name,
                     ).length,
@@ -117,14 +117,14 @@ export function WorkbenchProjects({
                     });
                 }}
               >
-                {t("Save")}
+                {t("common.action.save")}
               </Button>
               <Button
                 variant="ghost"
                 size="icon-sm"
                 className="hover:bg-destructive/10 hover:text-destructive focus-visible:text-destructive"
                 disabled={busy}
-                aria-label={t("Delete project {value0}", {
+                aria-label={t("workbench.project.deleteProject", {
                   value0: project.name,
                 })}
                 onClick={() => remove(project)}
@@ -140,7 +140,7 @@ export function WorkbenchProjects({
                   <Folder />
                 </EmptyMedia>
                 <EmptyDescription>
-                  {t("No work projects yet.")}
+                  {t("workbench.project.noWorkProjectsYet")}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>

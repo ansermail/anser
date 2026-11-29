@@ -90,7 +90,7 @@ export function ComposePgpControl({
       });
       setPassphrase("");
       await refresh();
-      toast.success(t("OpenPGP key unlocked"));
+      toast.success(t("encryption.reader.openpgpKeyUnlocked"));
     } catch (error) {
       toast.error(String(error));
     } finally {
@@ -112,7 +112,9 @@ export function ComposePgpControl({
       setImportText("");
       await refresh();
       toast.success(
-        t("Imported {value0} OpenPGP key(s)", { value0: res.imported.length }),
+        t("encryption.settings.importedOpenpgpKeyS", {
+          value0: res.imported.length,
+        }),
       );
     } catch (error) {
       toast.error(String(error));
@@ -123,11 +125,11 @@ export function ComposePgpControl({
 
   const activeLabel =
     sign && encrypt
-      ? t("Sign & encrypt")
+      ? t("compose.encryption.signEncrypt")
       : encrypt
-        ? t("Encrypted")
+        ? t("compose.encryption.encrypted")
         : sign
-          ? t("Signed")
+          ? t("compose.encryption.signed")
           : "OpenPGP";
 
   const hasWarning =
@@ -142,7 +144,7 @@ export function ComposePgpControl({
             type="button"
             variant={sign || encrypt ? "secondary" : "outline"}
             disabled={disabled}
-            aria-label={t("OpenPGP security options")}
+            aria-label={t("compose.encryption.openpgpSecurityOptions")}
           >
             {hasWarning ? (
               <ShieldAlert className="h-4 w-4 text-destructive" />
@@ -163,9 +165,11 @@ export function ComposePgpControl({
           className="w-80 space-y-3 p-3.5"
         >
           <div className="space-y-0.5">
-            <h4 className="text-sm font-medium">{t("OpenPGP (PGP/MIME)")}</h4>
+            <h4 className="text-sm font-medium">
+              {t("compose.encryption.openpgpPgpMime")}
+            </h4>
             <p className="text-xs text-muted-foreground">
-              {t("Standard RFC 3156 signing and end-to-end encryption.")}
+              {t("compose.encryption.standardRfcSigningEnd")}
             </p>
           </div>
 
@@ -176,12 +180,12 @@ export function ComposePgpControl({
                 className="flex flex-col items-start gap-0.5 font-normal"
               >
                 <span className="text-sm font-medium">
-                  {t("Digitally sign")}
+                  {t("compose.encryption.digitallySign")}
                 </span>
                 <span className="text-xs text-muted-foreground">
                   {check && !check.senderHasSecretKey
-                    ? t("No personal key bound to this account")
-                    : t("Prove sender identity and integrity")}
+                    ? t("compose.encryption.noPersonalKeyBound")
+                    : t("compose.encryption.proveSenderIdentityIntegrity")}
                 </span>
               </Label>
               <Switch
@@ -198,10 +202,10 @@ export function ComposePgpControl({
                 className="flex flex-col items-start gap-0.5 font-normal"
               >
                 <span className="text-sm font-medium">
-                  {t("Encrypt message")}
+                  {t("compose.encryption.encryptMessage")}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {t("Requires public keys for all recipients")}
+                  {t("compose.encryption.requiresPublicKeysRecipients")}
                 </span>
               </Label>
               <Switch
@@ -218,10 +222,10 @@ export function ComposePgpControl({
                 className="flex flex-col items-start gap-0.5 font-normal"
               >
                 <span className="text-sm font-medium">
-                  {t("Attach my public key")}
+                  {t("compose.encryption.attachMyPublicKey")}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {t("Include .asc public key for replies")}
+                  {t("compose.encryption.includeAscPublicKey")}
                 </span>
               </Label>
               <Switch
@@ -240,13 +244,15 @@ export function ComposePgpControl({
               <Separator />
               <div className="space-y-1.5">
                 <p className="text-xs text-muted-foreground">
-                  {t("Unlock your signing key for this session:")}
+                  {t("compose.encryption.unlockSigningKeySession")}
                 </p>
                 <div className="flex items-center gap-1.5">
                   <PasswordInput
                     value={passphrase}
                     onChange={(e) => setPassphrase(e.target.value)}
-                    placeholder={t("Enter OpenPGP key passphrase")}
+                    placeholder={t(
+                      "encryption.reader.enterOpenpgpKeyPassphrase",
+                    )}
                   />
                   <Button
                     type="button"
@@ -254,7 +260,7 @@ export function ComposePgpControl({
                     disabled={unlocking || !passphrase}
                     onClick={() => void handleUnlock()}
                   >
-                    {t("Unlock")}
+                    {t("compose.encryption.unlock")}
                   </Button>
                 </div>
               </div>
@@ -267,7 +273,7 @@ export function ComposePgpControl({
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium">
-                    {t("Recipient public keys")}
+                    {t("compose.encryption.recipientPublicKeys")}
                   </span>
                   <Button
                     type="button"
@@ -277,12 +283,12 @@ export function ComposePgpControl({
                     onClick={() => setImportOpen(true)}
                   >
                     <Upload className="h-3 w-3" aria-hidden="true" />
-                    {t("Import key")}
+                    {t("encryption.settings.importKey")}
                   </Button>
                 </div>
                 {!check || check.recipients.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
-                    {t("Add recipients to verify their OpenPGP keys.")}
+                    {t("compose.encryption.addRecipientsVerifyOpenpgp")}
                   </p>
                 ) : (
                   <ul className="max-h-32 space-y-1 overflow-y-auto text-xs">
@@ -298,7 +304,7 @@ export function ComposePgpControl({
                             className="shrink-0 gap-1 text-[10px]"
                           >
                             <Check className="h-3 w-3" aria-hidden="true" />
-                            {t("Ready")}
+                            {t("compose.encryption.ready")}
                           </Badge>
                         ) : (
                           <Badge
@@ -306,10 +312,10 @@ export function ComposePgpControl({
                             className="shrink-0 text-[10px]"
                           >
                             {r.revoked
-                              ? t("Revoked")
+                              ? t("encryption.settings.revoked")
                               : r.expired
-                                ? t("Expired")
-                                : t("Missing key")}
+                                ? t("encryption.settings.expired")
+                                : t("compose.encryption.missingKey")}
                           </Badge>
                         )}
                       </li>
@@ -325,9 +331,11 @@ export function ComposePgpControl({
       <Dialog open={importOpen} onOpenChange={setImportOpen}>
         <DialogContent className="sm:max-w-[460px]">
           <DialogHeader>
-            <DialogTitle>{t("Import recipient public key")}</DialogTitle>
+            <DialogTitle>
+              {t("compose.encryption.importRecipientPublicKey")}
+            </DialogTitle>
             <DialogDescription>
-              {t("Paste an ASCII-armored OpenPGP public key block.")}
+              {t("compose.encryption.pasteAsciiArmoredOpenpgp")}
             </DialogDescription>
           </DialogHeader>
           <Textarea
@@ -344,14 +352,16 @@ export function ComposePgpControl({
               disabled={importing}
               onClick={() => setImportOpen(false)}
             >
-              {t("Cancel")}
+              {t("common.cancel")}
             </Button>
             <Button
               type="button"
               disabled={importing || !importText.trim()}
               onClick={() => void handleQuickImport()}
             >
-              {importing ? t("Importing…") : t("Import key")}
+              {importing
+                ? t("common.importing")
+                : t("encryption.settings.importKey")}
             </Button>
           </DialogFooter>
         </DialogContent>

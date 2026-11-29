@@ -114,11 +114,9 @@ export function FolderHealthPanel({
     >
       <Card>
         <TaskPanelHeader
-          title={t("Folder source checks")}
+          title={t("server.health.folderSourceChecks")}
           description={
-            <>
-              {t("Inconsistent folders are suspended. Local archives remain.")}
-            </>
+            <>{t("server.health.inconsistentFoldersSuspendedLocal")}</>
           }
           onRefresh={() => reload.current()}
         />
@@ -127,16 +125,18 @@ export function FolderHealthPanel({
             {(error || loadError) && (
               <Alert variant="destructive">
                 <AlertCircle />
-                <AlertTitle>{t("Review incomplete")}</AlertTitle>
+                <AlertTitle>{t("server.health.reviewIncomplete")}</AlertTitle>
                 <AlertDescription>{error || loadError}</AlertDescription>
               </Alert>
             )}
             {(items || (!error && !loadError)) && (
               <TaskDataTable
-                loadingLabel={!items ? t("Loading folder checks") : undefined}
+                loadingLabel={
+                  !items ? t("server.health.loadingFolderChecks") : undefined
+                }
                 actionsWidth={9}
-                label={t("Folder source checks")}
-                empty={t("No quarantined folders.")}
+                label={t("server.health.folderSourceChecks")}
+                empty={t("server.health.noQuarantinedFolders")}
                 fields={[
                   "folder",
                   "account",
@@ -151,27 +151,21 @@ export function FolderHealthPanel({
                     result?.key === key
                       ? result.evidence.exists === 0 &&
                         (result.evidence.uidCount || 0) > 0
-                        ? t(
-                            "Folder responses are still inconsistent. Quarantine continues.",
-                          )
+                        ? t("server.health.folderResponsesStillInconsistent")
                         : result.evidence.exists === null ||
                             result.evidence.uidCount === null
-                          ? t(
-                              "Could not confirm the folder opened. Quarantine continues.",
-                            )
-                          : t(
-                              "Folder responses recovered. Fetch this folder again to review old sources.",
-                            )
+                          ? t("server.health.confirmFolderOpenedQuarantine")
+                          : t("server.health.folderResponsesRecoveredFetch")
                       : "";
                   const details =
-                    t("Keeping ") +
+                    t("server.health.keeping") +
                     item.sources +
-                    t(" old sources; ") +
+                    t("server.health.oldSources") +
                     item.alternateSources +
                     " " +
-                    t(" have another usable source; ") +
+                    t("server.health.anotherUsableSource") +
                     item.saved +
-                    t(" have full local archives.");
+                    t("server.health.fullLocalArchives");
                   const checked = new Date(item.checkedAt);
                   return {
                     id: key,
@@ -197,7 +191,7 @@ export function FolderHealthPanel({
                     ) : undefined,
                     status: (
                       <Badge variant="secondary">
-                        {t("Source quarantined")}
+                        {t("server.health.sourceQuarantined")}
                       </Badge>
                     ),
                     actions: (
@@ -208,7 +202,7 @@ export function FolderHealthPanel({
                           disabled={!!busy}
                           aria-busy={busy === key}
                           onClick={() => void probe(item)}
-                          aria-label={t("Recheck {value0} {value1}", {
+                          aria-label={t("server.health.recheck", {
                             value0: item.accountEmail,
                             value1: item.displayName,
                           })}
@@ -217,9 +211,14 @@ export function FolderHealthPanel({
                             className={busy === key ? "animate-spin" : ""}
                           />
                           <ButtonLabel
-                            reserve={[t("Recheck"), t("Rechecking…")]}
+                            reserve={[
+                              t("server.health.recheckButton"),
+                              t("server.health.rechecking"),
+                            ]}
                           >
-                            {busy === key ? t("Rechecking…") : t("Recheck")}
+                            {busy === key
+                              ? t("server.health.rechecking")
+                              : t("server.health.recheckButton")}
                           </ButtonLabel>
                         </Button>
                       </div>

@@ -269,22 +269,22 @@ import { invoke } from "@tauri-apps/api/core";
 restoreDemo();
 const viewNames: Record<string, string> = {
   get all() {
-    return t("All mail");
+    return t("mail.navigation.all");
   },
   get unread() {
-    return t("Unread mail");
+    return t("reader.unreadMail");
   },
   get starred() {
-    return t("Starred mail");
+    return t("common.starredMail");
   },
   get sent() {
-    return t("Sent");
+    return t("common.sent");
   },
   get trash() {
-    return t("Local trash");
+    return t("mail.folder.localTrash");
   },
   get local() {
-    return t("Local archive");
+    return t("archive.localArchive");
   },
 };
 function savedListMode(): "conversations" | "messages" {
@@ -574,7 +574,7 @@ export default function App({
       .catch((error) => {
         if (live && ticket === notificationGeneration.current)
           toast.error(
-            t("Could not open notification message: {value0}", {
+            t("app.openNotificationMessageFailed", {
               value0: String(error),
             }),
           );
@@ -619,15 +619,13 @@ export default function App({
     try {
       fields = parseMailtoLink(href);
     } catch {
-      throw new Error(t("The mail link is malformed"));
+      throw new Error(t("app.mailLinkMalformed"));
     }
     if (draft && hasDraftContent(draft)) {
       const accepted = await askConfirmation({
-        title: t("Open this mail link?"),
-        description: t(
-          "The current message will be saved as a draft before the linked message opens.",
-        ),
-        action: t("Save draft and continue"),
+        title: t("app.openMailLink"),
+        description: t("compose.currentMessageSavedDraft"),
+        action: t("compose.saveDraftContinue"),
       });
       if (!accepted) return;
       await call("save_draft", { draft });
@@ -644,7 +642,7 @@ export default function App({
   }
   async function openMailLink(href: string) {
     const url = mailLink(href);
-    if (!url) throw new Error(t("Enter a valid http, https or mailto link"));
+    if (!url) throw new Error(t("app.enterValidHttpHttps"));
     if (url.protocol === "mailto:") {
       await openMailtoDraft(href);
     } else if (native) {
@@ -869,8 +867,8 @@ export default function App({
         subject: string;
         message: string;
       }>("send-result", ({ payload }) => {
-        const message = t("{value0}: {value1}", {
-          value0: payload.subject || t("(No subject)"),
+        const message = t("common.value", {
+          value0: payload.subject || t("outbox.noSubject"),
           value1: payload.message,
         });
         if (payload.status === "sent") toast.success(message);
@@ -882,9 +880,7 @@ export default function App({
         void openMailLinkRef
           .current(payload)
           .catch((error) =>
-            toast.error(
-              t("Could not open link: {value0}", { value0: String(error) }),
-            ),
+            toast.error(t("app.openLinkFailed", { value0: String(error) })),
           );
       });
       const openPendingMailto = async () => {
@@ -894,7 +890,7 @@ export default function App({
           for (const link of links) {
             await openMailtoDraftRef.current(link).catch((error) =>
               toast.error(
-                t("Could not open mail link: {value0}", {
+                t("app.openMailLinkFailed", {
                   value0: String(error),
                 }),
               ),
@@ -902,7 +898,7 @@ export default function App({
           }
         } catch (error) {
           toast.error(
-            t("Could not open mail link: {value0}", {
+            t("app.openMailLinkFailed", {
               value0: String(error),
             }),
           );
@@ -920,11 +916,7 @@ export default function App({
         "anser-open-mail-reminder",
         ({ payload }) => {
           if (!showWorkbenchRef.current) {
-            toast.info(
-              t(
-                "Enable the workbench in Settings > Preferences to open this reminder.",
-              ),
-            );
+            toast.info(t("workbench.reminder.enableToOpen"));
             return;
           }
           setWorkSeed(payload);
@@ -1068,11 +1060,7 @@ export default function App({
         (a) => a.id === source.mail.accountId && a.enabled,
       );
       if (!account) {
-        toast.error(
-          t(
-            "The original sending account is disabled or removed. Enable it first.",
-          ),
-        );
+        toast.error(t("compose.originalSendingAccountDisabled"));
         return;
       }
       const draft = newDraft(account.id);
@@ -1094,11 +1082,7 @@ export default function App({
       }
       if (native && !isDemo() && source.attachments.length) {
         if (!source.originalHash) {
-          toast.error(
-            t(
-              "The original message snapshot is missing. Open the message again.",
-            ),
-          );
+          toast.error(t("reader.originalMessageSnapshotMissing"));
           return;
         }
         draft.forwardSource = { id: source.mail.id, hash: source.originalHash };
@@ -1278,9 +1262,9 @@ export default function App({
       for (const id of ids) await updateMail(id, action, value);
       await refresh();
       setChecked([]);
-      toast.success(t("Message updated"), {
+      toast.success(t("app.messageUpdated"), {
         action: {
-          label: t("Undo"),
+          label: t("common.undo"),
           onClick: () => {
             void (async () => {
               try {
@@ -1494,13 +1478,10 @@ export default function App({
       dataRef.current = merged;
       dataScope.current = queryScope(currentQuery);
       setData(merged);
-      if (reset)
-        toast.info(t("The message list changed. Latest results reloaded."));
+      if (reset) toast.info(t("app.messageListChangedLatest"));
     } catch (e) {
       if (ticket === pageTicket.current && currentQuery === queryRef.current)
-        toast.error(
-          t("Could not load more messages: {value0}", { value0: String(e) }),
-        );
+        toast.error(t("app.loadMoreMessagesFailed", { value0: String(e) }));
     } finally {
       if (ticket === pageTicket.current) {
         pagePending.current = false;
@@ -1567,7 +1548,7 @@ export default function App({
         if (neighborRequests.current?.id === reading)
           neighborRequests.current[direction] = undefined;
         toast.error(
-          t("Could not load neighboring messages: {value0}", {
+          t("app.loadNeighboringMessagesFailed", {
             value0: String(e),
           }),
         );
@@ -1596,7 +1577,7 @@ export default function App({
       setHeaderMail(mail);
     } catch {
       if (generation === notificationGeneration.current)
-        toast.error(t("The linked email is no longer available."));
+        toast.error(t("app.linkedEmailNoLonger"));
     }
   }
 
@@ -1642,7 +1623,7 @@ export default function App({
   async function sync() {
     if (syncing) return;
     if (demo) {
-      toast.info(t("Demo mode does not connect to real mailboxes"));
+      toast.info(t("mail.folder.demoModeNotConnect"));
       return;
     }
     setSyncing(true);
@@ -1675,7 +1656,7 @@ export default function App({
       } else {
         n = await call<number>("sync_mail");
       }
-      toast.success(t("Mail checked. {value0} new messages.", { value0: n }));
+      toast.success(t("mail.sync.mailCheckedNewMessages", { value0: n }));
     } catch (e) {
       toast.error(String(e), { duration: 8000 });
     } finally {
@@ -1738,7 +1719,7 @@ export default function App({
       if (query.folder === current)
         setQuery((value) => ({ ...value, folder: replacement }));
       await refresh();
-      toast.success(t("Local folder renamed"));
+      toast.success(t("archive.localFolderRenamed"));
     } catch (error) {
       toast.error(String(error));
     } finally {
@@ -1749,12 +1730,11 @@ export default function App({
   async function deleteLocalFolder(folderName: string) {
     if (
       !(await askConfirmation({
-        title: t("Delete local folder?"),
-        description: t(
-          "Permanently delete “{value0}” and every message in it from this app. Server mailbox copies are not deleted.",
-          { value0: folderName },
-        ),
-        action: t("Delete folder"),
+        title: t("archive.deleteLocalFolder"),
+        description: t("mail.folder.permanentlyDeleteEveryMessage", {
+          value0: folderName,
+        }),
+        action: t("mail.folder.deleteFolder"),
         destructive: true,
       }))
     )
@@ -1766,7 +1746,7 @@ export default function App({
       if (query.folder === folderName) navigate("local");
       await refresh();
       toast.success(
-        t("Deleted folder and {value0} messages.", {
+        t("mail.folder.deletedFolderMessages", {
           value0: deleted,
         }),
       );
@@ -1810,7 +1790,7 @@ export default function App({
     try {
       if (tagNameDialog.mode === "create") {
         await call("create_mail_tag", { name: value });
-        toast.success(t("Tag created"));
+        toast.success(t("app.tagCreated"));
       } else {
         await call("rename_mail_tag", {
           current: tagNameDialog.current,
@@ -1818,7 +1798,7 @@ export default function App({
         });
         if (query.tag === tagNameDialog.current)
           setQuery((current) => ({ ...current, tag: value, limit: 200 }));
-        toast.success(t("Tag renamed"));
+        toast.success(t("app.tagRenamed"));
       }
       setTagNameDialog(null);
       await refresh();
@@ -1831,12 +1811,11 @@ export default function App({
   async function deleteTag(name: string) {
     if (
       !(await askConfirmation({
-        title: t("Delete tag?"),
-        description: t(
-          "Remove “{value0}” from every message. Messages and originals remain unchanged.",
-          { value0: name },
-        ),
-        action: t("Delete tag"),
+        title: t("app.deleteTag"),
+        description: t("mail.list.removeEveryMessageMessages", {
+          value0: name,
+        }),
+        action: t("mail.tag.delete"),
         destructive: true,
       }))
     )
@@ -1846,9 +1825,7 @@ export default function App({
       if (query.tag === name)
         setQuery((current) => ({ ...current, tag: "", limit: 200 }));
       await refresh();
-      toast.success(
-        t("Tag removed from {value0} messages", { value0: affected }),
-      );
+      toast.success(t("app.tagRemovedMessages", { value0: affected }));
     } catch (error) {
       toast.error(String(error));
     }
@@ -1880,7 +1857,7 @@ export default function App({
           });
       setTagManager(null);
       await refresh();
-      toast.success(t("Tags updated"));
+      toast.success(t("app.tagsUpdated"));
     } catch (error) {
       toast.error(String(error));
     } finally {
@@ -1899,12 +1876,11 @@ export default function App({
     try {
       if (
         !(await askConfirmation({
-          title: t("Clear drafts?"),
-          description: t(
-            "Delete these {value0} local drafts permanently. Close any drafts being edited first.",
-            { value0: expected.length },
-          ),
-          action: t("Clear drafts"),
+          title: t("compose.clearDrafts"),
+          description: t("compose.deleteLocalDraftsPermanently", {
+            value0: expected.length,
+          }),
+          action: t("compose.draft.clear"),
           destructive: true,
         }))
       )
@@ -1918,13 +1894,9 @@ export default function App({
       const ids = new Set(expected.map((draft) => draft.id));
       setDrafts((current) => current.filter((draft) => !ids.has(draft.id)));
       await reloadDrafts();
-      toast.success(t("Deleted {value0} drafts", { value0: result.deleted }));
+      toast.success(t("compose.deletedDrafts", { value0: result.deleted }));
       if (result.cleanupPending)
-        toast.warning(
-          t(
-            "Drafts cleared; some temporary attachments will be cleaned up later",
-          ),
-        );
+        toast.warning(t("compose.draftsClearedTemporaryAttachments"));
     } catch (e) {
       toast.error(String(e));
       await reloadDrafts();
@@ -1943,17 +1915,14 @@ export default function App({
         blocked: number;
       }>("queue_archives", { ids, conversations });
       toast.success(
-        t(
-          "Queued {value0} messages for saving; {value1} already archived; {value2} need attention",
-          {
-            value0: result.queued,
-            value1: result.alreadySaved,
-            value2: result.blocked,
-          },
-        ),
+        t("archive.queuedMessagesSavingAlready", {
+          value0: result.queued,
+          value1: result.alreadySaved,
+          value2: result.blocked,
+        }),
         {
           action: {
-            label: t("View tasks"),
+            label: t("reader.viewTasks"),
             onClick: () => {
               setSettingsSection("tasks");
               setPage("settings");
@@ -1976,12 +1945,12 @@ export default function App({
           : await call<Detail>("mail_detail", { id: m.id });
       await printMail(loaded);
     } catch (error) {
-      toast.error(t("Printing failed: {value0}", { value0: String(error) }));
+      toast.error(t("common.printingFailed", { value0: String(error) }));
     }
   }
   async function exportMail(m: Mail) {
     if (!native || demo) {
-      toast.info(t("Export original mail files in the desktop app"));
+      toast.info(t("app.exportOriginalMailFiles"));
       return;
     }
     try {
@@ -1989,15 +1958,17 @@ export default function App({
         id: m.id,
       });
       if (!["eml", "emlx", "msg", "mbox"].includes(extension))
-        throw new Error(t("Could not determine the original mail format."));
+        throw new Error(t("app.determineOriginalMailFormat"));
       const { save } = await import("@tauri-apps/plugin-dialog");
       const path = await save({
         defaultPath: `${m.subject.replace(/[\\/:*?"<>|]/g, "-").slice(0, 80)}.${extension}`,
-        filters: [{ name: t("Original message"), extensions: [extension] }],
+        filters: [
+          { name: t("reader.originalMessage"), extensions: [extension] },
+        ],
       });
       if (path) {
         await call("export_mail", { id: m.id, path });
-        toast.success(t("Full message exported"));
+        toast.success(t("app.fullMessageExported"));
       }
     } catch (e) {
       toast.error(String(e));
@@ -2005,7 +1976,7 @@ export default function App({
   }
   async function attachment(index: number, name: string, mail = detail?.mail) {
     if (!mail || !native || demo) {
-      toast.info(t("Download real attachments in the desktop app"));
+      toast.info(t("app.downloadRealAttachmentsDesktop"));
       return;
     }
     const { save } = await import("@tauri-apps/plugin-dialog");
@@ -2013,14 +1984,14 @@ export default function App({
     if (path)
       try {
         await call("save_attachment", { id: mail.id, index, path });
-        toast.success(t("Attachment saved"));
+        toast.success(t("app.attachmentSaved"));
       } catch (e) {
         toast.error(String(e));
       }
   }
   async function backup(restore = false) {
     if (!native || demo) {
-      toast.info(t("Back up real archives in the desktop app"));
+      toast.info(t("archive.backRealArchivesDesktop"));
       return;
     }
     const { open } = await import("@tauri-apps/plugin-dialog");
@@ -2028,8 +1999,8 @@ export default function App({
       directory: true,
       multiple: false,
       title: restore
-        ? t("Select an Anser backup folder")
-        : t("Choose a backup destination"),
+        ? t("archive.selectAnserBackupFolder")
+        : t("archive.chooseBackupDestination"),
     });
     if (path)
       try {
@@ -2039,8 +2010,8 @@ export default function App({
         );
         toast.success(
           restore
-            ? t("Restored {value0} messages", { value0: result })
-            : t("Backup saved to {value0}", { value0: result }),
+            ? t("app.restoredMessages", { value0: result })
+            : t("archive.backupSaved", { value0: result }),
           { duration: 7000 },
         );
         void refresh();
@@ -2112,11 +2083,11 @@ export default function App({
     };
   }, []);
   function welcomeGreeting(hour: number) {
-    if (hour >= 5 && hour < 11) return t("Good morning");
-    if (hour >= 11 && hour < 14) return t("Good midday");
-    if (hour >= 14 && hour < 18) return t("Good afternoon");
-    if (hour >= 18 && hour < 23) return t("Good evening");
-    return t("Quiet night");
+    if (hour >= 5 && hour < 11) return t("app.goodMorning");
+    if (hour >= 11 && hour < 14) return t("app.goodMidday");
+    if (hour >= 14 && hour < 18) return t("app.goodAfternoon");
+    if (hour >= 18 && hour < 23) return t("app.goodEvening");
+    return t("app.quietNight");
   }
   function handleWelcomePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.pointerType === "touch") return;
@@ -2294,9 +2265,7 @@ export default function App({
       const reverted = { ...dataRef.current, accounts: previous };
       dataRef.current = reverted;
       setData(reverted);
-      toast.error(
-        t("Could not save account order: {value0}", { value0: String(e) }),
-      );
+      toast.error(t("account.saveAccountOrderFailed", { value0: String(e) }));
     }
   }
   function snapshotAccountItemTops(container: HTMLElement | null) {
@@ -2554,8 +2523,8 @@ export default function App({
       await refresh();
       toast.success(
         changed
-          ? t("Marked {value0} messages as read", { value0: changed })
-          : t("No unread messages"),
+          ? t("reader.markedMessagesRead", { value0: changed })
+          : t("reader.noUnreadMessages"),
       );
     } catch (error) {
       toast.error(String(error));
@@ -2574,7 +2543,7 @@ export default function App({
           })()
         : query.folder ||
           (query.view === "starred" && query.accountId
-            ? t("Starred mail")
+            ? t("common.starredMail")
             : activeAccount?.name) ||
           viewNames[query.view];
   const nav = (view: string, Icon: typeof Inbox, count?: number) => (
@@ -2649,11 +2618,13 @@ export default function App({
         <EmlViewer />
         <UpdateIndicator updates={updates} />
         {publicPreview && (
-          <Badge variant="secondary">{t("Web preview · Fictional data")}</Badge>
+          <Badge variant="secondary">
+            {t("reader.webPreviewFictionalData")}
+          </Badge>
         )}
         {demo && !publicPreview && (
           <Button variant="ghost" className="demo-badge" onClick={demoMode}>
-            {t("Demo mode · Exit")}
+            {t("app.demoModeExit")}
           </Button>
         )}
         <Button
@@ -2662,10 +2633,10 @@ export default function App({
           className="connection"
           title={
             syncEmail
-              ? `${t("Background tasks")} · ${t("Checking mail for {value0}", { value0: syncEmail })}`
+              ? `${t("app.backgroundTasks")} · ${t("mail.sync.checkingAccount", { value0: syncEmail })}`
               : syncing
-                ? `${t("Background tasks")} · ${t("Checking mail")}`
-                : t("Background tasks")
+                ? `${t("app.backgroundTasks")} · ${t("mail.sync.checkingMail")}`
+                : t("app.backgroundTasks")
           }
           onClick={() => {
             setSettingsSection("tasks");
@@ -2678,14 +2649,14 @@ export default function App({
           />
           <span className="truncate">
             {demo
-              ? t("Sample data")
+              ? t("app.sampleData")
               : syncEmail
-                ? t("Checking mail for {value0}", { value0: syncEmail })
+                ? t("mail.sync.checkingAccount", { value0: syncEmail })
                 : syncing
-                  ? t("Checking mail")
+                  ? t("mail.sync.checkingMail")
                   : data.accounts.length
-                    ? t("Mail check status")
-                    : t("No mailbox connected")}
+                    ? t("mail.sync.mailStatus")
+                    : t("mail.folder.noMailboxConnected")}
           </span>
         </Button>
         <Button
@@ -2693,17 +2664,17 @@ export default function App({
           size="icon-sm"
           title={
             theme.mode === "light"
-              ? t("Light mode · Switch to dark mode")
+              ? t("app.lightModeSwitchDark")
               : theme.mode === "dark"
-                ? t("Dark mode · Switch to follow system appearance")
-                : t("Following system appearance · Switch to light mode")
+                ? t("app.darkModeSwitchFollow")
+                : t("app.followingSystemAppearanceSwitch")
           }
           aria-label={
             theme.mode === "light"
-              ? t("Light mode · Switch to dark mode")
+              ? t("app.lightModeSwitchDark")
               : theme.mode === "dark"
-                ? t("Dark mode · Switch to follow system appearance")
-                : t("Following system appearance · Switch to light mode")
+                ? t("app.darkModeSwitchFollow")
+                : t("app.followingSystemAppearanceSwitch")
           }
           onClick={theme.cycleMode}
         >
@@ -2725,12 +2696,12 @@ export default function App({
               <div className="brand">
                 <img
                   src={`${import.meta.env.BASE_URL}app-icon.png`}
-                  alt={t("Anser app icon")}
+                  alt={t("app.anserAppIcon")}
                 />
                 <div>
                   <strong>
-                    {t("Anser")}
-                    <span>{t("Mail, thoughtfully organized")}</span>
+                    {t("app.name")}
+                    <span>{t("app.mailThoughtfullyOrganized")}</span>
                   </strong>
                 </div>
                 <Tooltip>
@@ -2738,12 +2709,12 @@ export default function App({
                     <span
                       className="brand-version"
                       tabIndex={0}
-                      aria-label={t("Alpha preview")}
+                      aria-label={t("app.alphaPreview")}
                     >
                       α
                     </span>
                   </TooltipTrigger>
-                  <TooltipContent>{t("Alpha preview")}</TooltipContent>
+                  <TooltipContent>{t("app.alphaPreview")}</TooltipContent>
                 </Tooltip>
               </div>
               <Button
@@ -2752,7 +2723,7 @@ export default function App({
                 onClick={() => compose()}
               >
                 <SquarePen size={17} />
-                {t("Compose")}
+                {t("compose.compose")}
                 <kbd>{shortcut("⌘ N")}</kbd>
               </Button>
             </SidebarHeader>
@@ -2767,7 +2738,7 @@ export default function App({
                   onClick={() => void showDrafts()}
                 >
                   <FileText size={17} />
-                  <span>{t("Drafts")}</span>
+                  <span>{t("mail.folder.drafts")}</span>
                 </Button>
                 <Button
                   variant="ghost"
@@ -2775,7 +2746,7 @@ export default function App({
                   onClick={() => setPage("outbox")}
                 >
                   <History size={17} />
-                  <span>{t("Send history")}</span>
+                  <span>{t("outbox.sendHistory")}</span>
                 </Button>
               </nav>
               <Collapsible
@@ -2792,20 +2763,20 @@ export default function App({
                     <Button
                       variant="ghost"
                       className="sidebar-section-trigger"
-                      aria-label={t("My accounts")}
+                      aria-label={t("account.myAccounts")}
                     >
                       <ChevronRight
                         size={13}
                         className={sidebarSections.accounts ? "rotate-90" : ""}
                       />
-                      <span>{t("My accounts")}</span>
+                      <span>{t("account.myAccounts")}</span>
                     </Button>
                   </CollapsibleTrigger>
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    title={t("Add email account")}
-                    aria-label={t("Add email account")}
+                    title={t("account.addEmailAccount")}
+                    aria-label={t("account.addEmailAccount")}
                     disabled={publicPreview}
                     onClick={() => setAccountDialog(true)}
                   >
@@ -2885,7 +2856,7 @@ export default function App({
                                   <PauseCircle
                                     size={13}
                                     className="paused-account-icon shrink-0 text-muted-foreground"
-                                    aria-label={t("Account paused")}
+                                    aria-label={t("account.paused")}
                                   />
                                 )}
                               </Button>
@@ -2901,12 +2872,9 @@ export default function App({
                                       setSettingsSection("tasks");
                                       setPage("settings");
                                     }}
-                                    aria-label={t(
-                                      "Mail check failed for {value0}",
-                                      {
-                                        value0: a.name,
-                                      },
-                                    )}
+                                    aria-label={t("mail.sync.mailFailed", {
+                                      value0: a.name,
+                                    })}
                                   >
                                     <AlertCircle
                                       size={14}
@@ -2929,12 +2897,12 @@ export default function App({
                                 size="icon-sm"
                                 data-no-account-drag=""
                                 aria-label={t(
-                                  "Expand server folders for {value0}",
+                                  "mail.folder.expandServerFolders",
                                   {
                                     value0: a.name,
                                   },
                                 )}
-                                title={t("Server folders")}
+                                title={t("mail.folder.serverFolders")}
                               >
                                 <ChevronRight
                                   size={13}
@@ -2951,7 +2919,9 @@ export default function App({
                             {folderLoading.includes(a.id) ? (
                               <div
                                 role="status"
-                                aria-label={t("Loading server folders")}
+                                aria-label={t(
+                                  "mail.folder.loadingServerFolders",
+                                )}
                               >
                                 <Skeleton className="h-6 mb-2" />
                                 <Skeleton className="h-6" />
@@ -2966,7 +2936,7 @@ export default function App({
                                       void loadFolders(a.id, { force: true })
                                     }
                                   >
-                                    {t("Could not load. Retry")}
+                                    {t("app.loadRetryFailed")}
                                   </Button>
                                 ) : (
                                   <RemoteFolderList
@@ -3028,7 +2998,7 @@ export default function App({
                       onClick={() => setAccountDialog(true)}
                     >
                       <Plus size={14} />
-                      {t("Connect your first mailbox")}
+                      {t("mail.folder.connectFirstMailbox")}
                     </Button>
                   )}
                 </CollapsibleContent>
@@ -3047,13 +3017,13 @@ export default function App({
                     <Button
                       variant="ghost"
                       className="sidebar-section-trigger"
-                      aria-label={t("Saved on this device")}
+                      aria-label={t("common.storage.savedOnDevice")}
                     >
                       <ChevronRight
                         size={13}
                         className={sidebarSections.saved ? "rotate-90" : ""}
                       />
-                      <span>{t("Saved on this device")}</span>
+                      <span>{t("common.storage.savedOnDevice")}</span>
                     </Button>
                   </CollapsibleTrigger>
                   <HardDrive size={13} />
@@ -3081,14 +3051,14 @@ export default function App({
                           }}
                         >
                           <PenLine />
-                          {t("Rename")}
+                          {t("app.rename")}
                         </ContextMenuItem>
                         <ContextMenuItem
                           variant="destructive"
                           onSelect={() => void deleteLocalFolder(f)}
                         >
                           <Trash2 />
-                          {t("Delete folder")}
+                          {t("mail.folder.deleteFolder")}
                         </ContextMenuItem>
                       </ContextMenuContent>
                     </ContextMenu>
@@ -3110,20 +3080,20 @@ export default function App({
                     <Button
                       variant="ghost"
                       className="sidebar-section-trigger"
-                      aria-label={t("Tags")}
+                      aria-label={t("app.tags")}
                     >
                       <ChevronRight
                         size={13}
                         className={sidebarSections.tags ? "rotate-90" : ""}
                       />
-                      <span>{t("Tags")}</span>
+                      <span>{t("app.tags")}</span>
                     </Button>
                   </CollapsibleTrigger>
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    title={t("New tag")}
-                    aria-label={t("New tag")}
+                    title={t("app.newTag")}
+                    aria-label={t("app.newTag")}
                     onClick={() =>
                       setTagNameDialog({
                         mode: "create",
@@ -3165,14 +3135,14 @@ export default function App({
                           }
                         >
                           <PenLine />
-                          {t("Rename tag")}
+                          {t("reader.renameTag")}
                         </ContextMenuItem>
                         <ContextMenuItem
                           variant="destructive"
                           onSelect={() => void deleteTag(tag)}
                         >
                           <Trash2 />
-                          {t("Delete tag")}
+                          {t("mail.tag.delete")}
                         </ContextMenuItem>
                       </ContextMenuContent>
                     </ContextMenu>
@@ -3190,7 +3160,7 @@ export default function App({
                       }
                     >
                       <Plus size={14} />
-                      {t("Create your first tag")}
+                      {t("app.createFirstTag")}
                     </Button>
                   )}
                 </CollapsibleContent>
@@ -3206,7 +3176,7 @@ export default function App({
                     onClick={() => setPage("workbench")}
                   >
                     <CalendarDays size={17} />
-                    <span>{t("Workbench")}</span>
+                    <span>{t("app.workbench")}</span>
                   </Button>
                 )}
                 <Button
@@ -3218,7 +3188,7 @@ export default function App({
                   }}
                 >
                   <UsersRound size={17} />
-                  <span>{t("Contacts")}</span>
+                  <span>{t("app.contacts")}</span>
                 </Button>
                 <Button
                   variant="ghost"
@@ -3226,7 +3196,7 @@ export default function App({
                   onClick={() => setPage("rules")}
                 >
                   <SlidersHorizontal size={17} />
-                  <span>{t("Mail rules")}</span>
+                  <span>{t("rules.editor.mailRules")}</span>
                   {data.rules.length > 0 && <small>{data.rules.length}</small>}
                 </Button>
                 <Button
@@ -3235,7 +3205,7 @@ export default function App({
                   onClick={() => setPage("settings")}
                 >
                   <Settings size={17} />
-                  <span>{t("Settings & accounts")}</span>
+                  <span>{t("common.settingsAccounts")}</span>
                 </Button>
               </div>
             </SidebarFooter>
@@ -3265,10 +3235,10 @@ export default function App({
               <div className="panel-heading">
                 <div className="page-title-row">
                   <SidebarTrigger
-                    title={t("Toggle sidebar")}
-                    aria-label={t("Toggle sidebar")}
+                    title={t("app.toggleSidebar")}
+                    aria-label={t("app.toggleSidebar")}
                   />
-                  <h1>{t("Workbench")}</h1>
+                  <h1>{t("app.workbench")}</h1>
                 </div>
               </div>
               <Workbench
@@ -3308,10 +3278,10 @@ export default function App({
               <div className="panel-heading">
                 <div className="page-title-row">
                   <SidebarTrigger
-                    title={t("Toggle sidebar")}
-                    aria-label={t("Toggle sidebar")}
+                    title={t("app.toggleSidebar")}
+                    aria-label={t("app.toggleSidebar")}
                   />
-                  <h1>{t("Settings & accounts")}</h1>
+                  <h1>{t("common.settingsAccounts")}</h1>
                 </div>
               </div>
               <Separator className="settings-heading-divider" />
@@ -3322,14 +3292,14 @@ export default function App({
                 accounts={
                   <>
                     <div className="settings-section-heading">
-                      <h2>{t("Email accounts")}</h2>
+                      <h2>{t("account.emailAccounts")}</h2>
                       {!!data.accounts.length && (
                         <Button
                           disabled={publicPreview}
                           onClick={() => setAccountDialog(true)}
                         >
                           <Plus data-icon="inline-start" />
-                          {t("Add account")}
+                          {t("account.addAccount")}
                         </Button>
                       )}
                     </div>
@@ -3352,10 +3322,10 @@ export default function App({
                                 variant="ghost"
                                 size="icon-xs"
                                 className="account-drag-handle"
-                                title={t("Drag to reorder {value0}", {
+                                title={t("app.dragReorder", {
                                   value0: a.name,
                                 })}
-                                aria-label={t("Drag to reorder {value0}", {
+                                aria-label={t("app.dragReorder", {
                                   value0: a.name,
                                 })}
                                 onPointerDown={(event) =>
@@ -3382,16 +3352,14 @@ export default function App({
                                 )}
                                 {a.error ||
                                   (!a.enabled
-                                    ? t("Account paused")
+                                    ? t("account.paused")
                                     : a.lastSync
-                                      ? t("Last checked: {value0}", {
+                                      ? t("mail.sync.lastChecked", {
                                           value0: new Date(
                                             a.lastSync,
                                           ).toLocaleString(dateLocale()),
                                         })
-                                      : t(
-                                          "Connected. Waiting for the first mail check.",
-                                        ))}
+                                      : t("account.connectedWaitingFirstMail"))}
                                 {a.error && (
                                   <Button
                                     type="button"
@@ -3400,25 +3368,25 @@ export default function App({
                                     className="h-auto px-1 py-0 text-xs"
                                     onClick={() => setSettingsSection("tasks")}
                                   >
-                                    {t("Resolve")}
+                                    {t("app.resolve")}
                                   </Button>
                                 )}
                               </small>
                             </div>
                             <div className="settings-account-policy">
-                              <span>{t("Default storage")}</span>
+                              <span>{t("archive.defaultStorage")}</span>
                               <strong>
                                 {a.saveLocally === false
-                                  ? t("Read online")
-                                  : t("Save locally")}
+                                  ? t("archive.retention.readOnline")
+                                  : t("app.saveLocally")}
                               </strong>
                             </div>
                             <div className="settings-account-actions">
                               <Button
                                 variant="outline"
                                 size="sm"
-                                title={t("Edit account settings")}
-                                aria-label={t("Edit settings for {value0}", {
+                                title={t("account.editAccountSettings")}
+                                aria-label={t("settings.editAccount", {
                                   value0: a.name,
                                 })}
                                 onClick={() => {
@@ -3427,16 +3395,16 @@ export default function App({
                                 }}
                               >
                                 <PenLine data-icon="inline-start" />
-                                <span>{t("Edit settings")}</span>
+                                <span>{t("app.editSettings")}</span>
                               </Button>
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                   <Button
                                     variant="ghost"
                                     size="icon-sm"
-                                    title={t("Account actions")}
+                                    title={t("account.actions")}
                                     data-reveal-row-action=""
-                                    aria-label={t("Actions for {value0}", {
+                                    aria-label={t("app.actions", {
                                       value0: a.name,
                                     })}
                                   >
@@ -3457,7 +3425,7 @@ export default function App({
                                             void reorderAccounts(nextIds);
                                         }}
                                       >
-                                        {t("Move up")}
+                                        {t("mail.list.move")}
                                       </DropdownMenuItem>
                                     )}
                                     {canReorder &&
@@ -3473,7 +3441,7 @@ export default function App({
                                               void reorderAccounts(nextIds);
                                           }}
                                         >
-                                          {t("Move down")}
+                                          {t("mail.list.moveDown")}
                                         </DropdownMenuItem>
                                       )}
                                     {canReorder && <DropdownMenuSeparator />}
@@ -3484,14 +3452,14 @@ export default function App({
                                       }}
                                     >
                                       {a.protocol === "imap"
-                                        ? t("Folder retention scope")
-                                        : t("Local storage settings")}
+                                        ? t("mail.folder.retentionScope")
+                                        : t("archive.localStorageSettings")}
                                     </DropdownMenuItem>
                                     {a.protocol === "imap" && (
                                       <DropdownMenuItem
                                         onClick={() => setMappingAccount(a)}
                                       >
-                                        {t("Special folders")}
+                                        {t("mail.folder.specialFolders")}
                                       </DropdownMenuItem>
                                     )}
                                     <DropdownMenuItem
@@ -3505,15 +3473,15 @@ export default function App({
                                       }
                                     >
                                       {a.enabled
-                                        ? t("Pause mail checks")
-                                        : t("Enable mail checks")}
+                                        ? t("mail.sync.pauseMailChecks")
+                                        : t("mail.sync.enableMailChecks")}
                                     </DropdownMenuItem>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuItem
                                       variant="destructive"
                                       onClick={() => setRemovingAccount(a)}
                                     >
-                                      {t("Remove account…")}
+                                      {t("mail.list.removeAccount")}
                                     </DropdownMenuItem>
                                   </DropdownMenuGroup>
                                 </DropdownMenuContent>
@@ -3530,12 +3498,10 @@ export default function App({
                             <MailIcon />
                           </EmptyMedia>
                           <EmptyTitle>
-                            {t("Start by connecting a mailbox")}
+                            {t("mail.folder.startConnectingMailbox")}
                           </EmptyTitle>
                           <EmptyDescription>
-                            {t(
-                              "Supports Gmail, Outlook, QQ, NetEase and custom servers.",
-                            )}
+                            {t("mail.folder.supportsGmailOutlookQq")}
                           </EmptyDescription>
                         </EmptyHeader>
                         <EmptyContent>
@@ -3544,7 +3510,7 @@ export default function App({
                             onClick={() => setAccountDialog(true)}
                           >
                             <Plus data-icon="inline-start" />
-                            {t("Add account")}
+                            {t("account.addAccount")}
                           </Button>
                         </EmptyContent>
                       </Empty>
@@ -3554,7 +3520,7 @@ export default function App({
                 archive={
                   <>
                     <div className="settings-section-heading">
-                      <h2>{t("Local archive")}</h2>
+                      <h2>{t("archive.localArchive")}</h2>
                     </div>
                     <Card className="storage-card">
                       <div className="storage-card-header">
@@ -3562,44 +3528,42 @@ export default function App({
                           <ShieldCheck size={20} />
                         </span>
                         <div>
-                          <h3>{t("Complete originals")}</h3>
-                          <p>
-                            {t(
-                              "Removing an account keeps its archived messages and attachments.",
-                            )}
-                          </p>
+                          <h3>{t("app.completeOriginals")}</h3>
+                          <p>{t("archive.removingAccountKeepsArchived")}</p>
                         </div>
                       </div>
                       <div className="storage-metrics">
                         <div>
                           <strong>
                             {data.stats.saved}
-                            <small>{t("messages (storage)")}</small>
+                            <small>
+                              {t("archive.retention.messagesStorage")}
+                            </small>
                           </strong>
-                          <span>{t("Full local archives")}</span>
+                          <span>{t("archive.fullLocalArchives")}</span>
                         </div>
                         <div>
                           <ArchiveSizeMetric bytes={data.stats.bytes} />
-                          <span>{t("Original message size")}</span>
+                          <span>{t("reader.originalMessageSize")}</span>
                         </div>
                         <div>
                           <ArchiveSizeMetric
                             bytes={data.stats.indexBytes ?? 0}
                           />
-                          <span>{t("Built-in index size")}</span>
+                          <span>{t("app.builtIndexSize")}</span>
                         </div>
                       </div>
                       <ArchiveIntegrity>
                         <Button variant="outline" onClick={() => void backup()}>
                           <ArrowDownToLine size={15} />
-                          {t("Back up archives")}
+                          {t("archive.backArchives")}
                         </Button>
                         <Button
                           variant="outline"
                           onClick={() => void backup(true)}
                         >
                           <Archive size={15} />
-                          {t("Restore backup")}
+                          {t("archive.restoreBackup")}
                         </Button>
                         <EmlImports
                           accounts={data.accounts}
@@ -3617,12 +3581,8 @@ export default function App({
                       <Separator className="archive-danger-separator" />
                       <div className="archive-danger-zone">
                         <div>
-                          <h3>{t("Archive deletion")}</h3>
-                          <p>
-                            {t(
-                              "Remove complete originals from local storage. Review the affected messages and recovery options before continuing.",
-                            )}
-                          </p>
+                          <h3>{t("archive.deletion")}</h3>
+                          <p>{t("archive.removeCompleteOriginalsLocal")}</p>
                         </div>
                         <DeleteArchiveDialog
                           onDeleted={() => {
@@ -3639,7 +3599,7 @@ export default function App({
                 preferences={
                   <>
                     <div className="settings-section-heading">
-                      <h2>{t("Preferences")}</h2>
+                      <h2>{t("app.preferences")}</h2>
                     </div>
                     <div className="settings-preferences-grid">
                       <AppearanceSettings theme={theme} />
@@ -3663,7 +3623,7 @@ export default function App({
                 composing={
                   <>
                     <div className="settings-section-heading">
-                      <h2>{t("Reading & composing")}</h2>
+                      <h2>{t("reader.readingComposing")}</h2>
                     </div>
                     <ComposeQuoteSettings
                       englishQuoteHeader={englishQuoteHeader}
@@ -3683,7 +3643,7 @@ export default function App({
                     value={taskPanelExpansion.current}
                   >
                     <div className="settings-section-heading">
-                      <h2>{t("Background tasks")}</h2>
+                      <h2>{t("app.backgroundTasks")}</h2>
                     </div>
                     <SyncFailuresPanel
                       defaultCollapsed
@@ -3708,18 +3668,16 @@ export default function App({
                     <TaskPanelCollapsible remember="activity">
                       <Card>
                         <TaskPanelHeader
-                          title={t("Recent activity")}
-                          description={t(
-                            "Recent mail checks, sends, rule actions and model translations.",
-                          )}
+                          title={t("app.recentActivity")}
+                          description={t("compose.recentMailChecksSends")}
                           onRefresh={refresh}
                         />
                         <CollapsibleContent asChild>
                           <CardContent className="activity-list">
                             <TaskDataTable
-                              label={t("Recent activity")}
+                              label={t("app.recentActivity")}
                               fields={["time", "account", "activity"]}
-                              empty={t("No recent activity")}
+                              empty={t("app.noRecentActivity")}
                               rows={data.logs.map((log, index) => {
                                 const [, time, message] =
                                   /^(\d{2}-\d{2} \d{2}:\d{2})\s+([\s\S]+)$/.exec(
@@ -3740,14 +3698,14 @@ export default function App({
                                       text={
                                         activity.startsWith("收件诊断：")
                                           ? activity.endsWith("；成功")
-                                            ? t("Mail check completed")
+                                            ? t("mail.sync.mailCompleted")
                                             : activity.endsWith("；失败")
-                                              ? t("Mail check did not complete")
-                                              : t("Checking mail")
+                                              ? t("mail.sync.mailNotComplete")
+                                              : t("mail.sync.checkingMail")
                                           : /^(?:收件箱收取|收取|目录收取|文件夹收取)失败：/.test(
                                                 activity,
                                               )
-                                            ? t("Mail check did not complete")
+                                            ? t("mail.sync.mailNotComplete")
                                             : activity
                                       }
                                       detail={log}
@@ -3765,17 +3723,15 @@ export default function App({
                 about={
                   <>
                     <div className="settings-section-heading">
-                      <h2>{t("About Anser")}</h2>
+                      <h2>{t("app.aboutAnser")}</h2>
                     </div>
                     <UpdateSettings updates={updates}>
                       <div className="flex flex-col gap-1">
                         <div className="text-sm font-medium text-foreground">
-                          {t("Background sync scope")}
+                          {t("mail.sync.backgroundSyncScope")}
                         </div>
                         <p className="text-sm text-muted-foreground">
-                          {t(
-                            "Checks continue after closing the window, pause on quit or sleep, and require full saving before server deletion.",
-                          )}
+                          {t("account.checksContinueClosingWindow")}
                         </p>
                       </div>
                     </UpdateSettings>
@@ -3786,7 +3742,9 @@ export default function App({
                         className="text-link self-start"
                         onClick={demoMode}
                       >
-                        {demo ? t("Exit demo") : t("Try sample mailbox")}
+                        {demo
+                          ? t("app.exitDemo")
+                          : t("mail.folder.sampleMailbox")}
                         <ArrowRight data-icon="inline-end" />
                       </Button>
                     )}
@@ -3799,10 +3757,10 @@ export default function App({
               <div className="panel-heading">
                 <div className="page-title-row">
                   <SidebarTrigger
-                    title={t("Toggle sidebar")}
-                    aria-label={t("Toggle sidebar")}
+                    title={t("app.toggleSidebar")}
+                    aria-label={t("app.toggleSidebar")}
                   />
-                  <h1>{t("Drafts")}</h1>
+                  <h1>{t("mail.folder.drafts")}</h1>
                 </div>
                 {drafts.length > 0 && (
                   <div className="flex items-center gap-2">
@@ -3813,11 +3771,13 @@ export default function App({
                       onClick={() => void clearDrafts()}
                     >
                       <Trash2 data-icon="inline-start" />
-                      {clearingDrafts ? t("Clearing…") : t("Clear drafts")}
+                      {clearingDrafts
+                        ? t("common.clearing")
+                        : t("compose.draft.clear")}
                     </Button>
                     <Button disabled={clearingDrafts} onClick={() => compose()}>
                       <SquarePen data-icon="inline-start" />
-                      {t("Compose")}
+                      {t("compose.compose")}
                     </Button>
                   </div>
                 )}
@@ -3832,29 +3792,31 @@ export default function App({
                         if (!clearingDraftsNow.current) setDraft(d);
                       }}
                     >
-                      <h3>{d.subject || t("(No subject)")}</h3>
+                      <h3>{d.subject || t("outbox.noSubject")}</h3>
                       <p>
-                        {t("To: ")}
-                        {d.to || t("Not entered")}
+                        {t("common.to")}
+                        {d.to || t("app.notEntered")}
                       </p>
-                      <small>{d.body.slice(0, 120) || t("Empty draft")}</small>
+                      <small>
+                        {d.body.slice(0, 120) || t("compose.emptyDraft")}
+                      </small>
                     </Button>
                     <Button
                       variant="ghost"
                       size="icon"
                       className="hover:bg-destructive/10 hover:text-destructive focus-visible:text-destructive"
-                      title={t("Delete draft")}
-                      aria-label={t("Delete draft")}
+                      title={t("compose.deleteDraft")}
+                      aria-label={t("compose.deleteDraft")}
                       disabled={clearingDrafts}
                       onClick={async () => {
                         if (clearingDraftsNow.current) return;
                         if (
                           await askConfirmation({
-                            title: t("Delete draft?"),
+                            title: t("compose.draft.confirmDelete"),
                             description: t(
-                              "This draft cannot be recovered after deletion.",
+                              "compose.draftUnableRecoveredDeletion",
                             ),
-                            action: t("Delete draft"),
+                            action: t("compose.deleteDraft"),
                             destructive: true,
                           })
                         )
@@ -3873,15 +3835,15 @@ export default function App({
                     <EmptyMedia variant="icon">
                       <FileText />
                     </EmptyMedia>
-                    <EmptyTitle>{t("No drafts yet")}</EmptyTitle>
+                    <EmptyTitle>{t("compose.noDraftsYet")}</EmptyTitle>
                     <EmptyDescription>
-                      {t("Drafts are saved locally. Continue anytime.")}
+                      {t("compose.draftsSavedLocallyContinue")}
                     </EmptyDescription>
                   </EmptyHeader>
                   <EmptyContent>
                     <Button disabled={clearingDrafts} onClick={() => compose()}>
                       <SquarePen data-icon="inline-start" />
-                      {t("Compose")}
+                      {t("compose.compose")}
                     </Button>
                   </EmptyContent>
                 </Empty>
@@ -3895,21 +3857,21 @@ export default function App({
                   <div className="list-heading">
                     <div>
                       <SidebarTrigger
-                        title={t("Toggle sidebar")}
-                        aria-label={t("Toggle sidebar")}
+                        title={t("app.toggleSidebar")}
+                        aria-label={t("app.toggleSidebar")}
                       />
                       <span className="list-heading-text inline-flex min-w-0 items-baseline gap-2">
                         <h1 title={title}>{title}</h1>
                         <span className="shrink-0 tabular-nums">
                           {grouped
                             ? data.matched === 1
-                              ? t("1 conversation")
-                              : t("{value0} conversations", {
+                              ? t("mail.list.conversation")
+                              : t("mail.list.conversationCount", {
                                   value0: data.matched,
                                 })
                             : data.matched === 1
-                              ? t("1 message")
-                              : t("{value0} messages", {
+                              ? t("app.message")
+                              : t("mail.list.messageCount", {
                                   value0: data.matched,
                                 })}
                         </span>
@@ -3920,7 +3882,7 @@ export default function App({
                       size="icon-sm"
                       aria-busy={syncing || undefined}
                       disabled={syncing || !data.accounts.length}
-                      title={t("Check mail")}
+                      title={t("mail.sync.mail")}
                       onClick={() => void sync()}
                     >
                       <RefreshCw
@@ -3935,12 +3897,10 @@ export default function App({
                       <Alert className="mx-4 w-auto">
                         <AlertCircle />
                         <AlertTitle>
-                          {t("Folder source quarantined")}
+                          {t("mail.folder.sourceQuarantined")}
                         </AlertTitle>
                         <AlertDescription>
-                          {t(
-                            "The server returned inconsistent responses for this folder. Old sources are suspended; local archives remain available in Local archive. Review the account in Settings & accounts.",
-                          )}
+                          {t("archive.serverReturnedInconsistentResponses")}
                         </AlertDescription>
                       </Alert>
                     )}
@@ -3953,15 +3913,15 @@ export default function App({
                         ref={searchRef}
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        placeholder={t("Search mail in this scope…")}
-                        aria-label={t("Search mail")}
+                        placeholder={t("app.searchMailScope")}
+                        aria-label={t("app.searchMail")}
                       />
                       <InputGroupAddon align="inline-end">
                         {search ? (
                           <InputGroupButton
                             size="icon-sm"
-                            aria-label={t("Clear search")}
-                            title={t("Clear search")}
+                            aria-label={t("common.clearSearch")}
+                            title={t("common.clearSearch")}
                             onClick={() => {
                               setSearch("");
                               searchRef.current?.focus();
@@ -3988,12 +3948,12 @@ export default function App({
                   </div>
                   <div className="search-scope">
                     <span>
-                      {activeAccount?.name || t("All accounts")} ·{" "}
+                      {activeAccount?.name || t("common.accounts")} ·{" "}
                       {query.excludeSent !== false &&
                       query.view !== "sent" &&
                       !query.remoteFolder
-                        ? t("Sent messages excluded")
-                        : t("Sent messages included")}
+                        ? t("app.sentMessagesExcluded")
+                        : t("app.sentMessagesIncluded")}
                     </span>
                     {query.search &&
                       (!query.searchField || query.searchField === "body") && (
@@ -4003,23 +3963,19 @@ export default function App({
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                aria-label={t("Only locally available bodies")}
+                                aria-label={t("app.locallyAvailableBodies")}
                               >
                                 <Info data-icon="inline-start" />
-                                {t("Only locally available bodies")}
+                                {t("app.locallyAvailableBodies")}
                               </Button>
                             </TooltipTrigger>
                             <TooltipContent className="max-w-72">
                               <p>
-                                {t(
-                                  "Only locally available bodies are searched; no messages are downloaded. Complete in this scope: ",
-                                )}{" "}
+                                {t("app.locallyAvailableBodiesSearched")}{" "}
                                 {data.bodyCoverage.known}
-                                {t(" messages; incomplete: ")}{" "}
+                                {t("app.messagesIncomplete")}{" "}
                                 {data.bodyCoverage.unknown}{" "}
-                                {t(
-                                  " messages. Save complete messages to include their bodies in search.",
-                                )}
+                                {t("archive.messagesSaveCompleteMessages")}
                               </p>
                             </TooltipContent>
                           </Tooltip>
@@ -4031,7 +3987,7 @@ export default function App({
                       <ToggleGroup
                         type="single"
                         className="mail-filter-segmented"
-                        aria-label={t("Read status filter")}
+                        aria-label={t("reader.readStatusFilter")}
                         value={query.unreadOnly ? "unread" : "all"}
                         onValueChange={(value) => {
                           if (!value) return;
@@ -4042,10 +3998,10 @@ export default function App({
                         }}
                       >
                         <ToggleGroupItem value="all">
-                          {t("All")}
+                          {t("common.all")}
                         </ToggleGroupItem>
                         <ToggleGroupItem value="unread">
-                          {t("Unread")}
+                          {t("reader.unread")}
                         </ToggleGroupItem>
                       </ToggleGroup>
                       <DropdownMenu>
@@ -4053,7 +4009,7 @@ export default function App({
                           <Button
                             variant="ghost"
                             size="sm"
-                            aria-label={t("Message display mode")}
+                            aria-label={t("app.messageDisplayMode")}
                           >
                             {grouped ? (
                               <MessagesSquare data-icon="inline-start" />
@@ -4061,8 +4017,8 @@ export default function App({
                               <List data-icon="inline-start" />
                             )}
                             {grouped
-                              ? t("Conversations")
-                              : t("Individual messages")}
+                              ? t("mail.list.conversationTitle")
+                              : t("app.individualMessages")}
                             <ChevronDown data-icon="inline-end" />
                           </Button>
                         </DropdownMenuTrigger>
@@ -4085,10 +4041,10 @@ export default function App({
                             }}
                           >
                             <DropdownMenuRadioItem value="conversations">
-                              {t("Group by conversation")}
+                              {t("mail.list.groupConversation")}
                             </DropdownMenuRadioItem>
                             <DropdownMenuRadioItem value="messages">
-                              {t("Individual messages")}
+                              {t("app.individualMessages")}
                             </DropdownMenuRadioItem>
                           </DropdownMenuRadioGroup>
                         </DropdownMenuContent>
@@ -4099,8 +4055,8 @@ export default function App({
                       <Button
                         variant="ghost"
                         size="icon-xs"
-                        title={t("Select all visible messages")}
-                        aria-label={t("Select all visible messages")}
+                        title={t("mail.list.selectVisibleMessages")}
+                        aria-label={t("mail.list.selectVisibleMessages")}
                         disabled={
                           loading || checked.length === data.messages.length
                         }
@@ -4111,18 +4067,20 @@ export default function App({
                         <ListChecks />
                       </Button>
                       <span role="status">
-                        {t("Selected ")}
+                        {t("mail.list.selected")}
                         {checked.length}
                         <span className="sr-only">
                           {" "}
-                          {grouped ? t("conversations") : t("messages")}
+                          {grouped
+                            ? t("mail.list.conversations")
+                            : t("app.messages")}
                         </span>
                       </span>
                       <Button
                         variant="ghost"
                         size="icon-xs"
-                        title={t("Manage tags")}
-                        aria-label={t("Manage tags")}
+                        title={t("reader.manageTags")}
+                        aria-label={t("reader.manageTags")}
                         onClick={() =>
                           openTagManager(
                             checked,
@@ -4138,7 +4096,7 @@ export default function App({
                       <Button
                         variant="ghost"
                         size="icon-xs"
-                        title={t("Save complete message locally")}
+                        title={t("archive.saveCompleteMessageLocally")}
                         disabled={archiving}
                         onClick={() => void queueArchives(checked, grouped)}
                       >
@@ -4147,7 +4105,7 @@ export default function App({
                       <Button
                         variant="ghost"
                         size="icon-xs"
-                        title={t("Mark as read")}
+                        title={t("common.markRead")}
                         onClick={() =>
                           void mutate(checked, "read", "true", grouped)
                         }
@@ -4157,7 +4115,7 @@ export default function App({
                       <Button
                         variant="ghost"
                         size="icon-xs"
-                        title={t("Move to local folder")}
+                        title={t("archive.moveLocalFolder")}
                         onClick={() => {
                           setMoveIds(checked);
                           setMoveThreads(grouped);
@@ -4175,8 +4133,8 @@ export default function App({
                         size="icon-xs"
                         title={t(
                           query.view === "trash"
-                            ? "Restore local message"
-                            : "Move to local trash",
+                            ? "archive.restoreLocalMessage"
+                            : "mail.folder.moveLocalTrash",
                         )}
                         className={
                           query.view === "trash"
@@ -4197,8 +4155,8 @@ export default function App({
                       <Button
                         variant="ghost"
                         size="icon-xs"
-                        title={t("Clear selection")}
-                        aria-label={t("Clear selection")}
+                        title={t("mail.list.clearSelection")}
+                        aria-label={t("mail.list.clearSelection")}
                         onClick={() => setChecked([])}
                       >
                         <X />
@@ -4218,7 +4176,7 @@ export default function App({
                             >
                               <div className="row-check">
                                 <Checkbox
-                                  aria-label={t("Select {value0}", {
+                                  aria-label={t("mail.list.select", {
                                     value0: m.subject,
                                   })}
                                   checked={checked.includes(m.id)}
@@ -4253,8 +4211,8 @@ export default function App({
                                 <div className="row-subject">
                                   {!m.isRead && !isNonUnreadMail(m) && (
                                     <i
-                                      aria-label={t("Unread")}
-                                      title={t("Unread")}
+                                      aria-label={t("reader.unread")}
+                                      title={t("reader.unread")}
                                     />
                                   )}
                                   <span
@@ -4269,7 +4227,7 @@ export default function App({
                                         variant="outline"
                                         className="conversation-count"
                                         aria-label={t(
-                                          "{value0} messages in this conversation",
+                                          "mail.list.messagesConversation",
                                           { value0: m.conversationCount },
                                         )}
                                       >
@@ -4291,18 +4249,18 @@ export default function App({
                                       ) % 4
                                     }`}
                                     aria-hidden="true"
-                                    title={t("Account color indicator")}
+                                    title={t("account.colorIndicator")}
                                   />
                                   <span
                                     title={
                                       data.accounts.find(
                                         (a) => a.id === m.accountId,
-                                      )?.name || t("Removed account")
+                                      )?.name || t("common.removedAccount")
                                     }
                                   >
                                     {data.accounts.find(
                                       (a) => a.id === m.accountId,
-                                    )?.name || t("Removed account")}
+                                    )?.name || t("common.removedAccount")}
                                   </span>
                                   {m.localFolder !== "全部存档" && (
                                     <small title={m.localFolder}>
@@ -4331,7 +4289,7 @@ export default function App({
                                   {m.hasAttachments && (
                                     <Paperclip
                                       className="size-3 shrink-0"
-                                      aria-label={t("Has attachments")}
+                                      aria-label={t("common.attachments")}
                                     />
                                   )}
                                 </div>
@@ -4347,8 +4305,8 @@ export default function App({
                               >
                                 <MailOpen />
                                 {m.isRead
-                                  ? t("Mark as unread")
-                                  : t("Mark as read")}
+                                  ? t("reader.markUnread")
+                                  : t("common.markRead")}
                                 <ContextMenuShortcut>
                                   {mailShortcutKeys.read}
                                 </ContextMenuShortcut>
@@ -4360,7 +4318,9 @@ export default function App({
                               }
                             >
                               <Star className={m.starred ? "star-on" : ""} />
-                              {m.starred ? t("Unstar") : t("Star")}
+                              {m.starred
+                                ? t("reader.unstar")
+                                : t("reader.star")}
                               <ContextMenuShortcut>
                                 {mailShortcutKeys.star}
                               </ContextMenuShortcut>
@@ -4371,7 +4331,7 @@ export default function App({
                               }
                             >
                               <Tag />
-                              {t("Manage tags")}
+                              {t("reader.manageTags")}
                             </ContextMenuItem>
                             <ContextMenuSeparator />
                             {m.savedLocally === false && (
@@ -4380,20 +4340,20 @@ export default function App({
                                 onSelect={() => void queueArchives([m.id])}
                               >
                                 <HardDriveDownload />
-                                {t("Save complete message locally")}
+                                {t("archive.saveCompleteMessageLocally")}
                               </ContextMenuItem>
                             )}
                             <ContextMenuItem
                               onSelect={() => void exportMail(m)}
                             >
                               <ArrowDownToLine />
-                              {t("Export complete original message")}
+                              {t("archive.export.original")}
                             </ContextMenuItem>
                             <ContextMenuItem
                               onSelect={() => void printListed(m)}
                             >
                               <Printer />
-                              {t("Print this message")}
+                              {t("reader.printMessage")}
                             </ContextMenuItem>
                             <ContextMenuSeparator />
                             <ContextMenuItem
@@ -4404,7 +4364,7 @@ export default function App({
                               }}
                             >
                               <Folder />
-                              {t("Move to local folder")}
+                              {t("archive.moveLocalFolder")}
                             </ContextMenuItem>
                             <ContextMenuItem
                               variant="destructive"
@@ -4414,13 +4374,13 @@ export default function App({
                             >
                               {m.trashed ? <Undo2 /> : <Trash2 />}
                               {m.trashed
-                                ? t("Restore local message")
-                                : t("Move to local trash")}
+                                ? t("archive.restoreLocalMessage")
+                                : t("mail.folder.moveLocalTrash")}
                             </ContextMenuItem>
                             <ContextMenuSeparator />
                             <ContextMenuItem onSelect={() => compose(m)}>
                               <Reply />
-                              {t("Reply")}
+                              {t("reader.reply")}
                               <ContextMenuShortcut>
                                 {mailShortcutKeys.reply}
                               </ContextMenuShortcut>
@@ -4429,14 +4389,14 @@ export default function App({
                               onSelect={() => compose(m, false, true)}
                             >
                               <ReplyAll />
-                              {t("Reply all")}
+                              {t("common.reply")}
                               <ContextMenuShortcut>
                                 {mailShortcutKeys.replyAll}
                               </ContextMenuShortcut>
                             </ContextMenuItem>
                             <ContextMenuItem onSelect={() => compose(m, true)}>
                               <ArrowRight />
-                              {t("Forward")}
+                              {t("reader.forward")}
                               <ContextMenuShortcut>
                                 {mailShortcutKeys.forward}
                               </ContextMenuShortcut>
@@ -4452,23 +4412,17 @@ export default function App({
                           </EmptyMedia>
                           <EmptyTitle>
                             {search
-                              ? t("No messages found")
+                              ? t("reader.noMessagesFound")
                               : data.accounts.length
-                                ? t("All quiet here")
-                                : t("Your inbox is ready")}
+                                ? t("reader.quiet")
+                                : t("reader.inboxReady")}
                           </EmptyTitle>
                           <EmptyDescription>
                             {search
-                              ? t(
-                                  "Try different keywords or check the current filters.",
-                                )
+                              ? t("reader.differentKeywordsCurrentFilters")
                               : data.accounts.length
-                                ? t(
-                                    "Click refresh above to check for new mail.",
-                                  )
-                                : t(
-                                    "Messages will appear here after you connect a mailbox.",
-                                  )}
+                                ? t("reader.clickRefreshAboveNew")
+                                : t("mail.folder.messagesAppearConnectMailbox")}
                           </EmptyDescription>
                         </EmptyHeader>
                         {(search ||
@@ -4488,7 +4442,7 @@ export default function App({
                                   size="sm"
                                   onClick={() => setSearch("")}
                                 >
-                                  {t("Clear search")}
+                                  {t("common.clearSearch")}
                                 </Button>
                               )}
                               <Button
@@ -4496,7 +4450,7 @@ export default function App({
                                 size="sm"
                                 onClick={() => setFilterOpen(true)}
                               >
-                                {t("Review filters")}
+                                {t("reader.reviewFilters")}
                               </Button>
                             </div>
                           </EmptyContent>
@@ -4512,8 +4466,8 @@ export default function App({
                         aria-busy={pageLoading}
                       >
                         {pageLoading
-                          ? t("Loading…")
-                          : t("Load more ({value0} / {value1})", {
+                          ? t("common.loading")
+                          : t("reader.loadMore", {
                               value0: data.messages.length,
                               value1: data.matched,
                             })}
@@ -4534,9 +4488,7 @@ export default function App({
                         <Alert className="reader-search-notice" role="status">
                           <Info />
                           <AlertDescription>
-                            {t(
-                              "Previously opened message · Not in the current search results",
-                            )}
+                            {t("reader.previouslyOpenedMessageNot")}
                           </AlertDescription>
                         </Alert>
                       )}
@@ -4557,7 +4509,7 @@ export default function App({
                                 className="sender-on-behalf-of"
                                 title={activeMail.senderOnBehalfOf}
                               >
-                                {t("Sent on behalf of {value0}", {
+                                {t("reader.sentBehalf", {
                                   value0: activeMail.senderOnBehalfOf,
                                 })}
                               </span>
@@ -4571,7 +4523,7 @@ export default function App({
                                 <Button
                                   variant="ghost"
                                   size="icon-sm"
-                                  aria-label={t("Previous message")}
+                                  aria-label={t("reader.previousMessage")}
                                   aria-busy={navigationLoading}
                                   disabled={
                                     navigationLoading ||
@@ -4586,9 +4538,9 @@ export default function App({
                               </TooltipTrigger>
                               <TooltipContent>
                                 {navigationLoading
-                                  ? t("Finding neighboring messages…")
-                                  : t("{value0} ({value1})", {
-                                      value0: t("Previous message"),
+                                  ? t("reader.findingNeighboringMessages")
+                                  : t("reader.value", {
+                                      value0: t("reader.previousMessage"),
                                       value1: shortcut("⌥↑"),
                                     })}
                               </TooltipContent>
@@ -4598,7 +4550,7 @@ export default function App({
                                 <Button
                                   variant="ghost"
                                   size="icon-sm"
-                                  aria-label={t("Next message")}
+                                  aria-label={t("reader.nextMessage")}
                                   aria-busy={navigationLoading}
                                   disabled={
                                     navigationLoading || !canNavigate("next")
@@ -4610,15 +4562,15 @@ export default function App({
                               </TooltipTrigger>
                               <TooltipContent>
                                 {navigationLoading
-                                  ? t("Finding neighboring messages…")
-                                  : t("{value0} ({value1})", {
-                                      value0: t("Next message"),
+                                  ? t("reader.findingNeighboringMessages")
+                                  : t("reader.value", {
+                                      value0: t("reader.nextMessage"),
                                       value1: shortcut("⌥↓"),
                                     })}
                               </TooltipContent>
                               {navigationLoading && (
                                 <span className="sr-only" role="status">
-                                  {t("Finding neighboring messages…")}
+                                  {t("reader.findingNeighboringMessages")}
                                 </span>
                               )}
                             </Tooltip>
@@ -4628,8 +4580,8 @@ export default function App({
                                 action="read"
                                 label={
                                   activeMail.isRead
-                                    ? t("Mark unread")
-                                    : t("Mark read")
+                                    ? t("reader.action.markUnread")
+                                    : t("reader.markRead")
                                 }
                               >
                                 <Button
@@ -4637,8 +4589,8 @@ export default function App({
                                   size="icon-sm"
                                   aria-label={
                                     activeMail.isRead
-                                      ? t("Mark unread")
-                                      : t("Mark read")
+                                      ? t("reader.action.markUnread")
+                                      : t("reader.markRead")
                                   }
                                   aria-keyshortcuts="Meta+Shift+U Control+Shift+U"
                                   onClick={() =>
@@ -4656,14 +4608,18 @@ export default function App({
                             <MailActionTooltip
                               action="star"
                               label={
-                                activeMail.starred ? t("Unstar") : t("Star")
+                                activeMail.starred
+                                  ? t("reader.unstar")
+                                  : t("reader.star")
                               }
                             >
                               <Button
                                 variant="ghost"
                                 size="icon-sm"
                                 aria-label={
-                                  activeMail.starred ? t("Unstar") : t("Star")
+                                  activeMail.starred
+                                    ? t("reader.unstar")
+                                    : t("reader.star")
                                 }
                                 aria-keyshortcuts="Meta+Shift+L Control+Shift+L"
                                 onClick={() =>
@@ -4696,8 +4652,8 @@ export default function App({
                               }
                               title={
                                 activeMail.trashed
-                                  ? t("Restore local message")
-                                  : t("Move to local trash")
+                                  ? t("archive.restoreLocalMessage")
+                                  : t("mail.folder.moveLocalTrash")
                               }
                               onClick={() =>
                                 void mutate(
@@ -4718,13 +4674,13 @@ export default function App({
                             <div className="reader-reply-group">
                               <MailActionTooltip
                                 action="reply"
-                                label={t("Reply")}
+                                label={t("reader.reply")}
                               >
                                 <Button
                                   variant="secondary"
                                   size="sm"
                                   className="reader-primary-action"
-                                  aria-label={t("Reply")}
+                                  aria-label={t("reader.reply")}
                                   aria-keyshortcuts="Meta+R Control+R"
                                   disabled={!bodyReady}
                                   onClick={() =>
@@ -4738,7 +4694,7 @@ export default function App({
                                 >
                                   <Reply size={15} />
                                   <span className="action-label">
-                                    {t("Reply")}
+                                    {t("reader.reply")}
                                   </span>
                                 </Button>
                               </MailActionTooltip>
@@ -4748,8 +4704,8 @@ export default function App({
                                     variant="secondary"
                                     size="icon-sm"
                                     className="reader-reply-options"
-                                    title={t("More reply actions")}
-                                    aria-label={t("More reply actions")}
+                                    title={t("reader.moreReplyActions")}
+                                    aria-label={t("reader.moreReplyActions")}
                                   >
                                     <ChevronDown size={12} />
                                   </Button>
@@ -4770,7 +4726,7 @@ export default function App({
                                       }
                                     >
                                       <ReplyAll size={15} />
-                                      {t("Reply all")}
+                                      {t("common.reply")}
                                       <DropdownMenuShortcut>
                                         {mailShortcutKeys.replyAll}
                                       </DropdownMenuShortcut>
@@ -4783,7 +4739,7 @@ export default function App({
                                         if (!address) {
                                           toast.error(
                                             t(
-                                              "Could not identify the sender's email address",
+                                              "reader.identifySenderEmailAddress",
                                             ),
                                           );
                                           return;
@@ -4793,7 +4749,7 @@ export default function App({
                                       }}
                                     >
                                       <UsersRound size={15} />
-                                      {t("Add sender to contacts")}
+                                      {t("reader.addSenderContacts")}
                                     </DropdownMenuItem>
                                   </DropdownMenuGroup>
                                 </DropdownMenuContent>
@@ -4801,12 +4757,12 @@ export default function App({
                             </div>
                             <MailActionTooltip
                               action="forward"
-                              label={t("Forward")}
+                              label={t("reader.forward")}
                             >
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                aria-label={t("Forward")}
+                                aria-label={t("reader.forward")}
                                 aria-keyshortcuts="Meta+Shift+F Control+Shift+F"
                                 disabled={!bodyReady}
                                 onClick={() =>
@@ -4820,7 +4776,7 @@ export default function App({
                               >
                                 <ArrowRight size={15} />
                                 <span className="action-label">
-                                  {t("Forward")}
+                                  {t("reader.forward")}
                                 </span>
                               </Button>
                             </MailActionTooltip>
@@ -4832,7 +4788,7 @@ export default function App({
                                 onClick={() => detail && reeditSent(detail)}
                               >
                                 <SquarePen size={15} />
-                                {t("Edit as new")}
+                                {t("reader.editNew")}
                               </Button>
                             )}
                             <DropdownMenu>
@@ -4840,8 +4796,8 @@ export default function App({
                                 <Button
                                   variant="ghost"
                                   size="icon-sm"
-                                  aria-label={t("More message actions")}
-                                  title={t("More message actions")}
+                                  aria-label={t("reader.moreMessageActions")}
+                                  title={t("reader.moreMessageActions")}
                                 >
                                   <MoreHorizontal />
                                 </Button>
@@ -4849,7 +4805,7 @@ export default function App({
                               <DropdownMenuContent align="end">
                                 <DropdownMenuGroup>
                                   <DropdownMenuLabel>
-                                    {t("Local message actions")}
+                                    {t("archive.localMessageActions")}
                                   </DropdownMenuLabel>
                                   <DropdownMenuItem
                                     onSelect={() =>
@@ -4859,7 +4815,7 @@ export default function App({
                                     }
                                   >
                                     <Tag />
-                                    {t("Manage tags")}
+                                    {t("reader.manageTags")}
                                   </DropdownMenuItem>
                                   <DropdownMenuItem
                                     onSelect={() => {
@@ -4869,13 +4825,13 @@ export default function App({
                                     }}
                                   >
                                     <Folder />
-                                    {t("Move to local folder")}
+                                    {t("archive.moveLocalFolder")}
                                   </DropdownMenuItem>
                                   <DropdownMenuItem
                                     onSelect={() => void exportMail(activeMail)}
                                   >
                                     <ArrowDownToLine />
-                                    {t("Export complete original message")}
+                                    {t("archive.export.original")}
                                   </DropdownMenuItem>
                                   <DropdownMenuItem
                                     disabled={!bodyReady}
@@ -4883,7 +4839,7 @@ export default function App({
                                       detail &&
                                       void printMail(detail).catch((error) =>
                                         toast.error(
-                                          t("Printing failed: {value0}", {
+                                          t("common.printingFailed", {
                                             value0: String(error),
                                           }),
                                         ),
@@ -4891,13 +4847,13 @@ export default function App({
                                     }
                                   >
                                     <Printer />
-                                    {t("Print this message")}
+                                    {t("reader.printMessage")}
                                   </DropdownMenuItem>
                                 </DropdownMenuGroup>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuGroup>
                                   <DropdownMenuLabel>
-                                    {t("Server folder actions")}
+                                    {t("mail.folder.serverFolderActions")}
                                   </DropdownMenuLabel>
                                   {(["copy", "move"] as const).map((kind) => (
                                     <ServerDirectoryMenu
@@ -4928,13 +4884,13 @@ export default function App({
                             className="reader-expand-button"
                             aria-label={
                               readerExpanded
-                                ? t("Restore reading pane")
-                                : t("Expand reading pane")
+                                ? t("reader.restoreReadingPane")
+                                : t("reader.pane.expand")
                             }
                             title={
                               readerExpanded
-                                ? t("Restore reading pane (Esc)")
-                                : t("Expand reading pane")
+                                ? t("reader.pane.restore")
+                                : t("reader.pane.expand")
                             }
                             aria-pressed={readerExpanded}
                             aria-controls="mail-reader-content"
@@ -5019,7 +4975,7 @@ export default function App({
                               }
                             >
                               <HardDriveDownload />
-                              {t("Save complete message locally")}
+                              {t("archive.saveCompleteMessageLocally")}
                             </Button>
                           )}
                         </div>
@@ -5044,11 +5000,7 @@ export default function App({
                         scrollRef={readerRef}
                         onAddWorkItem={(item) => {
                           if (!showWorkbench) {
-                            toast.info(
-                              t(
-                                "Enable the workbench in Settings > Preferences to add this reminder.",
-                              ),
-                            );
+                            toast.info(t("workbench.reminder.enableToAdd"));
                             return;
                           }
                           setWorkSeed(item);
@@ -5089,14 +5041,14 @@ export default function App({
                         aria-live="polite"
                       >
                         <AlertCircle size={24} />
-                        <span>{t("Could not load body")}</span>
+                        <span>{t("reader.loadBodyFailed")}</span>
                         <p>{detailError.message}</p>
                         <Button
                           variant="outline"
                           size="sm"
                           onClick={() => setDetailRetry((value) => value + 1)}
                         >
-                          {t("Reload")}
+                          {t("common.reload")}
                         </Button>
                       </div>
                     ) : (
@@ -5116,14 +5068,14 @@ export default function App({
                     {detailError?.id === selected ? (
                       <>
                         <AlertCircle size={24} />
-                        <span>{t("Could not load message")}</span>
+                        <span>{t("reader.loadMessageFailed")}</span>
                         <p>{detailError.message}</p>
                         <Button
                           variant="outline"
                           size="sm"
                           onClick={() => setDetailRetry((value) => value + 1)}
                         >
-                          {t("Reload")}
+                          {t("common.reload")}
                         </Button>
                       </>
                     ) : (
@@ -5163,16 +5115,16 @@ export default function App({
                                 className="welcome-logo-trigger"
                                 aria-label={
                                   syncing || syncEmail
-                                    ? t("Checking mail")
+                                    ? t("mail.sync.checkingMail")
                                     : data.accounts.length && !demo
-                                      ? t("Click to check for new mail")
-                                      : t("Anser")
+                                      ? t("reader.clickNewMail")
+                                      : t("app.name")
                                 }
                                 onClick={handleWelcomeEmblemClick}
                               >
                                 <img
                                   src={`${import.meta.env.BASE_URL}app-icon.png`}
-                                  alt={t("Anser")}
+                                  alt={t("app.name")}
                                   draggable={false}
                                 />
                               </Button>
@@ -5180,13 +5132,13 @@ export default function App({
                             <TooltipContent side="bottom" sideOffset={8}>
                               {syncing || syncEmail
                                 ? syncEmail
-                                  ? t("Checking mail for {value0}", {
+                                  ? t("mail.sync.checkingAccount", {
                                       value0: syncEmail,
                                     })
-                                  : t("Checking mail")
+                                  : t("mail.sync.checkingMail")
                                 : data.accounts.length && !demo
-                                  ? t("Click to check for new mail")
-                                  : t("Anser")}
+                                  ? t("reader.clickNewMail")
+                                  : t("app.name")}
                             </TooltipContent>
                           </Tooltip>
                         </span>
@@ -5216,10 +5168,10 @@ export default function App({
                       <span className="eyebrow eyebrow-syncing">
                         <span className="welcome-sync-dot" aria-hidden="true" />
                         {syncEmail
-                          ? t("Checking mail for {value0}", {
+                          ? t("mail.sync.checkingAccount", {
                               value0: syncEmail,
                             })
-                          : t("Checking mail")}
+                          : t("mail.sync.checkingMail")}
                       </span>
                     ) : (
                       <span className="eyebrow">
@@ -5229,38 +5181,29 @@ export default function App({
                     <h1>
                       {data.accounts.length
                         ? welcomeGreeting(welcomeHour)
-                        : t("Mail, thoughtfully organized.")}
+                        : t("reader.mailThoughtfullyOrganized")}
                     </h1>
                     <p className="tabular-nums">
                       {data.accounts.length
                         ? syncing || syncEmail
-                          ? t(
-                              "Checking your mailboxes for new messages.\nSelect any message on the left to read.",
-                            )
+                          ? t("mail.folder.checkingMailboxesNewMessages")
                           : data.stats.unread === 1
-                            ? t(
-                                "1 unread message waiting.\nSelect it to read, or click the emblem to check again.",
-                              )
+                            ? t("mail.list.unreadMessageWaitingSelect")
                             : data.stats.unread > 1
-                              ? t(
-                                  "{value0} unread messages waiting.\nSelect one to read, or click the emblem to check again.",
-                                  { value0: data.stats.unread },
-                                )
-                              : t(
-                                  "All caught up — make room for what matters.\nClick the emblem anytime to check for new mail.",
-                                )
-                        : t(
-                            "Bring your mailboxes together.\nGive every important message a lasting home.",
-                          )}
+                              ? t("mail.list.unreadMessagesWaitingSelect", {
+                                  value0: data.stats.unread,
+                                })
+                              : t("reader.caughtMakeRoomWhat")
+                        : t("mail.folder.bringMailboxesTogetherGive")}
                     </p>
                     {!data.accounts.length && (
                       <div className="welcome-actions">
                         <Button onClick={() => setAccountDialog(true)}>
                           <Plus size={16} />
-                          {t("Connect my mailbox")}
+                          {t("mail.folder.connectMyMailbox")}
                         </Button>
                         <Button variant="ghost" onClick={demoMode}>
-                          {t("Try it first")}
+                          {t("reader.first")}
                           <ArrowRight size={15} />
                         </Button>
                       </div>
@@ -5268,22 +5211,20 @@ export default function App({
                     <div className="welcome-features">
                       <span>
                         <Inbox size={17} />
-                        {t("Multiple accounts")}
+                        {t("reader.multipleAccounts")}
                       </span>
                       <span>
                         <SlidersHorizontal size={17} />
-                        {t("Automatic filing")}
+                        {t("reader.automaticFiling")}
                       </span>
                       <span>
                         <ShieldCheck size={17} />
-                        {t("Save locally")}
+                        {t("app.saveLocally")}
                       </span>
                     </div>
                     {!native && (
                       <small className="browser-note">
-                        {t(
-                          "Browser preview · Use the desktop app for real mail",
-                        )}
+                        {t("reader.browserPreviewDesktopApp")}
                       </small>
                     )}
                   </div>
@@ -5341,18 +5282,13 @@ export default function App({
       >
         <DialogContent className="sm:max-w-[430px]">
           <DialogHeader>
-            <DialogTitle>{t("Move to local folder")}</DialogTitle>
+            <DialogTitle>{t("archive.moveLocalFolder")}</DialogTitle>
             <DialogDescription>
               {moveIds.length === 1
-                ? t(
-                    "Organize 1 local message. Server originals remain unchanged.",
-                  )
-                : t(
-                    "Organize {value0} local messages. Server originals remain unchanged.",
-                    {
-                      value0: moveIds.length,
-                    },
-                  )}
+                ? t("archive.organizeLocalMessageServer")
+                : t("archive.organizeLocalMessagesServer", {
+                    value0: moveIds.length,
+                  })}
             </DialogDescription>
           </DialogHeader>
           <FolderInput
@@ -5367,7 +5303,7 @@ export default function App({
               setMoveIds([]);
             }}
           >
-            {t("Confirm filing")}
+            {t("reader.confirmFiling")}
           </Button>
         </DialogContent>
       </Dialog>
@@ -5379,14 +5315,14 @@ export default function App({
       >
         <DialogContent className="sm:max-w-[430px]">
           <DialogHeader>
-            <DialogTitle>{t("Rename local folder")}</DialogTitle>
+            <DialogTitle>{t("archive.renameLocalFolder")}</DialogTitle>
             <DialogDescription>
-              {t("Message originals and flags remain unchanged.")}
+              {t("reader.messageOriginalsFlagsRemain")}
             </DialogDescription>
           </DialogHeader>
           <Input
             autoFocus
-            aria-label={t("Local folder name")}
+            aria-label={t("archive.localFolderName")}
             value={renameValue}
             maxLength={120}
             onChange={(event) => setRenameValue(event.target.value)}
@@ -5401,12 +5337,12 @@ export default function App({
             renameValue.trim() !== renameFolder &&
             data.folders.includes(renameValue.trim()) && (
               <p role="alert" className="folder-name-error">
-                {t("A local folder with this name already exists")}
+                {t("archive.localFolderNameAlready")}
               </p>
             )}
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setRenameFolder("")}>
-              {t("Cancel")}
+              {t("common.cancel")}
             </Button>
             <Button
               disabled={
@@ -5418,7 +5354,7 @@ export default function App({
               }
               onClick={() => void renameLocalFolder()}
             >
-              {renamingFolder ? t("Renaming…") : t("Rename")}
+              {renamingFolder ? t("reader.renaming") : t("app.rename")}
             </Button>
           </div>
         </DialogContent>
@@ -5433,18 +5369,16 @@ export default function App({
           <DialogHeader>
             <DialogTitle>
               {tagNameDialog?.mode === "rename"
-                ? t("Rename tag")
-                : t("New tag")}
+                ? t("reader.renameTag")
+                : t("app.newTag")}
             </DialogTitle>
             <DialogDescription>
-              {t(
-                "Tags work only in this app and never change server folders or original messages.",
-              )}
+              {t("mail.folder.tagsWorkAppNever")}
             </DialogDescription>
           </DialogHeader>
           <Input
             autoFocus
-            aria-label={t("Tag name")}
+            aria-label={t("reader.tagName")}
             value={tagNameDialog?.value || ""}
             maxLength={48}
             onChange={(event) =>
@@ -5461,22 +5395,22 @@ export default function App({
           />
           {tagNameValue && tagNameInvalid && (
             <p role="alert" className="folder-name-error">
-              {t("A tag with this name already exists")}
+              {t("reader.tagNameAlreadyExists")}
             </p>
           )}
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setTagNameDialog(null)}>
-              {t("Cancel")}
+              {t("common.cancel")}
             </Button>
             <Button
               disabled={savingTagName || tagNameInvalid}
               onClick={() => void saveTagName()}
             >
               {savingTagName
-                ? t("Saving…")
+                ? t("common.saving")
                 : tagNameDialog?.mode === "rename"
-                  ? t("Rename tag")
-                  : t("Create tag")}
+                  ? t("reader.renameTag")
+                  : t("reader.createTag")}
             </Button>
           </div>
         </DialogContent>
@@ -5489,11 +5423,9 @@ export default function App({
       >
         <DialogContent className="tag-manager-dialog sm:max-w-[430px]">
           <DialogHeader>
-            <DialogTitle>{t("Manage tags")}</DialogTitle>
+            <DialogTitle>{t("reader.manageTags")}</DialogTitle>
             <DialogDescription>
-              {t(
-                "Select the tags for this selection. Messages and originals stay unchanged.",
-              )}
+              {t("mail.list.selectTagsSelectionMessages")}
             </DialogDescription>
           </DialogHeader>
           {(data.tags || []).length ? (
@@ -5511,7 +5443,7 @@ export default function App({
                   }}
                 >
                   <Checkbox
-                    aria-label={t("Assign tag “{value0}”", { value0: tag })}
+                    aria-label={t("reader.assignTag", { value0: tag })}
                     checked={!!tagManager?.selection.includes(tag)}
                     onCheckedChange={(checked) =>
                       selectTagForMail(tag, checked === true)
@@ -5527,7 +5459,7 @@ export default function App({
             </div>
           ) : (
             <div className="tag-manager-empty">
-              <p>{t("Create a tag first, then assign it to messages.")}</p>
+              <p>{t("reader.createTagFirstAssign")}</p>
               <Button
                 variant="outline"
                 size="sm"
@@ -5540,13 +5472,13 @@ export default function App({
                 }
               >
                 <Plus />
-                {t("New tag")}
+                {t("app.newTag")}
               </Button>
             </div>
           )}
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setTagManager(null)}>
-              {t("Cancel")}
+              {t("common.cancel")}
             </Button>
             <Button
               disabled={
@@ -5556,7 +5488,7 @@ export default function App({
               }
               onClick={() => void saveMailTags()}
             >
-              {savingMailTags ? t("Saving…") : t("Save tags")}
+              {savingMailTags ? t("common.saving") : t("reader.saveTags")}
             </Button>
           </div>
         </DialogContent>

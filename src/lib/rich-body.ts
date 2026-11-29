@@ -1,67 +1,71 @@
 import { t } from "./i18n";
 export const BODY_FONTS = [
   {
-    group: "Chinese fonts",
-    label: "SimSun",
+    group: "compose.font.chineseFonts",
+    label: "compose.font.simsun",
     value: "SimSun, 'Songti SC', serif",
   },
-  { group: "Chinese fonts", label: "KaiTi", value: "KaiTi, 'Kaiti SC', serif" },
   {
-    group: "Chinese fonts",
-    label: "SimHei",
+    group: "compose.font.chineseFonts",
+    label: "compose.font.kaiti",
+    value: "KaiTi, 'Kaiti SC', serif",
+  },
+  {
+    group: "compose.font.chineseFonts",
+    label: "compose.font.simhei",
     value: "SimHei, 'Heiti SC', sans-serif",
   },
   {
-    group: "Chinese fonts",
-    label: "FangSong",
+    group: "compose.font.chineseFonts",
+    label: "compose.font.fangsong",
     value: "FangSong, STFangsong, serif",
   },
   {
-    group: "Chinese fonts",
-    label: "Microsoft YaHei",
+    group: "compose.font.chineseFonts",
+    label: "compose.font.microsoftYahei",
     value: "'Microsoft YaHei', 'PingFang SC', sans-serif",
   },
   {
-    group: "Latin fonts",
-    label: "Arial",
+    group: "compose.font.latinFonts",
+    label: "compose.font.arial",
     value: "Arial, Helvetica, sans-serif",
   },
   {
-    group: "Latin fonts",
-    label: "Helvetica",
+    group: "compose.font.latinFonts",
+    label: "compose.font.helvetica",
     value: "Helvetica, Arial, sans-serif",
   },
   {
-    group: "Latin fonts",
-    label: "Times New Roman",
+    group: "compose.font.latinFonts",
+    label: "compose.font.timesNewRoman",
     value: "'Times New Roman', Times, serif",
   },
   {
-    group: "Latin fonts",
-    label: "Georgia",
+    group: "compose.font.latinFonts",
+    label: "compose.font.georgia",
     value: "Georgia, 'Times New Roman', serif",
   },
   {
-    group: "Latin fonts",
-    label: "Verdana",
+    group: "compose.font.latinFonts",
+    label: "compose.font.verdana",
     value: "Verdana, Geneva, sans-serif",
   },
   {
-    group: "Latin fonts",
-    label: "Tahoma",
+    group: "compose.font.latinFonts",
+    label: "compose.font.tahoma",
     value: "Tahoma, Geneva, sans-serif",
   },
   {
-    group: "Latin fonts",
-    label: "Trebuchet MS",
+    group: "compose.font.latinFonts",
+    label: "compose.font.trebuchetMs",
     value: "'Trebuchet MS', Arial, sans-serif",
   },
   {
-    group: "Latin fonts",
-    label: "Courier New",
+    group: "compose.font.latinFonts",
+    label: "compose.font.courierNew",
     value: "'Courier New', Courier, monospace",
   },
-];
+] as const;
 export const BODY_SIZES = [
   8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 48, 72,
 ];
@@ -80,17 +84,15 @@ export function rasterMime(bytes: Uint8Array): string {
     return "image/gif";
   if (prefix.startsWith("RIFF") && prefix.slice(8) === "WEBP")
     return "image/webp";
-  throw new Error(t("Choose a PNG, JPEG, GIF or WebP image"));
+  throw new Error(t("compose.font.choosePngJpegGif"));
 }
 export function readBodyImage(file: File): Promise<BodyImage> {
   if (!file.size || file.size > MAX_INLINE_IMAGE)
-    return Promise.reject(
-      new Error(t("Each body image must be between 1 byte and 10 MB")),
-    );
+    return Promise.reject(new Error(t("compose.font.bodyImageBetweenByte")));
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () =>
-      reject(new Error(t("Could not read body image. Choose it again.")));
+      reject(new Error(t("compose.font.readBodyImageChoose")));
     reader.onload = () => {
       try {
         const bytes = new Uint8Array(reader.result as ArrayBuffer);
@@ -100,7 +102,7 @@ export function readBodyImage(file: File): Promise<BodyImage> {
           binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
         resolve({
           src: `data:${mime};base64,${btoa(binary)}`,
-          name: file.name || t("Inline image"),
+          name: file.name || t("compose.font.inlineImage"),
         });
       } catch (error) {
         reject(error);
@@ -126,6 +128,6 @@ export function inlineImageBytes(
     if (encoded) total += atob(encoded).length;
   }
   if (total > 50 * 1024 * 1024)
-    throw new Error(t("Body images exceed 50 MB. Remove some images."));
+    throw new Error(t("compose.font.bodyImagesExceedMb"));
   return total;
 }

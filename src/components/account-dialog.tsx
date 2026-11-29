@@ -91,7 +91,7 @@ export function AccountDialog({
       )
     ) {
       setAdvanced(true);
-      setError(t("Enter server ports from 1 to 65535."));
+      setError(t("account.editor.enterServerPorts"));
       return;
     }
     if (
@@ -103,7 +103,7 @@ export function AccountDialog({
       !serverEncryptionMatchesPort("smtp", account.smtpPort, account.smtpTls)
     ) {
       setAdvanced(true);
-      setError(t("Encryption must match the server port."));
+      setError(t("account.editor.encryptionMatchServerPort"));
       return;
     }
     setBusy(true);
@@ -156,8 +156,8 @@ export function AccountDialog({
       toast.success(
         result ||
           (editing
-            ? t("Account settings saved")
-            : t("Mailbox connected. Incoming and outgoing servers verified.")),
+            ? t("account.editor.accountSettingsSaved")
+            : t("account.editor.mailboxConnectedIncomingOutgoing")),
       );
     } catch (e) {
       setError(String(e));
@@ -206,15 +206,15 @@ export function AccountDialog({
           </div>
           <DialogTitle>
             {editing
-              ? t("Edit email settings")
+              ? t("account.editor.editEmailSettings")
               : account
-                ? t("Connect your mailbox")
-                : t("Add account")}
+                ? t("account.editor.connectMailbox")
+                : t("account.addAccount")}
           </DialogTitle>
           <DialogDescription className="sr-only">
             {account
-              ? t("Configure mail servers and local retention.")
-              : t("Choose your email provider.")}
+              ? t("account.editor.configureMailServersLocal")
+              : t("account.editor.chooseEmailProvider")}
           </DialogDescription>
         </DialogHeader>
         {!account ? (
@@ -238,9 +238,7 @@ export function AccountDialog({
             </div>
             <div className="privacy-note">
               <LockKeyhole size={15} />
-              {t(
-                "Passwords and tokens are encrypted locally; the key is protected by the system credential store.",
-              )}
+              {t("account.editor.passwordsTokensEncryptedLocally")}
             </div>
           </ScrollArea>
         ) : (
@@ -267,7 +265,7 @@ export function AccountDialog({
                     disabled={busy}
                   >
                     <ArrowLeft size={14} />
-                    {t("Back to other providers")}
+                    {t("account.editor.backProviders")}
                   </Button>
                 )}
                 <fieldset disabled={busy}>
@@ -292,10 +290,12 @@ export function AccountDialog({
                     }}
                   />
                   <div className="field">
-                    <Label htmlFor="name">{t("Account name")}</Label>
+                    <Label htmlFor="name">
+                      {t("account.editor.accountName")}
+                    </Label>
                     <Input
                       id="name"
-                      placeholder={t("For example: Work")}
+                      placeholder={t("account.editor.exampleWork")}
                       value={account.name}
                       onChange={(e) => update({ name: e.target.value })}
                     />
@@ -304,10 +304,8 @@ export function AccountDialog({
                     <div className="field">
                       <Label htmlFor="password">
                         {editing
-                          ? t(
-                              "New password / app password (leave blank to keep)",
-                            )
-                          : t("Password / app password")}
+                          ? t("account.editor.newPasswordAppPassword")
+                          : t("account.editor.passwordAppPassword")}
                       </Label>
                       <PasswordInput
                         id="password"
@@ -317,10 +315,8 @@ export function AccountDialog({
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder={
                           editing
-                            ? t("Leave blank to keep the current password")
-                            : t(
-                                "Some providers require enabling IMAP/POP3 and generating an app password",
-                              )
+                            ? t("account.editor.leaveBlankKeepCurrent")
+                            : t("account.editor.providersRequireEnablingImap")
                         }
                       />
                     </div>
@@ -328,15 +324,13 @@ export function AccountDialog({
                     <div className="oauth-note">
                       <ShieldCheck size={19} />
                       <div>
-                        {t("Sign in with ")}
+                        {t("account.editor.sign")}
                         {account.provider === "gmail"
                           ? "Google"
                           : "Microsoft"}{" "}
-                        {t("Secure sign-in")}
+                        {t("account.editor.secureSign")}
                         <small>
-                          {t(
-                            "Authorization opens in your system browser. Development builds require a desktop Client ID.",
-                          )}
+                          {t("account.editor.authorizationOpensSystemBrowser")}
                         </small>
                       </div>
                     </div>
@@ -349,7 +343,7 @@ export function AccountDialog({
                           setReauthorize(value === true)
                         }
                       />
-                      {t("Authorize again in browser")}
+                      {t("account.editor.authorizeBrowser")}
                     </Label>
                   )}
                   <Button
@@ -360,7 +354,7 @@ export function AccountDialog({
                     aria-controls={advanced ? advancedId : undefined}
                     onClick={() => setAdvanced(!advanced)}
                   >
-                    {t("Servers & advanced settings")}
+                    {t("account.editor.serversAdvancedSettings")}
                     <ChevronDown
                       size={15}
                       className={advanced ? "rotate-180" : ""}
@@ -371,7 +365,7 @@ export function AccountDialog({
                       <div className="field-row">
                         <div className="field">
                           <Label htmlFor="account-protocol">
-                            {t("Incoming protocol")}
+                            {t("account.editor.incomingProtocol")}
                           </Label>
                           <SelectField
                             id="account-protocol"
@@ -403,16 +397,16 @@ export function AccountDialog({
                             }}
                           >
                             <SelectOption value="imap">
-                              {t("IMAP (sync mailbox)")}
+                              {t("account.editor.imapSyncMailbox")}
                             </SelectOption>
                             <SelectOption value="pop3">
-                              {t("POP3 (download mail)")}
+                              {t("account.editor.pop3DownloadMail")}
                             </SelectOption>
                           </SelectField>
                         </div>
                         <div className="field">
                           <Label htmlFor="account-auth">
-                            {t("Authentication")}
+                            {t("account.editor.authentication")}
                           </Label>
                           <SelectField
                             id="account-auth"
@@ -422,7 +416,7 @@ export function AccountDialog({
                             }
                           >
                             <SelectOption value="password">
-                              {t("Password / app password")}
+                              {t("account.editor.passwordAppPassword")}
                             </SelectOption>
                             {["gmail", "outlook", "microsoft365"].includes(
                               account.provider,
@@ -446,7 +440,7 @@ export function AccountDialog({
                       />
                       <div className="field">
                         <Label htmlFor="account-username">
-                          {t("Incoming username")}
+                          {t("account.editor.incomingUsername")}
                         </Label>
                         <Input
                           id="account-username"
@@ -456,7 +450,7 @@ export function AccountDialog({
                       </div>
                       <div className="field">
                         <Label htmlFor="account-smtp-username">
-                          {t("SMTP username (blank uses incoming username)")}
+                          {t("account.editor.smtpUsernameBlankUses")}
                         </Label>
                         <Input
                           id="account-smtp-username"
@@ -470,10 +464,8 @@ export function AccountDialog({
                         <div className="field">
                           <Label htmlFor="account-smtp-password">
                             {editing
-                              ? t("New SMTP password (leave blank to keep)")
-                              : t(
-                                  "SMTP password (blank uses incoming password)",
-                                )}
+                              ? t("account.editor.newSmtpPasswordLeave")
+                              : t("account.editor.smtpPasswordBlankUses")}
                           </Label>
                           <PasswordInput
                             id="account-smtp-password"
@@ -489,9 +481,7 @@ export function AccountDialog({
                                   setSmtpUseIncoming(value === true)
                                 }
                               />
-                              {t(
-                                "Use incoming password / app password for SMTP",
-                              )}
+                              {t("account.editor.incomingPasswordAppPassword")}
                             </Label>
                           )}
                         </div>
@@ -504,7 +494,7 @@ export function AccountDialog({
                             id="account-oauth-client"
                             value={account.oauthClientId}
                             placeholder={t(
-                              "Desktop / public client application Client ID",
+                              "account.editor.desktopPublicClientApplication",
                             )}
                             onChange={(e) =>
                               update({ oauthClientId: e.target.value })
@@ -527,20 +517,14 @@ export function AccountDialog({
                   />
                   <div>
                     <Label htmlFor="save-locally">
-                      {t("Save received messages locally")}
+                      {t("account.editor.saveReceivedMessagesLocally")}
                     </Label>
                     <small id="account-storage-description">
                       {account.saveLocally !== false
-                        ? t(
-                            "Keep full messages and attachments, even after server deletion.",
-                          )
-                        : t(
-                            "Keep list information only; load bodies from the server when opened. Existing archives remain.",
-                          )}
+                        ? t("account.editor.keepFullMessagesAttachments")
+                        : t("account.editor.keepListInformationLoad")}
                       {account.protocol === "imap" &&
-                        t(
-                          " This is the account default. Choose folder-specific retention in settings.",
-                        )}
+                        t("account.editor.accountDefaultChooseFolder")}
                     </small>
                   </div>
                 </div>
@@ -560,34 +544,32 @@ export function AccountDialog({
                 )}
                 {busy
                   ? cancelling
-                    ? t("Canceling authorization…")
+                    ? t("account.editor.cancelingAuthorization")
                     : stage === "browser"
-                      ? t("Waiting for browser authorization…")
+                      ? t("account.editor.waitingBrowserAuthorization")
                       : stage === "token"
-                        ? t("Exchanging authorization tokens…")
+                        ? t("account.editor.exchangingAuthorizationTokens")
                         : stage === "incoming"
-                          ? t("Verifying incoming server…")
+                          ? t("account.editor.verifyingIncomingServer")
                           : stage === "smtp"
-                            ? t("Verifying outgoing server…")
+                            ? t("account.editor.verifyingOutgoingServer")
                             : stage === "saving"
-                              ? t("Saving account…")
+                              ? t("account.editor.savingAccount")
                               : needsValidation
-                                ? t("Verifying connection…")
-                                : t("Saving settings…")
+                                ? t("account.editor.verifyingConnection")
+                                : t("account.editor.savingSettings")
                   : editing
                     ? needsValidation
-                      ? t("Verify & save configuration")
-                      : t("Save settings")
+                      ? t("account.editor.verifySaveConfiguration")
+                      : t("account.editor.saveSettings")
                     : account.auth === "oauth"
-                      ? t("Authorize & connect")
-                      : t("Verify & connect mailbox")}
+                      ? t("account.editor.authorizeConnect")
+                      : t("account.editor.verifyConnectMailbox")}
               </Button>
               {busy && stage === "browser" && (
                 <div className="flex flex-col gap-2" role="status">
                   <p className="text-sm text-muted-foreground">
-                    {t(
-                      "Complete authorization in the browser, then return to Anser. The request expires after 3 minutes.",
-                    )}
+                    {t("account.oauth.returnInstructions")}
                   </p>
                   <Button
                     type="button"
@@ -603,7 +585,7 @@ export function AccountDialog({
                       }
                     }}
                   >
-                    {t("Cancel authorization")}
+                    {t("account.editor.cancelAuthorization")}
                   </Button>
                 </div>
               )}
@@ -633,7 +615,9 @@ function ServerFields({
     <div className="server-row">
       <div className="field">
         <Label htmlFor={hostId}>
-          {kind === "incoming" ? t("Incoming server") : t("SMTP server")}
+          {kind === "incoming"
+            ? t("account.editor.incomingServer")
+            : t("account.editor.smtpServer")}
         </Label>
         <Input
           id={hostId}
@@ -644,7 +628,7 @@ function ServerFields({
         />
       </div>
       <div className="field">
-        <Label htmlFor={portId}>{t("Port")}</Label>
+        <Label htmlFor={portId}>{t("account.editor.port")}</Label>
         <Input
           id={portId}
           type="number"
@@ -663,7 +647,7 @@ function ServerFields({
         />
       </div>
       <div className="field">
-        <Label htmlFor={encryptionId}>{t("Encryption")}</Label>
+        <Label htmlFor={encryptionId}>{t("account.editor.encryption")}</Label>
         <SelectField
           id={encryptionId}
           value={account[tls]}

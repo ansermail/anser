@@ -65,7 +65,7 @@ export function StorageTools({ testMailId = "" }: { testMailId?: string }) {
       const p = { ...current, syncIntervalMinutes: interval };
       await call("save_preferences", { preferences: p });
       setPreferences(p);
-      toast.success(t("Background check interval updated"));
+      toast.success(t("settings.storage.backgroundIntervalUpdated"));
     } catch (e) {
       toast.error(String(e));
     } finally {
@@ -95,7 +95,9 @@ export function StorageTools({ testMailId = "" }: { testMailId?: string }) {
       await call("set_auto_start", { enabled });
       setDesktop(await call("desktop_settings"));
       toast.success(
-        enabled ? t("Launch at login enabled") : t("Launch at login disabled"),
+        enabled
+          ? t("settings.storage.launchLoginEnabled")
+          : t("settings.storage.launchLoginDisabled"),
       );
     } catch (e) {
       toast.error(String(e));
@@ -109,8 +111,8 @@ export function StorageTools({ testMailId = "" }: { testMailId?: string }) {
       await call("test_notification", { id: testMailId || null });
       toast.success(
         isDemo()
-          ? t("Demo mode does not send system notifications")
-          : t("Test notification submitted. Check Notification Center."),
+          ? t("settings.storage.demoModeNotSend")
+          : t("notification.test.submitted"),
       );
     } catch (error) {
       toast.error(String(error));
@@ -122,26 +124,24 @@ export function StorageTools({ testMailId = "" }: { testMailId?: string }) {
     <div className="storage-tools">
       <Card className="storage-checks-card">
         <CardHeader>
-          <CardTitle>{t("Background checks")}</CardTitle>
+          <CardTitle>{t("settings.storage.backgroundChecks")}</CardTitle>
           <CardDescription>
-            {t(
-              "IMAP checks in real time when possible, with this interval for catch-up checks and POP3.",
-            )}
+            {t("settings.storage.imapChecksRealTime")}
           </CardDescription>
           <CardAction className="self-center">
             <div className="settings-tool-row">
               <SelectField
                 className="settings-choice"
-                aria-label={t("Background check interval")}
+                aria-label={t("settings.storage.backgroundInterval")}
                 value={interval}
                 disabled={!ready || !!saving}
                 onValueChange={(value) => setInterval(Number(value))}
               >
                 {[1, 5, 10, 15, 30, 60].map((n) => (
                   <SelectOption key={n} value={n}>
-                    {t("Every ")}
+                    {t("settings.storage.every")}
                     {n}
-                    {t(" minutes")}
+                    {t("settings.storage.minutes")}
                   </SelectOption>
                 ))}
               </SelectField>
@@ -160,8 +160,12 @@ export function StorageTools({ testMailId = "" }: { testMailId?: string }) {
                 }
                 onClick={() => void save()}
               >
-                <ButtonLabel reserve={[t("Save"), t("Saving…")]}>
-                  {saving === "interval" ? t("Saving…") : t("Save")}
+                <ButtonLabel
+                  reserve={[t("common.action.save"), t("common.saving")]}
+                >
+                  {saving === "interval"
+                    ? t("common.saving")
+                    : t("common.action.save")}
                 </ButtonLabel>
               </Button>
             </div>
@@ -170,9 +174,9 @@ export function StorageTools({ testMailId = "" }: { testMailId?: string }) {
       </Card>
       <Card className="storage-notifications-card">
         <CardHeader>
-          <CardTitle>{t("Notifications & startup")}</CardTitle>
+          <CardTitle>{t("settings.storage.notificationsStartup")}</CardTitle>
           <CardDescription>
-            {t("Initial imports do not send notifications.")}
+            {t("settings.storage.initialImportsNotSend")}
           </CardDescription>
           <CardAction className="self-center">
             <Button
@@ -184,15 +188,15 @@ export function StorageTools({ testMailId = "" }: { testMailId?: string }) {
             >
               <ButtonLabel
                 reserve={[
-                  t("Test system notification"),
-                  t("Sending test notification…"),
+                  t("notification.test.title"),
+                  t("settings.storage.sendingTestNotification"),
                 ]}
                 reserveIcon
                 icon={testing && <LoaderCircle className="animate-spin" />}
               >
                 {testing
-                  ? t("Sending test notification…")
-                  : t("Test system notification")}
+                  ? t("settings.storage.sendingTestNotification")
+                  : t("notification.test.title")}
               </ButtonLabel>
             </Button>
           </CardAction>
@@ -200,7 +204,7 @@ export function StorageTools({ testMailId = "" }: { testMailId?: string }) {
         <CardContent className="flex flex-col gap-4">
           <div className="settings-tool-row justify-between">
             <Label htmlFor="new-mail-notifications">
-              {t("New mail notifications")}
+              {t("settings.storage.newMailNotifications")}
             </Label>
             <Switch
               id="new-mail-notifications"
@@ -214,7 +218,7 @@ export function StorageTools({ testMailId = "" }: { testMailId?: string }) {
           </div>
           <div className="settings-tool-row justify-between">
             <Label htmlFor="send-result-notifications">
-              {t("Send result notifications")}
+              {t("settings.storage.sendResultNotifications")}
             </Label>
             <Switch
               id="send-result-notifications"
@@ -229,16 +233,18 @@ export function StorageTools({ testMailId = "" }: { testMailId?: string }) {
           <Separator />
           <div className="settings-tool-row items-center justify-between gap-4">
             <div className="flex min-w-0 flex-col gap-1">
-              <Label htmlFor="auto-start">{t("Launch at login")}</Label>
+              <Label htmlFor="auto-start">
+                {t("settings.storage.launchLogin")}
+              </Label>
               <p
                 id="auto-start-description"
                 className="text-xs text-muted-foreground leading-relaxed"
               >
                 {desktop?.autoStartAvailable === false
-                  ? t("Launch at login requires the released app.")
+                  ? t("settings.storage.launchLoginRequiresReleased")
                   : isDemo()
-                    ? t("Demo mode does not change system login items.")
-                    : t("Starts in the background when you sign in.")}
+                    ? t("settings.storage.demoModeNotChange")
+                    : t("settings.storage.startsBackgroundSign")}
               </p>
             </div>
             <Switch

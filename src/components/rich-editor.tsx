@@ -124,11 +124,9 @@ export function RichEditor({
         class: "rich-body",
         style: composeCanvasCss(dark),
         role: "textbox",
-        "aria-label": t("Message body"),
+        "aria-label": t("common.messageBody"),
         "aria-multiline": "true",
-        "aria-placeholder": t(
-          "Write your email. You can type Markdown, insert tables or drop images.",
-        ),
+        "aria-placeholder": t("compose.editor.writeEmailUnableypeMarkdown"),
       },
       handleKeyDown: (_view, event) => {
         if (
@@ -160,9 +158,7 @@ export function RichEditor({
           files.length > 20 ||
           files.reduce((sum, file) => sum + file.size, 0) > 50 * 1024 * 1024
         ) {
-          toast.error(
-            t("Insert up to 20 images at a time, totaling no more than 50 MB"),
-          );
+          toast.error(t("compose.editor.insertImagesTimeTotaling"));
           return true;
         }
         void insertImages(() => Promise.all(files.map(readBodyImage)));
@@ -177,9 +173,7 @@ export function RichEditor({
           files.length > 20 ||
           files.reduce((sum, file) => sum + file.size, 0) > 50 * 1024 * 1024
         ) {
-          toast.error(
-            t("Insert up to 20 images at a time, totaling no more than 50 MB"),
-          );
+          toast.error(t("compose.editor.insertImagesTimeTotaling"));
           return true;
         }
         const pos = view.posAtCoords({
@@ -202,8 +196,8 @@ export function RichEditor({
     if (!native || isDemo()) {
       toast.info(
         isDemo() && native
-          ? t("Body image insertion is unavailable in sample mode.")
-          : t("Insert body images in the desktop app"),
+          ? t("compose.editor.bodyImageInsertionUnavailable")
+          : t("compose.editor.insertBodyImagesDesktop"),
       );
       return;
     }
@@ -254,7 +248,7 @@ export function RichEditor({
     } catch (error) {
       if (alive.current && !editor.isDestroyed)
         toast.error(
-          t("Body image not inserted: {value0}", { value0: String(error) }),
+          t("compose.editor.bodyImageNotInserted", { value0: String(error) }),
         );
     } finally {
       editor.off("transaction", map);
@@ -341,7 +335,7 @@ export function RichEditor({
                     type="button"
                     variant={repairOpen ? "secondary" : "ghost"}
                     size="icon-sm"
-                    aria-label={t("AI Assistant")}
+                    aria-label={t("compose.editor.aiAssistant")}
                     aria-expanded={repairOpen}
                     disabled={disabled || imageBusy || repairDisabled}
                     onClick={() => {
@@ -355,7 +349,9 @@ export function RichEditor({
                     <Sparkles />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>{t("AI Assistant")}</TooltipContent>
+                <TooltipContent>
+                  {t("compose.editor.aiAssistant")}
+                </TooltipContent>
               </Tooltip>
             )
           }
@@ -379,7 +375,7 @@ export function RichEditor({
                 multiple: true,
                 filters: [
                   {
-                    name: t("Body images"),
+                    name: t("compose.editor.bodyImages"),
                     extensions: ["png", "jpg", "jpeg", "gif", "webp"],
                   },
                 ],
@@ -419,7 +415,7 @@ export function RichEditor({
                 <div
                   className="compose-repair-panel p-4"
                   role="status"
-                  aria-label={t("Loading…")}
+                  aria-label={t("common.loading")}
                 >
                   <Skeleton className="h-4 w-24" />
                 </div>
@@ -446,11 +442,9 @@ export function RichEditor({
             }}
           >
             <DialogHeader>
-              <DialogTitle>{t("Insert link")}</DialogTitle>
+              <DialogTitle>{t("compose.editor.insertLink")}</DialogTitle>
               <DialogDescription>
-                {t(
-                  "Web and email addresses are supported. Leave blank to remove the current link.",
-                )}
+                {t("compose.editor.webEmailAddressesSupported")}
               </DialogDescription>
             </DialogHeader>
             <form
@@ -466,7 +460,7 @@ export function RichEditor({
                     )
                       throw new Error();
                   } catch {
-                    setLinkError(t("Enter a valid http, https or mailto link"));
+                    setLinkError(t("app.enterValidHttpHttps"));
                     return;
                   }
                 }
@@ -484,7 +478,7 @@ export function RichEditor({
               <FieldGroup>
                 <Field data-invalid={!!linkError}>
                   <FieldLabel htmlFor="rich-link-url">
-                    {t("Link address")}
+                    {t("compose.editor.linkAddress")}
                   </FieldLabel>
                   <Input
                     id="rich-link-url"
@@ -505,10 +499,10 @@ export function RichEditor({
                     variant="outline"
                     onClick={() => setLinkDialog(null)}
                   >
-                    {t("Cancel")}
+                    {t("common.cancel")}
                   </Button>
                   <Button type="submit" disabled={disabled}>
-                    {t("Save link")}
+                    {t("compose.editor.saveLink")}
                   </Button>
                 </DialogFooter>
               </FieldGroup>

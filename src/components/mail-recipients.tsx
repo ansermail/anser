@@ -92,14 +92,14 @@ export function RecipientAddressSummary({
           aria-expanded={expanded}
           aria-label={
             expanded
-              ? t("Collapse")
-              : t("Show {value0} more recipients", {
+              ? t("reader.recipients.collapse")
+              : t("reader.recipients.showMoreRecipients", {
                   value0: String(remaining),
                 })
           }
           onClick={() => setExpanded((current) => !current)}
         >
-          {expanded ? t("Collapse") : `+${remaining}`}
+          {expanded ? t("reader.recipients.collapse") : `+${remaining}`}
         </Button>
       )}
     </div>
@@ -121,9 +121,9 @@ export function MailRecipients({
   onAddContact?: (address: Address) => void;
 }) {
   const rows = [
-    { label: t("To: "), value: to?.trim() ?? "" },
-    { label: t("Cc: "), value: cc?.trim() ?? "" },
-    { label: t("Bcc: "), value: bcc?.trim() ?? "" },
+    { label: t("common.to"), value: to?.trim() ?? "" },
+    { label: t("common.cc"), value: cc?.trim() ?? "" },
+    { label: t("common.bcc"), value: bcc?.trim() ?? "" },
   ].filter((row) => row.value);
   if (!rows.length) return null;
   return (

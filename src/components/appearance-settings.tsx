@@ -16,7 +16,7 @@ export function AppearanceSettings({
 }: {
   theme: ReturnType<typeof useTheme>;
 }) {
-  const modeLabel = t("Appearance mode");
+  const modeLabel = t("appearance.mode");
 
   function selectSwatch(appearance: ThemeAppearance, palette: ThemePalette) {
     theme.setPalette(appearance, palette);
@@ -33,7 +33,7 @@ export function AppearanceSettings({
   return (
     <Card className="appearance-settings-card gap-4">
       <CardHeader>
-        <CardTitle>{t("Appearance")}</CardTitle>
+        <CardTitle>{t("appearance.appearance")}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -52,22 +52,22 @@ export function AppearanceSettings({
           >
             <ToggleGroupItem value="light">
               <Sun aria-hidden="true" />
-              {t("Light mode")}
+              {t("appearance.lightMode")}
             </ToggleGroupItem>
             <ToggleGroupItem value="dark">
               <Moon aria-hidden="true" />
-              {t("Dark mode")}
+              {t("appearance.darkMode")}
             </ToggleGroupItem>
             <ToggleGroupItem value="system">
               <Monitor aria-hidden="true" />
-              {t("Follow system")}
+              {t("appearance.followSystem")}
             </ToggleGroupItem>
           </ToggleGroup>
         </div>
         <div
           className="appearance-palette-grid"
           role="group"
-          aria-label={t("Color palettes")}
+          aria-label={t("appearance.colorPalettes")}
         >
           {themePalettes.map((palette) => {
             const lightSelected = theme.palettes.light === palette.id;
@@ -82,8 +82,8 @@ export function AppearanceSettings({
             const darkTitle = darkVariant
               ? `${baseName} · ${t(darkVariant)}`
               : baseName;
-            const lightLabel = t("Light: {value0}", { value0: lightTitle });
-            const darkLabel = t("Dark: {value0}", { value0: darkTitle });
+            const lightLabel = t("appearance.light", { value0: lightTitle });
+            const darkLabel = t("appearance.dark", { value0: darkTitle });
             return (
               <div
                 key={palette.id}
@@ -152,7 +152,7 @@ export function AppearanceSettings({
                   type="button"
                   variant="ghost"
                   className="appearance-palette-title"
-                  aria-label={t("Apply {value0} to both light and dark", {
+                  aria-label={t("appearance.applyLightDark", {
                     value0: baseName,
                   })}
                   onClick={() => selectFamily(palette.id)}

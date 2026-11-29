@@ -840,7 +840,7 @@ async fn test_notification(
     let store = state.store.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let language = store.interface_language()?;
-        let title = interface_language::text(&language, "Test system notification");
+        let title = interface_language::text(&language, "notification.test.title");
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         if let Some(id) = id.filter(|id| !id.is_empty()) {
             let mail = store.mail_metadata(&id)?;
@@ -848,10 +848,7 @@ async fn test_notification(
             notification_open::resolve(&store, &token)?;
             return notification_open::show(
                 title,
-                interface_language::text(
-                    &language,
-                    "Click this notification to open the email you were reading.",
-                ),
+                interface_language::text(&language, "notification.test.openMessage"),
                 &token,
             );
         }
@@ -860,10 +857,7 @@ async fn test_notification(
         notifications::show(
             &app,
             title,
-            interface_language::text(
-                &language,
-                "System notifications are working. New mail and send results will appear here.",
-            ),
+            interface_language::text(&language, "notification.test.confirmed"),
         )
     })
     .await
@@ -2510,21 +2504,21 @@ pub fn run() {
             let open_item = tauri::menu::MenuItem::with_id(
                 app,
                 "tray-open",
-                interface_language::text(&language, "Open Anser"),
+                interface_language::text(&language, "app.tray.open"),
                 true,
                 None::<&str>,
             )?;
             let sync_item = tauri::menu::MenuItem::with_id(
                 app,
                 "tray-sync",
-                interface_language::text(&language, "Check for new mail now"),
+                interface_language::text(&language, "app.tray.checkMail"),
                 true,
                 None::<&str>,
             )?;
             let quiet_item = tauri::menu::CheckMenuItem::with_id(
                 app,
                 "tray-quiet",
-                interface_language::text(&language, "Pause new mail notifications"),
+                interface_language::text(&language, "app.tray.pauseMail"),
                 true,
                 store
                     .preferences()
@@ -2535,7 +2529,7 @@ pub fn run() {
             let quit_item = tauri::menu::MenuItem::with_id(
                 app,
                 "tray-quit",
-                interface_language::text(&language, "Quit Anser"),
+                interface_language::text(&language, "app.tray.quit"),
                 true,
                 None::<&str>,
             )?;
@@ -2550,7 +2544,7 @@ pub fn run() {
             // The macOS status item already shows the unread count in its title.
             #[cfg(not(target_os = "macos"))]
             let tray_builder =
-                tray_builder.tooltip(interface_language::text(&language, "Anser · Click to open"));
+                tray_builder.tooltip(interface_language::text(&language, "app.tray.tooltip"));
             let tray = tray_builder
                 .icon(app.default_window_icon().unwrap().clone())
                 .menu(&tray_menu)

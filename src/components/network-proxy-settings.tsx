@@ -38,7 +38,7 @@ import type { NetworkProxy, Preferences } from "@/lib/types";
 
 const emptyProxy: NetworkProxy = {
   get name() {
-    return t("Local proxy");
+    return t("settings.proxy.localProxy");
   },
   kind: "socks5",
   host: "127.0.0.1",
@@ -90,8 +90,8 @@ export function NetworkProxySettings() {
       setPassword("");
       toast.success(
         next
-          ? t("Proxy saved. New connections use it immediately.")
-          : t("Proxy disabled"),
+          ? t("settings.proxy.savedNewConnectionsImmediately")
+          : t("settings.proxy.disabled"),
       );
     } catch (error) {
       toast.error(String(error));
@@ -104,16 +104,14 @@ export function NetworkProxySettings() {
     <>
       <Card className="network-proxy-card">
         <CardHeader>
-          <CardTitle>{t("Network proxy")}</CardTitle>
+          <CardTitle>{t("settings.proxy.networkProxy")}</CardTitle>
           <CardDescription>
-            {t(
-              "One proxy covers incoming and outgoing mail, message resources, model requests and OAuth tokens.",
-            )}
+            {t("settings.proxy.oneProxyCoversIncoming")}
           </CardDescription>
           <CardAction>
             <Switch
               ref={trigger}
-              aria-label={t("Enable network proxy")}
+              aria-label={t("settings.proxy.enableNetworkProxy")}
               checked={!!proxy}
               disabled={!ready || busy}
               onCheckedChange={(enabled) => {
@@ -151,13 +149,13 @@ export function NetworkProxySettings() {
                   setOpen(true);
                 }}
               >
-                {t("Edit proxy")}
+                {t("settings.proxy.editProxy")}
               </Button>
             </>
           ) : (
             ready && (
               <p className="text-sm text-muted-foreground">
-                {t("Using a direct connection.")}
+                {t("settings.proxy.directConnection")}
               </p>
             )
           )}
@@ -181,12 +179,12 @@ export function NetworkProxySettings() {
         >
           <DialogHeader className="shrink-0 border-b px-6 py-4 pr-12">
             <DialogTitle>
-              {proxy ? t("Edit proxy") : t("Configure proxy")}
+              {proxy
+                ? t("settings.proxy.editProxy")
+                : t("settings.proxy.configureProxy")}
             </DialogTitle>
             <DialogDescription className="sr-only">
-              {t(
-                "Enter the local address and port provided by your proxy software.",
-              )}
+              {t("settings.proxy.enterLocalAddressPort")}
             </DialogDescription>
           </DialogHeader>
           <form
@@ -215,7 +213,7 @@ export function NetworkProxySettings() {
                 <FieldGroup className="settings-proxy-fields">
                   <Field data-invalid={validated && missingName}>
                     <FieldLabel htmlFor="proxy-name">
-                      {t("Proxy name")}
+                      {t("settings.proxy.name")}
                     </FieldLabel>
                     <Input
                       id="proxy-name"
@@ -234,12 +232,12 @@ export function NetworkProxySettings() {
                     />
                     {validated && missingName && (
                       <FieldError id="proxy-name-error">
-                        {t("Enter a proxy name.")}
+                        {t("settings.proxy.enterProxyName")}
                       </FieldError>
                     )}
                   </Field>
                   <Field>
-                    <FieldLabel>{t("Type")}</FieldLabel>
+                    <FieldLabel>{t("common.type")}</FieldLabel>
                     <ToggleGroup
                       type="single"
                       variant="outline"
@@ -251,7 +249,7 @@ export function NetworkProxySettings() {
                             kind: kind as NetworkProxy["kind"],
                           });
                       }}
-                      aria-label={t("Proxy type")}
+                      aria-label={t("settings.proxy.type")}
                     >
                       <ToggleGroupItem value="socks5">SOCKS5</ToggleGroupItem>
                       <ToggleGroupItem value="http">HTTP</ToggleGroupItem>
@@ -260,7 +258,7 @@ export function NetworkProxySettings() {
                   </Field>
                   <Field data-invalid={validated && missingHost}>
                     <FieldLabel htmlFor="proxy-host">
-                      {t("Server address")}
+                      {t("settings.proxy.serverAddress")}
                     </FieldLabel>
                     <Input
                       id="proxy-host"
@@ -279,12 +277,14 @@ export function NetworkProxySettings() {
                     />
                     {validated && missingHost && (
                       <FieldError id="proxy-host-error">
-                        {t("Enter a server address.")}
+                        {t("settings.proxy.enterServerAddress")}
                       </FieldError>
                     )}
                   </Field>
                   <Field data-invalid={validated && invalidPort}>
-                    <FieldLabel htmlFor="proxy-port">{t("Port")}</FieldLabel>
+                    <FieldLabel htmlFor="proxy-port">
+                      {t("account.editor.port")}
+                    </FieldLabel>
                     <Input
                       id="proxy-port"
                       ref={portInput}
@@ -306,18 +306,18 @@ export function NetworkProxySettings() {
                     />
                     {validated && invalidPort && (
                       <FieldError id="proxy-port-error">
-                        {t("Enter a port from 1 to 65535.")}
+                        {t("settings.proxy.enterPort")}
                       </FieldError>
                     )}
                   </Field>
                   <FieldSet className="settings-proxy-auth">
                     <FieldLegend variant="label">
-                      {t("Authentication")}
+                      {t("account.editor.authentication")}
                     </FieldLegend>
                     <FieldGroup className="settings-proxy-fields">
                       <Field>
                         <FieldLabel htmlFor="proxy-username">
-                          {t("Username (optional)")}
+                          {t("settings.proxy.usernameOptional")}
                         </FieldLabel>
                         <Input
                           id="proxy-username"
@@ -330,7 +330,7 @@ export function NetworkProxySettings() {
                       </Field>
                       <Field>
                         <FieldLabel htmlFor="proxy-password">
-                          {t("Password (optional)")}
+                          {t("settings.proxy.passwordOptional")}
                         </FieldLabel>
                         <PasswordInput
                           id="proxy-password"
@@ -340,14 +340,14 @@ export function NetworkProxySettings() {
                           onChange={(event) => setPassword(event.target.value)}
                           placeholder={
                             proxy
-                              ? t("Leave blank to keep the current password")
+                              ? t("account.editor.leaveBlankKeepCurrent")
                               : ""
                           }
                         />
                       </Field>
                     </FieldGroup>
                     <FieldDescription id="proxy-password-hint">
-                      {t("Passwords are stored in the local credential vault.")}
+                      {t("settings.proxy.passwordsStoredLocalCredential")}
                     </FieldDescription>
                   </FieldSet>
                   <Field className="settings-proxy-fallback">
@@ -364,13 +364,11 @@ export function NetworkProxySettings() {
                         }
                       />
                       <FieldLabel htmlFor="proxy-fallback">
-                        {t("Connect directly if proxy connection fails")}
+                        {t("settings.proxy.connectDirectlyIfProxy")}
                       </FieldLabel>
                     </Field>
                     <FieldDescription id="proxy-fallback-hint">
-                      {t(
-                        "Fallback is limited to proxy connection or tunnel setup failures. Messages with an uncertain send result are never resent automatically.",
-                      )}
+                      {t("settings.proxy.fallbackLimitedProxyConnection")}
                     </FieldDescription>
                   </Field>
                 </FieldGroup>
@@ -383,11 +381,13 @@ export function NetworkProxySettings() {
                 onClick={() => setOpen(false)}
                 disabled={busy}
               >
-                {t("Cancel")}
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={busy} aria-busy={busy}>
-                <ButtonLabel reserve={[t("Save"), t("Saving…")]}>
-                  {busy ? t("Saving…") : t("Save")}
+                <ButtonLabel
+                  reserve={[t("common.action.save"), t("common.saving")]}
+                >
+                  {busy ? t("common.saving") : t("common.action.save")}
                 </ButtonLabel>
               </Button>
             </DialogFooter>

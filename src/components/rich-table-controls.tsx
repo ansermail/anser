@@ -51,20 +51,20 @@ export function TableOperations({
   const Separator = context ? ContextMenuSeparator : DropdownMenuSeparator;
   const operations = [
     [
-      ["Insert row above", "addRowBefore"],
-      ["Insert row below", "addRowAfter"],
-      ["Delete row", "deleteRow"],
+      ["compose.table.insertRowAbove", "addRowBefore"],
+      ["compose.table.insertRowBelow", "addRowAfter"],
+      ["compose.table.deleteRow", "deleteRow"],
     ],
     [
-      ["Insert column left", "addColumnBefore"],
-      ["Insert column right", "addColumnAfter"],
-      ["Delete column", "deleteColumn"],
+      ["compose.table.insertColumnLeft", "addColumnBefore"],
+      ["compose.table.insertColumnRight", "addColumnAfter"],
+      ["compose.table.deleteColumn", "deleteColumn"],
     ],
     [
-      ["Merge cells", "mergeCells"],
-      ["Split cell", "splitCell"],
-      ["Toggle header row", "toggleHeaderRow"],
-      ["Toggle header column", "toggleHeaderColumn"],
+      ["compose.table.mergeCells", "mergeCells"],
+      ["compose.table.splitCell", "splitCell"],
+      ["compose.table.toggleHeaderRow", "toggleHeaderRow"],
+      ["compose.table.toggleHeaderColumn", "toggleHeaderColumn"],
     ],
   ] as const;
   const dimensions = currentTableDimensions(editor);
@@ -90,20 +90,20 @@ export function TableOperations({
     <>
       <Separator />
       <Item disabled={!dimensions} onSelect={onResize}>
-        {t("Table dimensions…")}
+        {t("compose.table.dimensions")}
       </Item>
       <Item
         disabled={!dimensions || (!dimensions.column && !dimensions.row)}
         onSelect={() => resizeTable(editor, { column: null, row: null })}
       >
-        {t("Reset column width and row height")}
+        {t("compose.table.resetColumnWidthRow")}
       </Item>
       <Item
         variant="destructive"
         disabled={!editor.can().deleteTable()}
         onSelect={() => editor.chain().focus().deleteTable().run()}
       >
-        {t("Delete table")}
+        {t("compose.table.deleteTable")}
       </Item>
     </>
   );
@@ -138,7 +138,7 @@ export function RichTableMenu({
   const [grid, setGrid] = useState({ rows: 0, cols: 0 });
   const setSize = (rows: number, cols: number) => setGrid({ rows, cols });
   const gridLabel = (rows: number, cols: number) =>
-    t("Insert {rows} rows × {columns} columns", { rows, columns: cols });
+    t("compose.table.insertRowsColumns", { rows, columns: cols });
   return (
     <DropdownMenu modal={false} onOpenChange={() => setSize(0, 0)}>
       <Tooltip>
@@ -148,14 +148,14 @@ export function RichTableMenu({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={t("Table")}
+              aria-label={t("compose.table.table")}
               disabled={disabled}
             >
               <Table2 />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent>{t("Table")}</TooltipContent>
+        <TooltipContent>{t("compose.table.table")}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent
         className="rich-format-menu rich-table-menu"
@@ -176,10 +176,12 @@ export function RichTableMenu({
           <div
             className="px-2 py-1.5"
             role="group"
-            aria-label={t("Insert table")}
+            aria-label={t("compose.table.insertTable")}
           >
             <div className="mb-1.5 text-xs text-muted-foreground">
-              {grid.rows ? gridLabel(grid.rows, grid.cols) : t("Insert table")}
+              {grid.rows
+                ? gridLabel(grid.rows, grid.cols)
+                : t("compose.table.insertTable")}
             </div>
             <div className="rich-table-grid grid grid-cols-8 gap-1">
               {Array.from({ length: 48 }, (_, index) => {
@@ -214,7 +216,7 @@ export function RichTableMenu({
           </div>
         )}
         <DropdownMenuItem disabled={inside} onSelect={() => onDialog("insert")}>
-          {t("Custom table…")}
+          {t("compose.table.customTable")}
         </DropdownMenuItem>
         <TableOperations editor={editor} onResize={() => onDialog("resize")} />
       </DropdownMenuContent>
@@ -242,7 +244,9 @@ export function RichTableDialog({
   const [cols, setCols] = useState("3");
   const [header, setHeader] = useState(true);
   const [error, setError] = useState("");
-  const title = inserting ? t("Custom table") : t("Table dimensions");
+  const title = inserting
+    ? t("compose.table.customTitle")
+    : t("compose.table.tableDimensions");
   function apply(reset = false) {
     if (
       disabled ||
@@ -250,11 +254,7 @@ export function RichTableDialog({
       editor.state.doc !== target.doc ||
       !editor.state.selection.eq(target.selection)
     ) {
-      setError(
-        t(
-          "The selection changed. Close this dialog and select the table again.",
-        ),
-      );
+      setError(t("compose.table.selectionChangedCloseDialog"));
       return;
     }
     if (inserting) {
@@ -314,10 +314,8 @@ export function RichTableDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             {inserting
-              ? t("Choose up to 20 rows and 12 columns.")
-              : t(
-                  "Leave a dimension blank to let it size automatically. Content can make rows taller.",
-                )}
+              ? t("compose.table.chooseRowsColumns")
+              : t("compose.table.leaveDimensionBlankLet")}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -331,14 +329,14 @@ export function RichTableDialog({
               ? [
                   {
                     id: "rows",
-                    label: t("Rows"),
+                    label: t("compose.table.rows"),
                     bounds: [1, 20],
                     value: rows,
                     change: setRows,
                   },
                   {
                     id: "cols",
-                    label: t("Columns"),
+                    label: t("compose.table.columns"),
                     bounds: [1, 12],
                     value: cols,
                     change: setCols,
@@ -347,21 +345,21 @@ export function RichTableDialog({
               : [
                   {
                     id: "width",
-                    label: t("Table width (px)"),
+                    label: t("compose.table.widthPx"),
                     bounds: tableDimensions.width,
                     value: width,
                     change: setWidth,
                   },
                   {
                     id: "column",
-                    label: t("Column width (px)"),
+                    label: t("compose.table.columnWidthPx"),
                     bounds: tableDimensions.column,
                     value: column,
                     change: setColumn,
                   },
                   {
                     id: "row",
-                    label: t("Row height (px)"),
+                    label: t("compose.table.rowHeightPx"),
                     bounds: tableDimensions.row,
                     value: row,
                     change: setRow,
@@ -382,8 +380,8 @@ export function RichTableDialog({
                     inserting
                       ? undefined
                       : id === "width"
-                        ? t("Automatic (100%)")
-                        : t("Automatic")
+                        ? t("compose.table.automatic")
+                        : t("compose.table.automaticSize")
                   }
                   value={value}
                   onChange={(event) => change(event.target.value)}
@@ -399,7 +397,7 @@ export function RichTableDialog({
                   disabled={disabled}
                 />
                 <FieldLabel htmlFor="rich-table-header">
-                  {t("Include header row")}
+                  {t("compose.table.includeHeaderRow")}
                 </FieldLabel>
               </Field>
             )}
@@ -412,11 +410,11 @@ export function RichTableDialog({
                   disabled={disabled}
                   onClick={() => apply(true)}
                 >
-                  {t("Restore default dimensions")}
+                  {t("compose.table.restoreDefaultDimensions")}
                 </Button>
               )}
               <Button type="submit" disabled={disabled}>
-                {inserting ? t("Insert table") : t("Apply")}
+                {inserting ? t("compose.table.insertTable") : t("common.apply")}
               </Button>
             </DialogFooter>
           </FieldGroup>

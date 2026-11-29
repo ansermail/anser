@@ -29,18 +29,18 @@ export type WorkItem = {
 
 export function workStatus(status: WorkStatus) {
   return {
-    todo: t("Not started"),
-    doing: t("In progress"),
-    waiting: t("Waiting for reply"),
-    done: t("Completed"),
+    todo: t("workbench.item.notStarted"),
+    doing: t("workbench.item.progress"),
+    waiting: t("workbench.item.waitingReply"),
+    done: t("common.completed"),
   }[status];
 }
 
 export function workPriority(priority: WorkPriority) {
   return {
-    low: t("Low priority"),
-    normal: t("Normal priority"),
-    high: t("High priority"),
+    low: t("workbench.item.lowPriority"),
+    normal: t("workbench.item.normalPriority"),
+    high: t("workbench.item.highPriority"),
   }[priority];
 }
 
@@ -106,13 +106,25 @@ export function totals(items: WorkItem[]) {
 }
 
 export const workQuadrants = [
-  { important: true, urgent: true, label: () => t("Important and urgent") },
-  { important: true, urgent: false, label: () => t("Important, not urgent") },
-  { important: false, urgent: true, label: () => t("Urgent, not important") },
+  {
+    important: true,
+    urgent: true,
+    label: () => t("workbench.item.importantUrgent"),
+  },
+  {
+    important: true,
+    urgent: false,
+    label: () => t("workbench.item.importantNotUrgent"),
+  },
+  {
+    important: false,
+    urgent: true,
+    label: () => t("workbench.item.urgentNotImportant"),
+  },
   {
     important: false,
     urgent: false,
-    label: () => t("Neither important nor urgent"),
+    label: () => t("workbench.item.neitherImportantNorUrgent"),
   },
 ];
 

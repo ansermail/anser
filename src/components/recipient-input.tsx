@@ -74,7 +74,9 @@ export function RecipientInput({
             autoCorrect="off"
             autoCapitalize="none"
             spellCheck={false}
-            placeholder={t("Separate multiple addresses with commas")}
+            placeholder={t(
+              "compose.recipients.separateMultipleAddressesCommas",
+            )}
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={open && options.length > 0}
@@ -122,7 +124,7 @@ export function RecipientInput({
         }}
       >
         <Command
-          label={t("Recipient suggestions")}
+          label={t("compose.recipients.recipientSuggestions")}
           shouldFilter={false}
           value={options[Math.min(active, options.length - 1)]?.email}
           onValueChange={(email) => {

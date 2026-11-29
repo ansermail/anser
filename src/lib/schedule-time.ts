@@ -25,6 +25,6 @@ export function normalizeScheduledTime(value: string, now = Date.now()) {
 export function scheduledIso(value: string) {
   const date = new Date(value);
   if (!isScheduledTimeInFuture(value))
-    throw new Error(t("Choose a future send time"));
+    throw new Error(t("outbox.schedule.chooseFutureSendTime"));
   return date.toISOString();
 }

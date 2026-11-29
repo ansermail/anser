@@ -215,7 +215,7 @@ export function useMailSummary(
       if (!text) {
         setState({
           kind: "error",
-          message: t("There is no text to summarize."),
+          message: t("reader.summary.noTextSummarize"),
         });
         return;
       }
@@ -258,12 +258,12 @@ export function useMailSummary(
   const expanded = ["open", "error", "missing"].includes(state.kind);
   const action =
     state.kind === "loading"
-      ? t("Cancel summary")
+      ? t("reader.summary.cancelSummary")
       : expanded
-        ? t("Hide summary")
+        ? t("reader.summary.hideSummary")
         : state.kind === "collapsed"
-          ? t("Show summary")
-          : t("Summarize email");
+          ? t("reader.summary.showSummary")
+          : t("reader.summary.summarizeEmail");
   const trigger = (ready: boolean) => (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -307,7 +307,9 @@ export function useMailSummary(
           }
         }}
         aria-label={
-          state.kind === "loading" ? t("Cancel summary") : t("Show summary")
+          state.kind === "loading"
+            ? t("reader.summary.cancelSummary")
+            : t("reader.summary.showSummary")
         }
       >
         {state.kind === "loading" ? (
@@ -317,24 +319,29 @@ export function useMailSummary(
         )}
         {state.kind === "loading" ? (
           <>
-            <span role="status">{t("Summarizing email…")}</span>
-            <span className="mail-status-action">{t("Cancel")}</span>
+            <span role="status">{t("reader.summary.summarizingEmail")}</span>
+            <span className="mail-status-action">{t("common.cancel")}</span>
           </>
         ) : (
-          t("Email summary")
+          t("reader.summary.emailSummary")
         )}
       </Button>
     );
   } else if (state.kind === "error" || state.kind === "missing") {
     overlay = (
-      <Card className="mail-summary-result" aria-label={t("Email summary")}>
+      <Card
+        className="mail-summary-result"
+        aria-label={t("reader.summary.emailSummary")}
+      >
         <CardHeader className="mail-summary-header">
           <Sparkles className="size-4" aria-hidden />
-          <CardTitle className="flex-1 text-xs">{t("Email summary")}</CardTitle>
+          <CardTitle className="flex-1 text-xs">
+            {t("reader.summary.emailSummary")}
+          </CardTitle>
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label={t("Close")}
+            aria-label={t("common.close")}
             onClick={close}
           >
             <X />
@@ -343,7 +350,7 @@ export function useMailSummary(
         <CardContent className="space-y-3 px-3.5 pb-3">
           <p role="alert" className="break-words">
             {state.kind === "missing"
-              ? t("Set up a model to use mail AI.")
+              ? t("reader.summary.setModelMailAi")
               : state.message}
           </p>
           <div className="flex flex-wrap gap-2">
@@ -353,11 +360,11 @@ export function useMailSummary(
                 variant="outline"
                 onClick={() =>
                   void openMailAiSettings().catch(() =>
-                    toast.error(t("Could not open AI settings.")),
+                    toast.error(t("reader.summary.openAiSettingsFailed")),
                   )
                 }
               >
-                {t("Open AI settings")}
+                {t("reader.summary.openAiSettings")}
               </Button>
             ) : (
               <Button
@@ -368,7 +375,7 @@ export function useMailSummary(
                   void start();
                 }}
               >
-                {t("Retry")}
+                {t("common.retry")}
               </Button>
             )}
           </div>
@@ -378,16 +385,21 @@ export function useMailSummary(
   } else if (state.kind === "open") {
     const { conclusion, points, reminders = [] } = state.summary;
     overlay = (
-      <Card className="mail-summary-result" aria-label={t("Email summary")}>
+      <Card
+        className="mail-summary-result"
+        aria-label={t("reader.summary.emailSummary")}
+      >
         <CardHeader className="mail-summary-header">
           <Sparkles className="size-4" aria-hidden />
-          <CardTitle className="flex-1 text-xs">{t("Email summary")}</CardTitle>
+          <CardTitle className="flex-1 text-xs">
+            {t("reader.summary.emailSummary")}
+          </CardTitle>
           <Button
             ref={overlayButton}
             size="icon-sm"
             variant="ghost"
-            title={t("Collapse summary")}
-            aria-label={t("Collapse summary")}
+            title={t("reader.summary.collapseSummary")}
+            aria-label={t("reader.summary.collapseSummary")}
             onClick={() => {
               restoreFocus.current = true;
               setState({ ...state, kind: "collapsed" });
@@ -398,7 +410,7 @@ export function useMailSummary(
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label={t("Close")}
+            aria-label={t("common.close")}
             onClick={close}
           >
             <X />
@@ -410,7 +422,10 @@ export function useMailSummary(
           className="mail-summary-scroll"
           data-more-content={moreContent}
           viewportRef={setSummaryViewport}
-          viewportProps={{ tabIndex: 0, "aria-label": t("Email summary") }}
+          viewportProps={{
+            tabIndex: 0,
+            "aria-label": t("reader.summary.emailSummary"),
+          }}
         >
           <CardContent className="flex flex-col gap-2.5 px-3 py-2.5 break-words select-text">
             <p className="leading-relaxed font-medium">{conclusion}</p>
@@ -423,7 +438,9 @@ export function useMailSummary(
             )}
             {!!reminders.length && (
               <div className="mail-summary-dates pt-1">
-                <p className="font-medium">{t("Email reminders")}</p>
+                <p className="font-medium">
+                  {t("reader.summary.emailReminders")}
+                </p>
                 <ul className="mt-1.5 flex flex-col gap-2 leading-relaxed">
                   {reminders.map((reminder, i) => {
                     const instant =
@@ -472,8 +489,8 @@ export function useMailSummary(
                             size="icon-sm"
                             variant="ghost"
                             className="shrink-0"
-                            title={t("Add to calendar")}
-                            aria-label={t("Add to calendar")}
+                            title={t("reader.summary.addCalendar")}
+                            aria-label={t("reader.summary.addCalendar")}
                             onClick={() =>
                               onAddWorkItem({
                                 ...newWorkItem(date),
@@ -508,13 +525,13 @@ export function useMailSummary(
                   ...reminders.map((reminder) => reminder.evidence),
                 ].join("\n"),
               ).then((copied) => {
-                if (copied) toast.success(t("Summary copied"));
-                else toast.error(t("Could not copy summary."));
+                if (copied) toast.success(t("reader.summary.copied"));
+                else toast.error(t("reader.summary.copySummaryFailed"));
               })
             }
           >
             <Copy />
-            {t("Copy summary")}
+            {t("workbench.report.copySummary")}
           </Button>
         </CardFooter>
       </Card>

@@ -29,9 +29,7 @@ export function MailAttachmentNotice({ reported }: { reported: boolean }) {
     <Alert className="mail-attachment-notice flex items-center gap-2.5 py-2.5 [&>svg]:static [&>svg]:shrink-0 [&>svg+div]:translate-y-0 [&>svg~*]:pl-0">
       <FileText className="size-4 text-muted-foreground" aria-hidden="true" />
       <AlertDescription>
-        {t(
-          "This message reports attachments, but no separate files are available. Inline images appear in the message body.",
-        )}
+        {t("reader.attachments.messageReportsAttachmentsBut")}
       </AlertDescription>
     </Alert>
   );
@@ -113,11 +111,7 @@ export function MailAttachments({
   ) {
     if (pending[index]) return;
     if (action === "preview" && ((!native && !onPreview) || demo)) {
-      toast.info(
-        t(
-          "Preview real attachments in a local application from the desktop app",
-        ),
-      );
+      toast.info(t("reader.attachments.previewRealAttachmentsLocal"));
       return;
     }
     setPending((p) => ({ ...p, [index]: action }));
@@ -138,7 +132,10 @@ export function MailAttachments({
   }
   if (!attachments.length) return null;
   return (
-    <div className="attachment-list" aria-label={t("Message attachments")}>
+    <div
+      className="attachment-list"
+      aria-label={t("reader.attachments.messageAttachments")}
+    >
       {attachments.map((attachment) => {
         const extension = /\.[^./\\\s]{1,12}$/.exec(attachment.name);
         const Icon = attachment.mime.startsWith("image/")
@@ -159,12 +156,12 @@ export function MailAttachments({
               className="attachment-preview"
               title={
                 attachment.error ||
-                t("Open {value0} in the default application", {
+                t("reader.attachments.openDefaultApplication", {
                   value0: attachment.name,
                 })
               }
               disabled={disabled}
-              aria-label={t("Preview attachment {value0}", {
+              aria-label={t("reader.attachments.previewAttachment", {
                 value0: attachment.name,
               })}
               onClick={() =>
@@ -192,14 +189,16 @@ export function MailAttachments({
                   <span className="attachment-progress" role="status">
                     <Skeleton className="h-2 w-6" />
                     <small>
-                      {busy === "preview" ? t("Opening…") : t("Saving…")}
+                      {busy === "preview"
+                        ? t("reader.attachments.opening")
+                        : t("common.saving")}
                     </small>
                   </span>
                 ) : (
                   <small>
                     {attachment.error
-                      ? t("Attachment encoding error")
-                      : t("{value0} · Click to preview", {
+                      ? t("reader.attachments.attachmentEncodingError")
+                      : t("reader.attachments.clickPreview", {
                           value0: formatSize(attachment.size),
                         })}
                   </small>
@@ -210,9 +209,9 @@ export function MailAttachments({
               variant="ghost"
               size="icon-sm"
               className="attachment-download"
-              title={attachment.error || t("Save attachment as")}
+              title={attachment.error || t("reader.attachments.saveAttachment")}
               disabled={disabled}
-              aria-label={t("Download attachment {value0}", {
+              aria-label={t("reader.attachments.downloadAttachment", {
                 value0: attachment.name,
               })}
               onClick={() =>

@@ -42,46 +42,46 @@ export type DirectoryOperation = {
 };
 const statuses = {
   get queued() {
-    return t("Waiting to copy");
+    return t("server.copy.waitingCopy");
   },
   get preparing() {
-    return t("Checking source");
+    return t("rules.execution.checkingSource");
   },
   get submitted() {
-    return t("Submitted");
+    return t("server.copy.submitted");
   },
   get confirmed() {
-    return t("Destination verification pending");
+    return t("server.copy.destinationVerificationPending");
   },
   get verifying() {
-    return t("Checking destination");
+    return t("server.copy.checkingDestination");
   },
   get completed() {
-    return t("Copy completed");
+    return t("server.copy.completed");
   },
   get uncertain() {
-    return t("Result unconfirmed");
+    return t("common.resultUnconfirmed");
   },
   get blocked() {
-    return t("Needs attention");
+    return t("common.needsAttention");
   },
   get cancelled() {
-    return t("Canceled");
+    return t("common.canceled");
   },
   get cleanup_pending() {
-    return t("Move completion pending");
+    return t("server.copy.moveCompletionPending");
   },
   get cleanup_running() {
-    return t("Checking both copies");
+    return t("server.copy.checkingCopies");
   },
   get cleanup_submitted() {
-    return t("Removing source");
+    return t("server.copy.removingSource");
   },
   get cleanup_uncertain() {
-    return t("Source result unconfirmed");
+    return t("server.copy.sourceResultUnconfirmed");
   },
   get cleanup_blocked() {
-    return t("Source not removed");
+    return t("server.copy.sourceNotRemoved");
   },
 };
 export function DirectoryOperationsPanel({
@@ -157,14 +157,8 @@ export function DirectoryOperationsPanel({
     >
       <Card>
         <TaskPanelHeader
-          title={t("Server folder operations")}
-          description={
-            <>
-              {t(
-                "Review the progress and results of server copies and moves. If the result is unclear, check the destination before continuing.",
-              )}
-            </>
-          }
+          title={t("server.copy.serverFolderOperations")}
+          description={<>{t("server.copy.reviewProgressResultsServer")}</>}
           onRefresh={() => reload.current()}
         />
         <CollapsibleContent asChild>
@@ -172,14 +166,14 @@ export function DirectoryOperationsPanel({
             {(loadError || error) && (
               <Alert variant="destructive">
                 <AlertCircle />
-                <AlertTitle>{t("Operation incomplete")}</AlertTitle>
+                <AlertTitle>{t("server.copy.operationIncomplete")}</AlertTitle>
                 <AlertDescription>{error || loadError}</AlertDescription>
               </Alert>
             )}
             {(items || !loadError) && (
               <TaskDataTable
                 loadingLabel={
-                  !items ? t("Loading folder operations") : undefined
+                  !items ? t("server.copy.loadingFolderOperations") : undefined
                 }
                 actionsWidth={12}
                 columnWidths={{
@@ -191,8 +185,8 @@ export function DirectoryOperationsPanel({
                   status: 8,
                   reason: 6,
                 }}
-                label={t("Server folder tasks")}
-                empty={t("No server folder operations.")}
+                label={t("server.copy.serverFolderTasks")}
+                empty={t("server.copy.noServerFolderOperations")}
                 fields={[
                   "task",
                   "account",
@@ -212,33 +206,35 @@ export function DirectoryOperationsPanel({
                   const cancel = ["queued", "blocked"].includes(item.status);
                   const statusText =
                     item.kind === "move" && item.status === "completed"
-                      ? t("Move completed")
+                      ? t("server.copy.moveCompleted")
                       : item.kind === "move" && item.status === "queued"
-                        ? t("Waiting to move")
+                        ? t("server.copy.waitingMove")
                         : statuses[item.status];
                   const details = [
                     item.error,
                     item.receiptOrigin === "observed" &&
                       item.status === "completed" &&
-                      t(
-                        "Destination full content and source verified read-only",
-                      ),
+                      t("server.copy.destinationFullContentSource"),
                     item.strategy === "copy-delete" &&
-                      t(
-                        "Compatible move · Verify destination before removing source",
-                      ),
+                      t("server.copy.compatibleMoveVerifyDestination"),
                   ].filter((text): text is string => !!text);
                   return {
                     id: item.id,
                     task: (
-                      <TaskCellText text={item.subject || t("(No subject)")} />
+                      <TaskCellText
+                        text={item.subject || t("outbox.noSubject")}
+                      />
                     ),
                     account: item.accountEmail && (
                       <TaskCellText text={item.accountEmail} />
                     ),
                     operation: (
                       <TaskCellText
-                        text={item.kind === "move" ? t("Move") : t("Copy")}
+                        text={
+                          item.kind === "move"
+                            ? t("common.move")
+                            : t("common.copy")
+                        }
                       />
                     ),
                     folder: item.folder && <TaskCellText text={item.folder} />,
@@ -273,7 +269,7 @@ export function DirectoryOperationsPanel({
                               disabled={!!busy}
                               onClick={() => void action(item.id, "retry")}
                             >
-                              {t("Retry")}
+                              {t("common.retry")}
                             </Button>
                           )}
                           {verify && (
@@ -283,7 +279,7 @@ export function DirectoryOperationsPanel({
                               disabled={!!busy}
                               onClick={() => void action(item.id, "verify")}
                             >
-                              {t("Verify read-only")}
+                              {t("server.copy.verifyRead")}
                             </Button>
                           )}
                           {item.kind === "move" &&
@@ -302,7 +298,7 @@ export function DirectoryOperationsPanel({
                                   void action(item.id, "continue_move")
                                 }
                               >
-                                {t("Continue source removal")}
+                                {t("server.copy.continueSourceRemoval")}
                               </Button>
                             )}
                           {cancel && (
@@ -312,7 +308,7 @@ export function DirectoryOperationsPanel({
                               disabled={!!busy}
                               onClick={() => void action(item.id, "cancel")}
                             >
-                              {t("Cancel task")}
+                              {t("server.copy.cancelTask")}
                             </Button>
                           )}
                         </div>

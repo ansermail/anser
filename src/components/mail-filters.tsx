@@ -63,8 +63,8 @@ export function MailFilters({
         <Button
           variant={active ? "secondary" : "ghost"}
           size="icon-lg"
-          aria-label={t("Filter mail")}
-          title={active ? t("Filter mail (active)") : t("Filter mail")}
+          aria-label={t("mail.filter.mail")}
+          title={active ? t("mail.filter.mailActive") : t("mail.filter.mail")}
         >
           <SlidersHorizontal />
         </Button>
@@ -76,14 +76,16 @@ export function MailFilters({
       >
         <FieldGroup className="gap-4">
           <PopoverHeader>
-            <PopoverTitle id={`${id}-title`}>{t("Mail filters")}</PopoverTitle>
+            <PopoverTitle id={`${id}-title`}>
+              {t("mail.filter.mailFilters")}
+            </PopoverTitle>
             <PopoverDescription>
-              {t("All selected conditions apply together.")}
+              {t("mail.filter.selectedConditionsApplyTogether")}
             </PopoverDescription>
           </PopoverHeader>
           <FieldSet>
             <FieldLegend className="sr-only">
-              {t("Filter conditions")}
+              {t("mail.filter.conditions")}
             </FieldLegend>
             <FieldGroup data-slot="checkbox-group">
               <Field orientation="horizontal">
@@ -96,7 +98,7 @@ export function MailFilters({
                 />
                 <FieldLabel htmlFor={`${id}-star`}>
                   <Star className="size-4" />
-                  {t("Starred mail")}
+                  {t("common.starredMail")}
                 </FieldLabel>
               </Field>
               <Field orientation="horizontal">
@@ -109,7 +111,7 @@ export function MailFilters({
                 />
                 <FieldLabel htmlFor={`${id}-attachment`}>
                   <Paperclip className="size-4" />
-                  {t("Has attachments")}
+                  {t("common.attachments")}
                 </FieldLabel>
               </Field>
               <Field orientation="horizontal">
@@ -123,14 +125,12 @@ export function MailFilters({
                 />
                 <FieldLabel htmlFor={`${id}-exclude-sent`}>
                   <Send className="size-4" />
-                  {t("Exclude sent mail")}
+                  {t("mail.filter.excludeSentMail")}
                 </FieldLabel>
               </Field>
               {!excludeSentAvailable && (
                 <p className="text-xs text-muted-foreground">
-                  {t(
-                    "Sent messages remain visible in Sent and specific server folders.",
-                  )}
+                  {t("mail.filter.sentMessagesRemainVisible")}
                 </p>
               )}
             </FieldGroup>
@@ -138,21 +138,21 @@ export function MailFilters({
           <Separator />
           <Field>
             <FieldLabel htmlFor={`${id}-search`}>
-              {t("Search field")}
+              {t("mail.filter.searchField")}
             </FieldLabel>
             <SelectField
               id={`${id}-search`}
-              aria-label={t("Search field")}
+              aria-label={t("mail.filter.searchField")}
               value={query.searchField || ""}
               onValueChange={(searchField) => onChange({ searchField })}
             >
               <SelectGroup>
                 {[
-                  ["", t("All fields")],
-                  ["subject", t("Subject")],
-                  ["sender", t("From")],
-                  ["recipients", t("To")],
-                  ["body", t("Body")],
+                  ["", t("mail.filter.fields")],
+                  ["subject", t("common.subject")],
+                  ["sender", t("common.from")],
+                  ["recipients", t("mail.field.to")],
+                  ["body", t("common.body")],
                 ].map(([value, label]) => (
                   <SelectOption value={value} key={value}>
                     {label}
@@ -162,10 +162,12 @@ export function MailFilters({
             </SelectField>
           </Field>
           <Field>
-            <FieldLabel htmlFor={`${id}-date`}>{t("Date range")}</FieldLabel>
+            <FieldLabel htmlFor={`${id}-date`}>
+              {t("common.date.range")}
+            </FieldLabel>
             <MailDateFilter
               id={`${id}-date`}
-              placeholder={t("Any time")}
+              placeholder={t("mail.dateFilter.time")}
               dateFrom={query.dateFrom}
               dateBefore={query.dateBefore}
               onChange={onChange}

@@ -16,11 +16,7 @@ export function directorySource(
   );
   if (remoteFolder) {
     if (available.includes(remoteFolder)) return remoteFolder;
-    throw new Error(
-      t(
-        "This message is no longer in the current server folder. Refresh and open it again.",
-      ),
-    );
+    throw new Error(t("server.destination.messageNoLongerCurrent"));
   }
   const inbox = available.find((s) => s.toUpperCase() === "INBOX");
   if (view === "all" && inbox) return inbox;
@@ -29,11 +25,7 @@ export function directorySource(
       folders.some((f) => f.name === s && f.roles?.includes("sent")),
     );
     if (sent.length === 1) return sent[0];
-    throw new Error(
-      t(
-        "Could not determine the sent source. Open the message from a specific server folder.",
-      ),
-    );
+    throw new Error(t("server.destination.determineSentSourceOpen"));
   }
   // Match the canonical active source used by the aggregated reader.
   if (inbox) return inbox;
@@ -41,17 +33,15 @@ export function directorySource(
   if (available.length === 1) return available[0];
   throw new Error(
     available.length
-      ? t(
-          "This message has multiple server sources. Open it from a specific server folder.",
-        )
-      : t("This message has no trusted IMAP source."),
+      ? t("server.destination.messageMultipleServerSources")
+      : t("server.destination.messageNoTrustedImap"),
   );
 }
 
 export const moveShortcuts = [
-  { role: "archive", label: "Archive" },
-  { role: "junk", label: "Move to junk" },
-  { role: "trash", label: "Move to server trash" },
+  { role: "archive", label: "common.archive" },
+  { role: "junk", label: "server.destination.moveJunk" },
+  { role: "trash", label: "server.destination.moveServerTrash" },
 ] as const;
 
 export function directoryShortcuts(folders: RemoteFolder[], source: string) {
@@ -59,13 +49,13 @@ export function directoryShortcuts(folders: RemoteFolder[], source: string) {
     const matches = folders.filter((f) => f.roles?.includes(shortcut.role));
     const folder = matches.length === 1 ? matches[0] : undefined;
     const reason = !matches.length
-      ? t("Set a target folder in the account")
+      ? t("server.destination.setTargetFolderAccount")
       : matches.length > 1
-        ? t("Choose a single target in the account")
+        ? t("server.destination.chooseSingleTargetAccount")
         : !folder?.selectable || folder.syncError
-          ? t("Target folder unavailable")
+          ? t("server.destination.targetFolderUnavailable")
           : folder.name === source
-            ? t("Already in this folder")
+            ? t("server.destination.alreadyFolder")
             : "";
     return { role: shortcut.role, label: t(shortcut.label), folder, reason };
   });

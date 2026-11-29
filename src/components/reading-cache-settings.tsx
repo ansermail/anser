@@ -89,7 +89,7 @@ export function ReadingCacheSettings() {
       setPreferences(next);
       const nextStatus = await call<ReadingCacheStatus>("reading_cache_status");
       setStatus(nextStatus);
-      toast.success(t("Reading cache settings saved"));
+      toast.success(t("reader.cache.readingCacheSettingsSaved"));
     } catch (error) {
       toast.error(String(error));
     } finally {
@@ -100,11 +100,9 @@ export function ReadingCacheSettings() {
   async function clear() {
     if (
       !(await askConfirmation({
-        title: t("Clear reading cache?"),
-        description: t(
-          "Cached bodies and attachments will be removed. The next opening fetches them from the server again. Full local archives are not affected.",
-        ),
-        action: t("Clear cache"),
+        title: t("reader.cache.clearReadingCache"),
+        description: t("reader.cache.cachedBodiesAttachmentsRemoved"),
+        action: t("reader.cache.clearCache"),
         destructive: true,
       }))
     )
@@ -112,7 +110,7 @@ export function ReadingCacheSettings() {
     setClearing(true);
     try {
       setStatus(await call<ReadingCacheStatus>("clear_reading_cache"));
-      toast.success(t("Reading cache cleared"));
+      toast.success(t("reader.cache.readingCacheCleared"));
     } catch (error) {
       toast.error(String(error));
     } finally {
@@ -123,16 +121,14 @@ export function ReadingCacheSettings() {
   return (
     <Card className="reading-cache-card">
       <CardHeader>
-        <CardTitle>{t("Reading cache")}</CardTitle>
+        <CardTitle>{t("reader.cache.readingCache")}</CardTitle>
         <CardDescription>
-          {t(
-            "Temporary local copies of online mail are separate from full archives and are excluded from backup and integrity checks.",
-          )}
+          {t("reader.cache.temporaryLocalCopiesOnline")}
         </CardDescription>
         <CardAction className="self-center">
           <div className="settings-form-actions">
             <span className="text-xs text-muted-foreground" aria-live="polite">
-              {changed ? t("Unsaved") : ""}
+              {changed ? t("common.unsaved") : ""}
             </span>
             <Button
               size="sm"
@@ -142,7 +138,7 @@ export function ReadingCacheSettings() {
               onClick={() => void save()}
             >
               <ButtonLabel
-                reserve={[t("Save"), t("Saving…")]}
+                reserve={[t("common.action.save"), t("common.saving")]}
                 reserveIcon
                 icon={
                   saving && (
@@ -153,7 +149,7 @@ export function ReadingCacheSettings() {
                   )
                 }
               >
-                {saving ? t("Saving…") : t("Save")}
+                {saving ? t("common.saving") : t("common.action.save")}
               </ButtonLabel>
             </Button>
           </div>
@@ -162,11 +158,11 @@ export function ReadingCacheSettings() {
       <CardContent className="flex flex-col gap-4">
         <div className="settings-cache-rows">
           <div className="settings-tool-row">
-            <Label htmlFor="reading-cache-days">{t("Keep for")}</Label>
+            <Label htmlFor="reading-cache-days">{t("reader.cache.keep")}</Label>
             <SelectField
               id="reading-cache-days"
               className="settings-choice"
-              aria-label={t("Reading cache retention")}
+              aria-label={t("reader.cache.readingCacheRetention")}
               value={days}
               disabled={loading || saving}
               onValueChange={(value) => setDays(Number(value))}
@@ -174,18 +170,20 @@ export function ReadingCacheSettings() {
               {retentionOptions.map((value) => (
                 <SelectOption key={value} value={value}>
                   {value === 0
-                    ? t("Off")
-                    : t("{value0} days", { value0: value })}
+                    ? t("reader.cache.off")
+                    : t("reader.cache.days", { value0: value })}
                 </SelectOption>
               ))}
             </SelectField>
           </div>
           <div className="settings-tool-row">
-            <Label htmlFor="reading-cache-limit">{t("Size limit")}</Label>
+            <Label htmlFor="reading-cache-limit">
+              {t("reader.cache.sizeLimit")}
+            </Label>
             <SelectField
               id="reading-cache-limit"
               className="settings-choice"
-              aria-label={t("Reading cache size limit")}
+              aria-label={t("reader.cache.readingCacheSizeLimit")}
               value={limitMb}
               disabled={loading || saving}
               onValueChange={(value) => setLimitMb(Number(value))}
@@ -202,18 +200,18 @@ export function ReadingCacheSettings() {
         <div className="settings-tool-row flex-wrap items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
             <span className="text-xs text-muted-foreground">
-              {t("Cache usage")}
+              {t("reader.cache.usage")}
             </span>
             {loading ? (
-              <Skeleton aria-label={t("Loading…")} className="h-4 w-24" />
+              <Skeleton aria-label={t("common.loading")} className="h-4 w-24" />
             ) : (
               <p className="text-sm font-medium tabular-nums">
                 {status
-                  ? t("{value0} messages · {value1}", {
+                  ? t("reader.cache.messages", {
                       value0: status.entries,
                       value1: cacheSize(status.bytes),
                     })
-                  : t("Reading cache unavailable")}
+                  : t("reader.cache.readingCacheUnavailable")}
               </p>
             )}
           </div>
@@ -230,8 +228,10 @@ export function ReadingCacheSettings() {
             ) : (
               <Trash2 data-icon="inline-start" />
             )}
-            <ButtonLabel reserve={[t("Clear cache"), t("Clearing…")]}>
-              {clearing ? t("Clearing…") : t("Clear cache")}
+            <ButtonLabel
+              reserve={[t("reader.cache.clearCache"), t("common.clearing")]}
+            >
+              {clearing ? t("common.clearing") : t("reader.cache.clearCache")}
             </ButtonLabel>
           </Button>
         </div>

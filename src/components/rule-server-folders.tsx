@@ -46,16 +46,14 @@ export function RuleServerFolders({
       {!supported && (
         <Alert>
           <AlertDescription>
-            {t(
-              "Choose an enabled IMAP account. Gmail label actions are not yet supported.",
-            )}
+            {t("rules.folder.chooseEnabledImapAccount")}
           </AlertDescription>
         </Alert>
       )}
       {error && (
         <Alert variant="destructive">
           <AlertDescription>
-            {t("Could not load server folders: ")}
+            {t("rules.folder.loadServerFoldersFailed")}
             {error}
           </AlertDescription>
         </Alert>
@@ -63,17 +61,17 @@ export function RuleServerFolders({
       {supported && settings && !folders.length && (
         <Alert>
           <AlertDescription>
-            {t(
-              "No available folders. Expand the account's server folders and complete a mail check.",
-            )}
+            {t("rules.folder.noAvailableFoldersExpand")}
           </AlertDescription>
         </Alert>
       )}
       <Field>
-        <FieldLabel htmlFor={`${id}-source`}>{t("Source folder")}</FieldLabel>
+        <FieldLabel htmlFor={`${id}-source`}>
+          {t("rules.folder.sourceFolder")}
+        </FieldLabel>
         <SelectField
           id={`${id}-source`}
-          aria-label={t("Rule source folder")}
+          aria-label={t("rules.folder.ruleSourceFolder")}
           value={rule.sourceFolder || ""}
           disabled={!supported || !settings}
           onValueChange={(sourceFolder) =>
@@ -86,7 +84,9 @@ export function RuleServerFolders({
           }
         >
           <SelectGroup>
-            <SelectOption value="">{t("Select source folder")}</SelectOption>
+            <SelectOption value="">
+              {t("rules.folder.selectSourceFolder")}
+            </SelectOption>
             {folders.map((f) => (
               <SelectOption key={f.name} value={f.name}>
                 {f.displayName}
@@ -94,26 +94,22 @@ export function RuleServerFolders({
             ))}
           </SelectGroup>
         </SelectField>
-        <FieldDescription>
-          {t(
-            "Only processes matching messages currently in this server folder. Server actions do not yet support body conditions.",
-          )}
-        </FieldDescription>
+        <FieldDescription>{t("rules.folder.scopeHelp")}</FieldDescription>
       </Field>
       <Field>
         <FieldLabel htmlFor={`${id}-target`}>
-          {t("Destination folder")}
+          {t("rules.folder.destinationFolder")}
         </FieldLabel>
         <SelectField
           id={`${id}-target`}
-          aria-label={t("Rule destination folder")}
+          aria-label={t("rules.folder.ruleDestinationFolder")}
           value={rule.destination}
           disabled={!supported || !settings}
           onValueChange={(destination) => onChange({ ...rule, destination })}
         >
           <SelectGroup>
             <SelectOption value="">
-              {t("Select destination folder")}
+              {t("rules.folder.selectDestinationFolder")}
             </SelectOption>
             {folders
               .filter((f) => f.name !== rule.sourceFolder)
@@ -126,15 +122,9 @@ export function RuleServerFolders({
         </SelectField>
         <FieldDescription>
           {rule.action === "serverMove"
-            ? t(
-                "After move verification, the source is removed. Existing local archives remain.",
-              )
-            : t(
-                "Keep messages in the source folder and verify the destination copy.",
-              )}
-          {t(
-            "Messages already matched by this rule configuration are not queued again. Disabling or deleting a rule does not cancel existing server tasks.",
-          )}
+            ? t("rules.folder.moveVerificationSourceRemoved")
+            : t("rules.folder.keepMessagesSourceFolder")}
+          {t("rules.folder.messagesAlreadyMatchedRule")}
         </FieldDescription>
       </Field>
     </FieldGroup>

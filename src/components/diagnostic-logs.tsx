@@ -48,23 +48,21 @@ export function DiagnosticLogsCard() {
   async function exportLogs() {
     if (exporting) return;
     if (publicPreview || !native || isDemo()) {
-      toast.info(
-        t("Diagnostic log export is available in the desktop application."),
-      );
+      toast.info(t("diagnostics.diagnosticLogExportAvailable"));
       return;
     }
     setExporting(true);
     try {
       const { save } = await import("@tauri-apps/plugin-dialog");
       const path = await save({
-        title: t("Export redacted diagnostic log"),
+        title: t("diagnostics.exportRedactedDiagnosticLog"),
         defaultPath: defaultLogFileName(),
         filters: [{ name: "Log", extensions: ["log", "txt"] }],
       });
       if (!path) return;
       const bytes = await call<number>("export_diagnostic_log", { path });
       toast.success(
-        t("Diagnostic log exported ({value0})", { value0: formatSize(bytes) }),
+        t("diagnostics.diagnosticLogExported", { value0: formatSize(bytes) }),
       );
       const next = await call<DiagnosticLogStatus>(
         "diagnostic_log_status",
@@ -79,9 +77,7 @@ export function DiagnosticLogsCard() {
 
   async function openFolder() {
     if (publicPreview || !native || isDemo()) {
-      toast.info(
-        t("Diagnostic log folder is available in the desktop application."),
-      );
+      toast.info(t("diagnostics.diagnosticLogFolderAvailable"));
       return;
     }
     try {
@@ -97,10 +93,10 @@ export function DiagnosticLogsCard() {
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <FileText size={16} className="text-muted-foreground" />
-            <CardTitle>{t("Local diagnostic logs")}</CardTitle>
+            <CardTitle>{t("diagnostics.localDiagnosticLogs")}</CardTitle>
             {status && (
               <Badge variant="secondary" className="tabular-nums">
-                {t("{value0} files · {value1}", {
+                {t("diagnostics.files", {
                   value0: status.fileCount,
                   value1: formatSize(status.totalBytes),
                 })}
@@ -108,9 +104,7 @@ export function DiagnosticLogsCard() {
             )}
           </div>
           <CardDescription>
-            {t(
-              "Rotating local logs record login, sync, and protocol errors without storing passwords, tokens, or message bodies. Exported logs mask email addresses and omit subjects.",
-            )}
+            {t("diagnostics.rotatingLocalLogsRecord")}
           </CardDescription>
         </div>
       </CardHeader>
@@ -123,8 +117,8 @@ export function DiagnosticLogsCard() {
         >
           <Download size={14} data-icon="inline-start" />
           {exporting
-            ? t("Exporting diagnostic log…")
-            : t("Export redacted diagnostic log")}
+            ? t("diagnostics.exportingDiagnosticLog")
+            : t("diagnostics.exportRedactedDiagnosticLog")}
         </Button>
         <Button
           variant="ghost"
@@ -133,7 +127,7 @@ export function DiagnosticLogsCard() {
           onClick={() => void openFolder()}
         >
           <FolderOpen size={14} data-icon="inline-start" />
-          {t("Open log folder")}
+          {t("diagnostics.openLogFolder")}
         </Button>
       </CardContent>
     </Card>

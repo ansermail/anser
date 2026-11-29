@@ -3,7 +3,7 @@ import type { Account } from "./types";
 export const providers = [
   {
     id: "gmail",
-    name: "Gmail",
+    name: "account.provider.gmail",
     domain: "gmail.com",
     imap: "imap.gmail.com",
     pop: "pop.gmail.com",
@@ -12,7 +12,7 @@ export const providers = [
   },
   {
     id: "outlook",
-    name: "Outlook",
+    name: "account.provider.outlook",
     domain: "outlook.com",
     imap: "outlook.office365.com",
     pop: "outlook.office365.com",
@@ -21,7 +21,7 @@ export const providers = [
   },
   {
     id: "microsoft365",
-    name: "Microsoft 365",
+    name: "account.provider.microsoft",
     domain: "",
     imap: "outlook.office365.com",
     pop: "outlook.office365.com",
@@ -30,7 +30,7 @@ export const providers = [
   },
   {
     id: "qq",
-    name: "QQ Mail",
+    name: "account.provider.qqMail",
     domain: "qq.com",
     imap: "imap.qq.com",
     pop: "pop.qq.com",
@@ -39,7 +39,7 @@ export const providers = [
   },
   {
     id: "netease",
-    name: "NetEase Mail",
+    name: "account.provider.neteaseMail",
     domain: "163.com",
     imap: "imap.163.com",
     pop: "pop.163.com",
@@ -48,7 +48,7 @@ export const providers = [
   },
   {
     id: "exmail",
-    name: "Tencent Exmail",
+    name: "account.provider.tencentExmail",
     domain: "",
     imap: "imap.exmail.qq.com",
     pop: "pop.exmail.qq.com",
@@ -57,7 +57,7 @@ export const providers = [
   },
   {
     id: "neteaseWork",
-    name: "NetEase Enterprise Mail",
+    name: "account.provider.neteaseEnterpriseMail",
     domain: "",
     imap: "imap.qiye.163.com",
     pop: "pop.qiye.163.com",
@@ -66,14 +66,14 @@ export const providers = [
   },
   {
     id: "custom",
-    name: "Custom email",
+    name: "account.provider.customEmail",
     domain: "",
     imap: "",
     pop: "",
     smtp: "",
     oauth: false,
   },
-];
+] as const;
 export function makeAccount(provider = "custom"): Account {
   const p = providers.find((p) => p.id === provider)!;
   return {

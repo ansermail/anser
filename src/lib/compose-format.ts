@@ -219,17 +219,17 @@ function quoteHeader(draft: Compose, englishQuoteHeader = false) {
     ].join("\n");
   }
   return [
-    `--------- ${quote.kind === "forward" ? t("Forward message") : t("Original message")} ---------`,
-    t("From: {value0}", { value0: quote.sender }),
+    `--------- ${quote.kind === "forward" ? t("compose.forwardMessage") : t("reader.originalMessage")} ---------`,
+    t("compose.format.from", { value0: quote.sender }),
     ...(quote.recipients
-      ? [t("To: {value0}", { value0: quote.recipients })]
+      ? [t("compose.format.to", { value0: quote.recipients })]
       : []),
-    t("Date: {value0}", {
+    t("compose.format.date", {
       value0: new Date(quote.date).toLocaleString(dateLocale(), {
         hour12: false,
       }),
     }),
-    t("Subject: {value0}", { value0: quote.subject }),
+    t("compose.format.subject", { value0: quote.subject }),
   ].join("\n");
 }
 

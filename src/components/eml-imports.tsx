@@ -69,17 +69,17 @@ const active = (j: ImportJob) => ["queued", "running"].includes(j.status);
 function stateText(status: string) {
   switch (status) {
     case "prepared":
-      return t("Ready to import");
+      return t("archive.import.readyImport");
     case "queued":
-      return t("Waiting to import");
+      return t("archive.import.waitingImport");
     case "running":
-      return t("Importing");
+      return t("archive.import.importing");
     case "completed":
-      return t("Import finished");
+      return t("archive.import.finished");
     case "cancelled":
-      return t("Import canceled");
+      return t("archive.import.canceled");
     default:
-      return t("Import interrupted");
+      return t("archive.import.interrupted");
   }
 }
 function Counts({ job }: { job: ImportJob }) {
@@ -89,26 +89,23 @@ function Counts({ job }: { job: ImportJob }) {
       aria-live="polite"
     >
       <p>
-        {t("Processed {done} of {total}", {
+        {t("archive.import.processed", {
           done: job.processed,
           total: job.total,
         })}
       </p>
       <Progress
         value={job.total ? (job.processed / job.total) * 100 : 0}
-        aria-label={t("Import progress")}
+        aria-label={t("archive.import.progress")}
       />
       <p className="text-sm text-muted-foreground">
-        {t(
-          "Added {added} · Completed originals {upgraded} · Duplicates {duplicate} · Failed {failed} · With warnings {warnings}",
-          {
-            added: job.added,
-            upgraded: job.upgraded,
-            duplicate: job.duplicate,
-            failed: job.failed,
-            warnings: job.warnings,
-          },
-        )}
+        {t("archive.import.addedCompletedOriginalsDuplicates", {
+          added: job.added,
+          upgraded: job.upgraded,
+          duplicate: job.duplicate,
+          failed: job.failed,
+          warnings: job.warnings,
+        })}
       </p>
     </div>
   );
@@ -132,7 +129,9 @@ export function EmlImports({
   const [open, setOpen] = useState(false);
   const [accountId, setAccountId] = useState("");
   const [folderChoice, setFolderChoice] = useState("new");
-  const [folderName, setFolderName] = useState(() => t("Imported mail"));
+  const [folderName, setFolderName] = useState(() =>
+    t("archive.import.importedMail"),
+  );
   const [job, setJob] = useState<ImportJob | null>(null);
   const [loadedJobs, setJobs] = useState<ImportJob[] | null>(null);
   const jobs = loadedJobs ?? [];
@@ -272,7 +271,7 @@ export function EmlImports({
         directory: false,
         filters: [
           {
-            name: t("Mail files"),
+            name: t("file.association.mailFiles"),
             extensions: [
               "eml",
               "emlx",
@@ -287,7 +286,7 @@ export function EmlImports({
             ],
           },
         ],
-        title: t("Select mail files to import"),
+        title: t("archive.import.selectMailFilesImport"),
       });
       if (!paths || !mounted.current || ticket !== generation.current) return;
       const previous = jobRef.current;
@@ -365,10 +364,8 @@ export function EmlImports({
         >
           <Card>
             <TaskPanelHeader
-              title={t("Mail import tasks")}
-              description={t(
-                "Local imports keep completed messages when canceled. Interrupted imports need file selection again.",
-              )}
+              title={t("archive.import.mailImportTasks")}
+              description={t("archive.import.localImportsKeepCompleted")}
               onRefresh={reload}
             />
             <CollapsibleContent>
@@ -381,7 +378,7 @@ export function EmlImports({
                 <TaskDataTable
                   loadingLabel={
                     !loadedJobs && !error
-                      ? t("Loading mail import tasks…")
+                      ? t("archive.import.loadingMailImportTasks")
                       : undefined
                   }
                   actionsWidth={9}
@@ -392,8 +389,8 @@ export function EmlImports({
                     progress: 5.5,
                     reason: 5,
                   }}
-                  label={t("Mail import tasks")}
-                  empty={t("No mail imports yet.")}
+                  label={t("archive.import.mailImportTasks")}
+                  empty={t("archive.import.noMailImportsYet")}
                   fields={[
                     "folder",
                     "account",
@@ -412,7 +409,7 @@ export function EmlImports({
                       <TaskCellText
                         text={
                           accounts.find((a) => a.id === current.accountId)
-                            ?.email || t("Removed account")
+                            ?.email || t("common.removedAccount")
                         }
                       />
                     ),
@@ -435,7 +432,7 @@ export function EmlImports({
                     progress: (
                       <span
                         className="tabular-nums"
-                        title={t("Processed {done} of {total}", {
+                        title={t("archive.import.processed", {
                           done: current.processed,
                           total: current.total,
                         })}
@@ -455,7 +452,7 @@ export function EmlImports({
                           size="xs"
                           onClick={() => void show(current.id)}
                         >
-                          {t("Import details")}
+                          {t("archive.import.details")}
                         </Button>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
@@ -463,7 +460,7 @@ export function EmlImports({
                               variant="ghost"
                               size="icon-sm"
                               data-reveal-row-action=""
-                              aria-label={t("Actions for {value0}", {
+                              aria-label={t("app.actions", {
                                 value0: current.folder,
                               })}
                             >
@@ -473,7 +470,7 @@ export function EmlImports({
                           <DropdownMenuContent align="end">
                             <DropdownMenuGroup>
                               <DropdownMenuItem onSelect={() => view(current)}>
-                                {t("View imported mail")}
+                                {t("archive.import.viewImportedMail")}
                               </DropdownMenuItem>
                               {active(current) ? (
                                 <DropdownMenuItem
@@ -482,7 +479,7 @@ export function EmlImports({
                                     void action(current.id, "cancel")
                                   }
                                 >
-                                  {t("Cancel import")}
+                                  {t("archive.import.cancelImport")}
                                 </DropdownMenuItem>
                               ) : (
                                 <DropdownMenuItem
@@ -491,7 +488,7 @@ export function EmlImports({
                                     void action(current.id, "clear")
                                   }
                                 >
-                                  {t("Clear task record")}
+                                  {t("archive.import.clearTaskRecord")}
                                 </DropdownMenuItem>
                               )}
                             </DropdownMenuGroup>
@@ -516,7 +513,7 @@ export function EmlImports({
           }}
         >
           <FileInput size={15} data-icon="inline-start" />
-          {t("Import mail")}
+          {t("archive.import.mail")}
         </Button>
       )}
       <Dialog
@@ -529,11 +526,9 @@ export function EmlImports({
           className={`flex max-h-[calc(100dvh-2rem)] flex-col gap-4 overflow-hidden p-6 sm:max-w-xl ${job ? "h-[min(48rem,calc(100dvh-2rem))]" : ""}`}
         >
           <DialogHeader className="shrink-0 pr-6">
-            <DialogTitle>{t("Import mail")}</DialogTitle>
+            <DialogTitle>{t("archive.import.mail")}</DialogTitle>
             <DialogDescription>
-              {t(
-                "Saved locally only. This does not upload messages to the mail server.",
-              )}
+              {t("archive.import.savedLocallyNotUpload")}
             </DialogDescription>
           </DialogHeader>
           {(!job || job.status === "prepared") && (
@@ -546,7 +541,7 @@ export function EmlImports({
                   className="whitespace-nowrap"
                   htmlFor={`import-account-${taskPanel}`}
                 >
-                  {t("Target account")}
+                  {t("archive.import.targetAccount")}
                 </FieldLabel>
                 <Select
                   value={accountId}
@@ -559,7 +554,9 @@ export function EmlImports({
                     id={`import-account-${taskPanel}`}
                     className="w-full max-w-80 min-w-0 justify-self-end"
                   >
-                    <SelectValue placeholder={t("Choose an account")} />
+                    <SelectValue
+                      placeholder={t("archive.import.chooseAccount")}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
@@ -580,7 +577,7 @@ export function EmlImports({
                   className="whitespace-nowrap"
                   htmlFor={`import-folder-${taskPanel}`}
                 >
-                  {t("Local folder")}
+                  {t("rules.editor.localFolder")}
                 </FieldLabel>
                 <Select
                   value={folderChoice}
@@ -598,7 +595,7 @@ export function EmlImports({
                   <SelectContent>
                     <SelectGroup>
                       <SelectItem value="new">
-                        {t("New local folder")}
+                        {t("archive.import.newLocalFolder")}
                       </SelectItem>
                       {folders.map((f) => (
                         <SelectItem key={f} value={`existing:${f}`}>
@@ -618,7 +615,7 @@ export function EmlImports({
                     className="whitespace-nowrap"
                     htmlFor={`import-name-${taskPanel}`}
                   >
-                    {t("Folder name")}
+                    {t("table.folderName")}
                   </FieldLabel>
                   <Input
                     id={`import-name-${taskPanel}`}
@@ -634,9 +631,7 @@ export function EmlImports({
               )}
               <div className="flex items-center gap-3">
                 <FieldDescription className="min-w-0 flex-1 text-xs leading-relaxed">
-                  {t(
-                    "EML, MBOX, EMLX and MSG up to 1 GiB (1,000 messages, 64 MiB each); imported read without running rules or notifications.",
-                  )}
+                  {t("archive.import.emlMboxEmlxMsg")}
                 </FieldDescription>
                 <Button
                   variant="outline"
@@ -646,20 +641,22 @@ export function EmlImports({
                   }
                   onClick={() => void choose()}
                 >
-                  {busy ? t("Checking files…") : t("Choose mail files")}
+                  {busy
+                    ? t("archive.import.checkingFiles")
+                    : t("archive.import.chooseMailFiles")}
                 </Button>
               </div>
               {!accounts.length && (
                 <Alert>
                   <AlertDescription>
-                    {t("Add a mailbox before importing mail.")}
+                    {t("archive.import.addMailboxImportingMail")}
                   </AlertDescription>
                 </Alert>
               )}
               {(!native || isDemo()) && (
                 <Alert>
                   <AlertDescription>
-                    {t("Sample mode does not read or import local files.")}
+                    {t("archive.import.sampleModeNotRead")}
                   </AlertDescription>
                 </Alert>
               )}
@@ -675,7 +672,7 @@ export function EmlImports({
               <div className="flex shrink-0 items-center gap-2">
                 <p className="min-w-0 flex-1 truncate text-sm">
                   {accounts.find((a) => a.id === job.accountId)?.email ||
-                    t("Removed account")}{" "}
+                    t("common.removedAccount")}{" "}
                   · {job.folder} · {formatSize(job.bytes)}
                 </p>
                 <Badge variant="secondary" className="shrink-0">
@@ -690,9 +687,7 @@ export function EmlImports({
               )}
               {job.upgraded > 0 && (
                 <p className="text-sm text-muted-foreground">
-                  {t(
-                    "Completed originals keep their existing folders and flags.",
-                  )}
+                  {t("archive.import.completedOriginalsKeepExisting")}
                 </p>
               )}
               {!!job.items.length && (
@@ -700,7 +695,7 @@ export function EmlImports({
                   fade="vertical"
                   className="import-results-scroll min-h-0 min-w-0 flex-1 basis-48 overflow-hidden rounded-md border"
                   type="always"
-                  aria-label={t("Import file results")}
+                  aria-label={t("archive.import.fileResults")}
                 >
                   <div className="flex w-full min-w-0 flex-col gap-3 p-3">
                     {job.items.map((item) => {
@@ -708,12 +703,12 @@ export function EmlImports({
                         item.status === "failed"
                           ? importError(item.error)
                           : item.status === "duplicate"
-                            ? t("Duplicate skipped")
+                            ? t("archive.import.duplicateSkipped")
                             : item.status === "pending"
-                              ? t("Pending")
+                              ? t("common.pending")
                               : item.status === "upgraded"
-                                ? t("Original completed")
-                                : t("Imported");
+                                ? t("archive.import.originalCompleted")
+                                : t("archive.import.imported");
                       return (
                         <div
                           key={item.ordinal}
@@ -744,9 +739,7 @@ export function EmlImports({
                           )}
                           {item.warnings > 0 && (
                             <p className="mt-1 break-words text-muted-foreground">
-                              {t(
-                                "Original kept; some content has decoding warnings.",
-                              )}
+                              {t("archive.import.originalKeptContentDecoding")}
                             </p>
                           )}
                         </div>
@@ -759,14 +752,16 @@ export function EmlImports({
           )}
           <DialogFooter className="shrink-0 flex-row flex-wrap justify-end border-t pt-3">
             <Button variant="outline" onClick={() => void close()}>
-              {job && active(job) ? t("Continue in background") : t("Close")}
+              {job && active(job)
+                ? t("archive.import.continueBackground")
+                : t("common.close")}
             </Button>
             {job?.status === "prepared" && (
               <Button
                 disabled={busy}
                 onClick={() => void action(job.id, "start")}
               >
-                {t("Start import")}
+                {t("archive.import.startImport")}
               </Button>
             )}
             {job && active(job) && (
@@ -775,12 +770,12 @@ export function EmlImports({
                 disabled={busy}
                 onClick={() => void action(job.id, "cancel")}
               >
-                {t("Cancel import")}
+                {t("archive.import.cancelImport")}
               </Button>
             )}
             {job && job.status !== "prepared" && (
               <Button onClick={() => view(job)}>
-                {t("View imported mail")}
+                {t("archive.import.viewImportedMail")}
               </Button>
             )}
           </DialogFooter>

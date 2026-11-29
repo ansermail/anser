@@ -25,8 +25,16 @@ export function PasswordInput({
         <InputGroupButton
           size="icon-xs"
           disabled={disabled}
-          aria-label={visible ? t("Hide password") : t("Show password")}
-          title={visible ? t("Hide password") : t("Show password")}
+          aria-label={
+            visible
+              ? t("common.password.hidePassword")
+              : t("common.password.showPassword")
+          }
+          title={
+            visible
+              ? t("common.password.hidePassword")
+              : t("common.password.showPassword")
+          }
           onClick={() => setVisible((v) => !v)}
         >
           {visible ? <EyeOff /> : <Eye />}

@@ -1,4 +1,4 @@
-import { t } from "./i18n";
+import { t, type TranslationKey } from "./i18n";
 export interface TranslationConfig {
   baseUrl: string;
   model: string;
@@ -168,30 +168,28 @@ export function validateTranslationReply(
   translated: TranslationPart[],
 ) {
   if (!Array.isArray(translated) || translated.length !== requested.length)
-    throw new Error(t("The model did not return all text segments. Retry."));
+    throw new Error(t("ai.translation.modelNotReturnText"));
   const ids = new Set(requested.map((p) => p.id));
   const seen = new Set<string>();
   const nonempty = new Set<string>();
   const translatedById = new Map<string, string>();
   for (const part of translated) {
     if (typeof part?.id !== "string" || !ids.has(part.id))
-      throw new Error(t("The model returned an unknown segment ID. Retry."));
+      throw new Error(t("ai.translation.modelReturnedUnknownSegment"));
     if (seen.has(part.id))
-      throw new Error(t("The model returned duplicate segments. Retry."));
+      throw new Error(t("ai.translation.modelReturnedDuplicateSegments"));
     if (
       typeof part.text !== "string" ||
       part.text.includes("\0") ||
       new TextEncoder().encode(part.text).length > 24_000
     )
-      throw new Error(
-        t("The translation is too long or contains invalid characters. Retry."),
-      );
+      throw new Error(t("ai.translation.tooLongContainsInvalid"));
     seen.add(part.id);
     translatedById.set(part.id, part.text);
     if (part.text.trim()) nonempty.add(paragraphKey(part.id));
   }
   if (requested.some((part) => !nonempty.has(paragraphKey(part.id))))
-    throw new Error(t("The model returned an empty paragraph. Retry."));
+    throw new Error(t("ai.translation.modelReturnedEmptyParagraph"));
   const expectedByParagraph = new Map<string, Map<string, number>>();
   for (const part of requested) {
     const tokens = extractPlaceholders(part.text);
@@ -219,11 +217,7 @@ export function validateTranslationReply(
     }
     for (const [token, count] of expected) {
       if ((actual.get(token) ?? 0) !== count)
-        throw new Error(
-          t(
-            "The model did not preserve inline code or link placeholders. Retry.",
-          ),
-        );
+        throw new Error(t("ai.translation.modelNotPreserveInline"));
     }
   }
 }
@@ -275,9 +269,7 @@ export function planMailTranslation(
 ) {
   const elements = [...root.querySelectorAll("*")];
   if (elements.length > 40_000)
-    throw new Error(
-      t("Message structure is too complex. No body text was sent."),
-    );
+    throw new Error(t("ai.translation.messageStructureTooComplex"));
   type Anchor =
     | { kind: "text"; node: Text; offset: number }
     | { kind: "element"; node: Element };
@@ -639,9 +631,7 @@ export function planMailTranslation(
     let flat = "";
     function scan(node: Node, depth = 0) {
       if (depth > 120)
-        throw new Error(
-          t("Message nesting is too deep. No body text was sent."),
-        );
+        throw new Error(t("ai.translation.messageNestingTooDeep"));
       if (node.nodeType === Node.TEXT_NODE) {
         const text = node as Text;
         if (!visibleText(text)) return;
@@ -687,7 +677,7 @@ export function planMailTranslation(
     }
     for (const node of nodes) scan(node);
     if (flat.length > 120_000)
-      throw new Error(t("Message text is too long. No body text was sent."));
+      throw new Error(t("ai.translation.messageTextTooLong"));
     const spans: [number, number][] = [];
     let start = 0;
     for (const match of flat.matchAll(/\r?\n[\t ]*\r?\n(?:[\t ]*\r?\n)*/g)) {
@@ -841,8 +831,7 @@ export function planMailTranslation(
     }
   }
   function visit(parent: HTMLElement, depth = 0) {
-    if (depth > 120)
-      throw new Error(t("Message nesting is too deep. No body text was sent."));
+    if (depth > 120) throw new Error(t("ai.translation.messageNestingTooDeep"));
     if (!visible(parent) || protectedCodeTags.test(parent.tagName)) return;
     let run: Node[] = [];
     for (const node of [...parent.childNodes]) {
@@ -862,11 +851,7 @@ export function planMailTranslation(
     parts.length > 2000 ||
     parts.reduce((n, p) => n + p.text.length, 0) > 120_000
   )
-    throw new Error(
-      t(
-        "Message text is too long. Try a shorter message. No body text was sent.",
-      ),
-    );
+    throw new Error(t("ai.translation.messageTextTooLongShorter"));
   const unwrapNestedAnchors = (rootEl: HTMLElement): HTMLElement => {
     const walk = (node: Node): Node => {
       if (node.nodeType !== Node.ELEMENT_NODE) return node.cloneNode(true);
@@ -938,7 +923,7 @@ export function planMailTranslation(
         view.lang = target;
         view.setAttribute(
           "aria-label",
-          t("Translation in {value0}", {
+          t("ai.translation.translation", {
             value0: translationLanguages[target] || target,
           }),
         );
@@ -1084,17 +1069,21 @@ export function translationProvider(address: string) {
 }
 export const translationProviders: Record<
   string,
-  { name: string; baseUrl: string; model: string }
+  { name: TranslationKey; baseUrl: string; model: string }
 > = {
-  custom: { name: "OpenAI compatible (custom)", baseUrl: "", model: "" },
+  custom: { name: "ai.provider.custom", baseUrl: "", model: "" },
   deepseek: {
-    name: "DeepSeek",
+    name: "ai.provider.deepSeek",
     baseUrl: "https://api.deepseek.com",
     model: "deepseek-flash",
   },
-  openai: { name: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "" },
+  openai: {
+    name: "ai.provider.openAi",
+    baseUrl: "https://api.openai.com/v1",
+    model: "",
+  },
   local: {
-    name: "Local model",
+    name: "ai.provider.local",
     baseUrl: "http://127.0.0.1:11434/v1",
     model: "",
   },

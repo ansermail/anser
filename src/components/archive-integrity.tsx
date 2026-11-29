@@ -115,7 +115,7 @@ export function ArchiveIntegrity({ children }: { children?: ReactNode }) {
           ) : (
             <Zap data-icon="inline-start" />
           )}
-          {t("Fast check")}
+          {t("archive.integrity.fast")}
         </Button>
         <Button
           variant="outline"
@@ -123,7 +123,7 @@ export function ArchiveIntegrity({ children }: { children?: ReactNode }) {
           onClick={() => void check("deep")}
         >
           <ShieldCheck data-icon="inline-start" />
-          {t("Deep check")}
+          {t("archive.integrity.deep")}
         </Button>
         {running && (
           <Button
@@ -132,7 +132,7 @@ export function ArchiveIntegrity({ children }: { children?: ReactNode }) {
             onClick={() => void cancel()}
           >
             <X data-icon="inline-start" />
-            {t("Cancel check")}
+            {t("archive.integrity.cancel")}
           </Button>
         )}
         {children}
@@ -141,35 +141,33 @@ export function ArchiveIntegrity({ children }: { children?: ReactNode }) {
         {running
           ? t(
               fast
-                ? "Fast check in progress: {value0} / {value1} messages"
-                : "Deep check in progress: {value0} / {value1} messages",
+                ? "archive.integrity.fastProgressMessages"
+                : "archive.integrity.deepProgressMessages",
               { value0: checked, value1: total },
             )
           : health?.cancelled
-            ? t("Verification cancelled after {value0} / {value1} messages.", {
+            ? t("archive.integrity.verificationCancelledMessages", {
                 value0: checked,
                 value1: total,
               })
             : checked
               ? t(
                   fast
-                    ? "{value0} / {value1} messages passed the fast check"
-                    : "{value0} / {value1} messages verified",
+                    ? "archive.integrity.messagesPassedFast"
+                    : "archive.integrity.messagesVerified",
                   { value0: health?.healthy || 0, value1: checked },
                 )
-              : t(
-                  "Fast check confirms files and indexed sizes; deep check verifies hashes and attachments.",
-                )}
+              : t("archive.integrity.fastConfirmsFilesIndexed")}
       </p>
       {running && total > 0 && <Progress value={(checked / total) * 100} />}
       {health?.completed && health.checkedAt && (
         <p className="text-xs text-muted-foreground">
-          {t("Last verified: ")}
+          {t("archive.integrity.lastVerified")}
           {new Date(health.checkedAt).toLocaleString(dateLocale(), {
             hour12: false,
           })}
           {" · "}
-          {fast ? t("Fast check") : t("Deep check")}
+          {fast ? t("archive.integrity.fast") : t("archive.integrity.deep")}
         </p>
       )}
       {(error || !!health?.error || problemCount > 0) && (
@@ -177,8 +175,8 @@ export function ArchiveIntegrity({ children }: { children?: ReactNode }) {
           <AlertCircle />
           <AlertTitle>
             {error || health?.error
-              ? t("Verification incomplete")
-              : t("{value0} messages need attention", {
+              ? t("archive.integrity.verificationIncomplete")
+              : t("archive.integrity.messagesNeedAttention", {
                   value0: problemCount,
                 })}
           </AlertTitle>
@@ -189,7 +187,7 @@ export function ArchiveIntegrity({ children }: { children?: ReactNode }) {
               <>
                 {problemCount > problems.length && (
                   <p>
-                    {t("Showing the first {value0} problems.", {
+                    {t("archive.integrity.showingFirstProblems", {
                       value0: problems.length,
                     })}
                   </p>
@@ -197,7 +195,7 @@ export function ArchiveIntegrity({ children }: { children?: ReactNode }) {
                 <ul className="flex flex-col gap-2">
                   {problems.map((p) => (
                     <li key={p.mailId}>
-                      <p>{p.subject || t("(No subject)")}</p>
+                      <p>{p.subject || t("outbox.noSubject")}</p>
                       <p>{p.error}</p>
                     </li>
                   ))}
@@ -209,7 +207,7 @@ export function ArchiveIntegrity({ children }: { children?: ReactNode }) {
       )}
       {isDemo() && (
         <p className="text-xs text-muted-foreground">
-          {t("Demo mode shows sample verification results only.")}
+          {t("archive.integrity.demoModeShowsSample")}
         </p>
       )}
     </div>

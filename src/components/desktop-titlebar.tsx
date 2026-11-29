@@ -42,13 +42,15 @@ export function DesktopTitlebar() {
     setBusy(true);
     void Promise.resolve()
       .then(action)
-      .catch(() => toast.error(t("Unable to control this window")))
+      .catch(() => toast.error(t("window.controlWindowUnable")))
       .finally(() => setBusy(false));
   }
 
   if (!windows)
     return <div className="desktop-titlebar" data-tauri-drag-region />;
-  const maximizeLabel = t(maximized ? "Restore window" : "Maximize window");
+  const maximizeLabel = t(
+    maximized ? "window.restoreWindow" : "window.maximizeWindow",
+  );
   return (
     <>
       <div className="desktop-titlebar" data-tauri-drag-region />
@@ -66,8 +68,8 @@ export function DesktopTitlebar() {
           variant="ghost"
           size="icon-sm"
           className="window-control"
-          aria-label={t("Minimize window")}
-          title={t("Minimize window")}
+          aria-label={t("window.minimizeWindow")}
+          title={t("window.minimizeWindow")}
           disabled={busy}
           onClick={() => run(() => getCurrentWindow().minimize())}
         >
@@ -94,8 +96,8 @@ export function DesktopTitlebar() {
           variant="ghost"
           size="icon-sm"
           className="window-control window-control-close"
-          aria-label={t("Close window")}
-          title={t("Close window")}
+          aria-label={t("window.closeWindow")}
+          title={t("window.closeWindow")}
           disabled={busy}
           onClick={() => run(() => getCurrentWindow().close())}
         >

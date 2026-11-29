@@ -60,7 +60,7 @@ export function signatureContent(
 }
 export async function importSignature(file: File) {
   if (file.size > 2 * 1024 * 1024)
-    throw new Error(t("Signature files must not exceed 2 MB"));
+    throw new Error(t("settings.signature.filesNotExceedMb"));
   if (/\.(txt|html?|htm)$/i.test(file.name)) {
     const content = await file.text();
     const html = /\.html?$/i.test(file.name)
@@ -73,12 +73,12 @@ export async function importSignature(file: File) {
     };
   }
   if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type))
-    throw new Error(t("Choose a text, HTML, PNG, JPEG, GIF or WebP file"));
+    throw new Error(t("settings.signature.chooseTextHtmlPng"));
   const data = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
     reader.onerror = () =>
-      reject(new Error(t("Could not read signature image")));
+      reject(new Error(t("settings.signature.readSignatureImageFailed")));
     reader.readAsDataURL(file);
   });
   const image = document.createElement("img");

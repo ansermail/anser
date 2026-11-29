@@ -79,16 +79,14 @@ export function RemoveAccountDialog({
         expectedToken: deleteArchives ? (preview?.reviewToken ?? "") : "",
       });
       if (result.cleanupPending)
-        toast.warning(
-          t("File cleanup is incomplete and will continue after relaunch"),
-        );
+        toast.warning(t("account.remove.fileCleanupIncompleteContinue"));
       toast.success(
         deleteArchives && result.deleted
-          ? t("Removed {value0} and deleted {value1} local archives", {
+          ? t("account.remove.removedDeletedLocalArchives", {
               value0: account.email,
               value1: result.deleted,
             })
-          : t("Removed {value0}; local archives were kept", {
+          : t("account.remove.removedLocalArchivesWere", {
               value0: account.email,
             }),
       );
@@ -118,12 +116,11 @@ export function RemoveAccountDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle>{t("Remove account?")}</DialogTitle>
+          <DialogTitle>{t("account.remove.account")}</DialogTitle>
           <DialogDescription>
-            {t(
-              "Removing {value0} stops mail checks. Full local archives remain; unarchived list entries are removed.",
-              { value0: account?.email ?? "" },
-            )}
+            {t("account.remove.removingStopsMailChecks", {
+              value0: account?.email ?? "",
+            })}
           </DialogDescription>
         </DialogHeader>
 
@@ -131,7 +128,7 @@ export function RemoveAccountDialog({
         {preview && (
           <div className="flex flex-col gap-2 text-sm">
             <p className="tabular-nums">
-              {t("{value0} local archives · {value1}", {
+              {t("account.remove.localArchives", {
                 value0: preview.count,
                 value1: formatSize(preview.bytes),
               })}
@@ -147,23 +144,20 @@ export function RemoveAccountDialog({
                 disabled={busy || !preview.count}
               />
               <Label htmlFor="remove-account-delete-archives">
-                {t("Also delete this account's local archives")}
+                {t("account.remove.deleteAccountLocalArchives")}
               </Label>
             </div>
             {deleteArchives && (
               <Alert variant="destructive">
                 <AlertDescription>
-                  {t(
-                    "Server messages are not deleted. {value0} messages without an available server source will be permanently removed.",
-                    { value0: preview.offlineOnly },
-                  )}
+                  {t("account.remove.serverMessagesNotDeleted", {
+                    value0: preview.offlineOnly,
+                  })}
                 </AlertDescription>
               </Alert>
             )}
             <p className="text-muted-foreground">
-              {t(
-                "Send history, drafts and exported backups are kept separately.",
-              )}
+              {t("account.remove.sendHistoryDraftsExported")}
             </p>
           </div>
         )}
@@ -178,8 +172,8 @@ export function RemoveAccountDialog({
           <Label htmlFor="remove-account-confirm">
             {t(
               deleteArchives
-                ? "I confirm removal and deletion of the reviewed local archives"
-                : "I confirm removal of this account",
+                ? "account.remove.iConfirmRemovalDeletion"
+                : "account.remove.iConfirmRemovalAccount",
             )}
           </Label>
         </div>
@@ -195,11 +189,11 @@ export function RemoveAccountDialog({
               disabled={busy}
               onClick={() => setRevision((value) => value + 1)}
             >
-              {t("Review scope again")}
+              {t("account.remove.reviewScope")}
             </Button>
           )}
           <Button variant="outline" disabled={busy} onClick={onRemoved}>
-            {t("Cancel")}
+            {t("common.cancel")}
           </Button>
           <Button
             variant="destructive"
@@ -213,7 +207,10 @@ export function RemoveAccountDialog({
             onClick={() => void remove()}
           >
             <ButtonLabel
-              reserve={[t("Removing…"), t("Remove account")]}
+              reserve={[
+                t("account.remove.removing"),
+                t("account.remove.removeAccount"),
+              ]}
               reserveIcon
               icon={
                 busy ? (
@@ -221,7 +218,9 @@ export function RemoveAccountDialog({
                 ) : undefined
               }
             >
-              {busy ? t("Removing…") : t("Remove account")}
+              {busy
+                ? t("account.remove.removing")
+                : t("account.remove.removeAccount")}
             </ButtonLabel>
           </Button>
         </DialogFooter>

@@ -12,7 +12,7 @@ export async function saveContactAddress(address: Address) {
   try {
     const contacts = await call<Contact[]>("list_contacts");
     if (contacts.some((contact) => contact.email.toLowerCase() === key)) {
-      toast.info(t("This email address already exists in your contacts"));
+      toast.info(t("contacts.action.emailAddressAlreadyExists"));
       return;
     }
     await call("save_contact", {
@@ -22,14 +22,14 @@ export async function saveContactAddress(address: Address) {
         email: address.email,
       },
     });
-    toast.success(t("Contact saved"));
+    toast.success(t("contacts.action.contactSaved"));
   } catch (error) {
     if (/已存在|already exists/i.test(String(error))) {
-      toast.info(t("This email address already exists in your contacts"));
+      toast.info(t("contacts.action.emailAddressAlreadyExists"));
       return;
     }
     toast.error(
-      t("Could not save contact: {value0}", { value0: String(error) }),
+      t("contacts.action.saveContactFailed", { value0: String(error) }),
     );
   } finally {
     pending.delete(key);

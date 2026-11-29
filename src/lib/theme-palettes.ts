@@ -1,14 +1,33 @@
 export const themePalettes = [
-  { id: "pine", name: "Anser Pine" },
-  { id: "github", name: "GitHub" },
-  { id: "vscode", name: "VS Code Modern" },
-  { id: "dracula", name: "Dracula", light: "Alucard" },
-  { id: "catppuccin", name: "Catppuccin", light: "Latte", dark: "Mocha" },
-  { id: "solarized", name: "Solarized" },
-  { id: "nord", name: "Nord", light: "Snow Storm", dark: "Polar Night" },
-  { id: "tokyo", name: "Tokyo Night", light: "Day", dark: "Night" },
-  { id: "blue", name: "Sea Mist Blue" },
-  { id: "sand", name: "Warm Sand" },
+  { id: "pine", name: "appearance.palette.anserPine" },
+  { id: "github", name: "appearance.palette.github" },
+  { id: "vscode", name: "appearance.palette.vsCodeModern" },
+  {
+    id: "dracula",
+    name: "appearance.palette.dracula",
+    light: "appearance.palette.alucard",
+  },
+  {
+    id: "catppuccin",
+    name: "appearance.palette.catppuccin",
+    light: "appearance.palette.latte",
+    dark: "appearance.palette.mocha",
+  },
+  { id: "solarized", name: "appearance.palette.solarized" },
+  {
+    id: "nord",
+    name: "appearance.palette.nord",
+    light: "appearance.palette.snowStorm",
+    dark: "appearance.palette.polarNight",
+  },
+  {
+    id: "tokyo",
+    name: "appearance.palette.tokyoNight",
+    light: "appearance.palette.day",
+    dark: "appearance.palette.night",
+  },
+  { id: "blue", name: "appearance.palette.seaMistBlue" },
+  { id: "sand", name: "appearance.palette.warmSand" },
 ] as const;
 
 export type ThemePalette = (typeof themePalettes)[number]["id"];

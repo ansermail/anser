@@ -5,7 +5,8 @@ import english from "../locales/en.json";
 import config from "../locales/config.json";
 
 export type InterfaceLanguage = "zh-CN" | "en";
-const catalogs: Record<InterfaceLanguage, Record<string, string>> = {
+export type TranslationKey = keyof typeof english;
+const catalogs: Record<InterfaceLanguage, Record<TranslationKey, string>> = {
   "zh-CN": chinese,
   en: english,
 };
@@ -28,7 +29,7 @@ export const dateLocale = () =>
 export const calendarLocale = () => (language === "en" ? enUS : zhCN);
 export function formatMailTime(value: string) {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return t("Unknown date");
+  if (Number.isNaN(date.getTime())) return t("common.date.unknownDate");
   if (dateLocale() === "en-US") return date.toLocaleString(dateLocale());
   const pad = (number: number) => String(number).padStart(2, "0");
   return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
@@ -44,7 +45,7 @@ const mailListTimeFormats = {
 // locale, system time zone and local calendar day.
 export function createMailListTimeFormatter(now = new Date()) {
   const locale = dateLocale();
-  const unknownDate = t("Unknown date");
+  const unknownDate = t("common.date.unknownDate");
   const year = now.getFullYear();
   const month = now.getMonth();
   const day = now.getDate();
@@ -101,7 +102,7 @@ export function useLanguage() {
   );
 }
 
-export function t(key: string, values: Record<string, unknown> = {}) {
+export function t(key: TranslationKey, values: Record<string, unknown> = {}) {
   const current = catalogs[language];
   const fallback = catalogs[config.fallbackLanguage as InterfaceLanguage];
   const template = Object.hasOwn(current, key)

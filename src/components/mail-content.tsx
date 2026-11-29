@@ -29,7 +29,7 @@ import { applyThemeAppearance, useTheme } from "../lib/theme";
 export function MailContent({
   html,
   onOpenLink,
-  title = t("Message body"),
+  title = t("common.messageBody"),
   inspectable = false,
   originalColors = false,
   onDocumentReady,
@@ -277,14 +277,14 @@ export function MailContent({
     };
   }
   const failed = images.failed
-    ? t("{value0} failed", { value0: images.failed })
+    ? t("reader.body.failed", { value0: images.failed })
     : "";
   const timedOut = images.timedOut
-    ? t("{value0} timed out", { value0: images.timedOut })
+    ? t("reader.body.timedOut", { value0: images.timedOut })
     : "";
   const imageErrors =
     failed && timedOut
-      ? t("{value0}, {value1}", { value0: failed, value1: timedOut })
+      ? t("reader.body.value", { value0: failed, value1: timedOut })
       : failed || timedOut;
   const missingImageCount = images.failed + images.timedOut;
   return (
@@ -314,11 +314,11 @@ export function MailContent({
                 variant="secondary"
                 className="mail-status-pill"
                 role="status"
-                aria-label={t("Loading images")}
+                aria-label={t("reader.loading.images")}
                 data-mail-image-state="loading"
               >
                 <LoaderCircle className="animate-spin" aria-hidden="true" />
-                <span>{t("Loading images…")}</span>
+                <span>{t("reader.loading.loadingImages")}</span>
               </Badge>
             )}
             {images.timedOut + images.failed > 0 && (
@@ -327,22 +327,22 @@ export function MailContent({
                   type="button"
                   variant="secondary"
                   className="mail-status-pill"
-                  aria-label={t("Reload images")}
+                  aria-label={t("reader.body.reloadImages")}
                   onClick={() => retryImages.current()}
                 >
                   <ImageOff aria-hidden="true" />
                   <span className="mail-status-detail">
                     {missingImageCount === 1
-                      ? t("1 body image could not load ({value0})", {
+                      ? t("reader.body.imageFailedLoad", {
                           value0: imageErrors,
                         })
-                      : t("{value0} body images could not load ({value1})", {
+                      : t("reader.body.imagesFailedLoad", {
                           value0: missingImageCount,
                           value1: imageErrors,
                         })}
                   </span>
                   <span className="mail-status-action">
-                    {t("Reload images")}
+                    {t("reader.body.reloadImages")}
                   </span>
                 </Button>
               </div>

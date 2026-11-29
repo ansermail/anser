@@ -13,8 +13,8 @@ function bounds(query: Query) {
   const from = query.dateFrom ? Date.parse(query.dateFrom) : -Infinity;
   const before = query.dateBefore ? Date.parse(query.dateBefore) : Infinity;
   if (Number.isNaN(from) || Number.isNaN(before))
-    throw new Error(t("Invalid date filter format"));
-  if (from >= before) throw new Error(t("End date must be after start date"));
+    throw new Error(t("mail.list.invalidDateFilterFormat"));
+  if (from >= before) throw new Error(t("mail.list.endDateStartDate"));
   return { from, before };
 }
 const lower = (text: string) =>
@@ -116,9 +116,9 @@ export class DemoPager {
     const filter = scope(query),
       cursor = token ? this.cursors.get(token) : undefined;
     if (token && !cursor)
-      throw new Error(t("Invalid page cursor. Search again."));
+      throw new Error(t("mail.list.invalidPageCursorSearch"));
     if (cursor && cursor.scope !== filter)
-      throw new Error(t("Page scope changed. Search again."));
+      throw new Error(t("mail.list.pageScopeChangedSearch"));
     const reset = !!cursor && cursor.revision !== this.revision;
     const list = units(base.messages, query);
     const offset =
@@ -126,7 +126,7 @@ export class DemoPager {
         ? list.findIndex((mail) => compareMail(mail, cursor.anchor) === 0) + 1
         : 0;
     if (cursor && !reset && offset === 0)
-      throw new Error(t("Invalid page position. Search again."));
+      throw new Error(t("mail.list.invalidPagePositionSearch"));
     const size = Math.max(1, Math.min(query.limit, 200)),
       current = list.slice(offset, offset + size);
     let nextCursor: string | null = null;
@@ -226,10 +226,7 @@ export class DemoPager {
         mail.id === id &&
         (!query.accountId || query.accountId === mail.accountId),
     );
-    if (!anchor)
-      throw new Error(
-        t("This message no longer has a usable source for navigation"),
-      );
+    if (!anchor) throw new Error(t("mail.list.messageNoLongerUsable"));
     const root = conversationIndex(base.messages).get(id);
     const list = units(base.messages, query).filter(
       (mail) => query.listMode === "messages" || mail.conversationId !== root,

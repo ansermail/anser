@@ -24,22 +24,18 @@ export function MailStorageStatus({
           <span className="saved-chip" tabIndex={0}>
             <Icon size={13} aria-hidden="true" />
             {demo
-              ? t("Demo archive")
+              ? t("reader.storage.demoArchive")
               : online
-                ? t("Online · Not fully saved")
-                : t("Complete original saved")}
+                ? t("reader.storage.onlineNotFullySaved")
+                : t("reader.storage.completeOriginalSaved")}
           </span>
         </TooltipTrigger>
         <TooltipContent className="max-w-72">
           {demo
-            ? t("Fictional messages for exploring the interface.")
+            ? t("demo.mailbox.disclaimer")
             : online
-              ? t(
-                  "The complete original is on the server. Reading caches are temporary copies and may be cleared. Save the complete message for long-term access.",
-                )
-              : t(
-                  "The complete original is in your local archive. If it has been moved to an attached archive, connect that disk to read it.",
-                )}
+              ? t("reader.storage.completeOriginalServerReading")
+              : t("reader.storage.completeOriginalLocalArchive")}
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>

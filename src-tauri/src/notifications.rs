@@ -91,10 +91,14 @@ pub fn received(store: &Store, app: &tauri::AppHandle, account: &Account, after:
             let body = format!("{}\n{}", mail.sender, mail.subject);
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             let result = crate::notification_open::bind(store, &mail).and_then(|token| {
-                crate::notification_open::show(text(&language, "Anser · New mail"), &body, &token)
+                crate::notification_open::show(
+                    text(&language, "notification.newMail.title"),
+                    &body,
+                    &token,
+                )
             });
             #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-            let result = show(app, text(&language, "Anser · New mail"), &body);
+            let result = show(app, text(&language, "notification.newMail.title"), &body);
             if let Err(error) = result {
                 let _ = store.log(&format!("系统通知失败：{error}"));
             }
@@ -163,22 +167,19 @@ pub fn receipt(store: &Store, draft: &Compose, result: &Result<String>) -> SendR
     let message = match status {
         "sent" => format!(
             "{}{}",
-            text(&language, "The outgoing server accepted this message. "),
+            text(&language, "notification.send.accepted"),
             result.as_ref().cloned().unwrap_or_else(|e| e.clone())
         ),
         "uncertain" => format!(
             "{}{}",
-            text(
-                &language,
-                "No server confirmation; the message may have been sent. Check Send history before resending. "
-            ),
+            text(&language, "notification.send.unconfirmedDetail"),
             result.as_ref().err().cloned().unwrap_or_default()
         ),
         _ => result
             .as_ref()
             .err()
             .cloned()
-            .unwrap_or_else(|| text(&language, "Send failed. Draft retained.").into()),
+            .unwrap_or_else(|| text(&language, "notification.send.failedDetail").into()),
     };
     SendReceipt {
         id: draft.id.clone(),
@@ -200,11 +201,6 @@ pub fn sent(
         "uncertain" => "发送结果未确认",
         _ => "发送失败",
     };
-    let notice = match receipt.status.as_str() {
-        "sent" => "Sent",
-        "uncertain" => "Send result unconfirmed",
-        _ => "Send failed",
-    };
     let _ = store.log(&format!(
         "{label} · {}：{}",
         receipt.subject, receipt.message
@@ -217,9 +213,14 @@ pub fn sent(
         let language = store
             .interface_language()
             .unwrap_or_else(|_| "zh-CN".into());
+        let notice = match receipt.status.as_str() {
+            "sent" => text(&language, "common.sent"),
+            "uncertain" => text(&language, "notification.send.unconfirmed"),
+            _ => text(&language, "notification.send.failed"),
+        };
         if let Err(error) = show(
             app,
-            &format!("{} · {}", text(&language, "Anser"), text(&language, notice)),
+            &format!("{} · {notice}", text(&language, "app.name")),
             &format!("{}\n{}", receipt.subject, receipt.message),
         ) {
             let _ = store.log(&format!("系统通知失败：{error}"));

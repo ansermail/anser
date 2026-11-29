@@ -24,22 +24,22 @@ export type RuleRun = {
 };
 const states: Record<string, string> = {
   get queued() {
-    return t("Pending");
+    return t("common.pending");
   },
   get running() {
-    return t("Checking & processing");
+    return t("rules.run.checkingProcessing");
   },
   get paused() {
-    return t("Paused");
+    return t("rules.run.paused");
   },
   get blocked() {
-    return t("Needs attention");
+    return t("common.needsAttention");
   },
   get completed() {
-    return t("Step processed");
+    return t("rules.run.stepProcessed");
   },
   get cancelled() {
-    return t("Canceled");
+    return t("common.canceled");
   },
 };
 export function RuleRunsPanel() {
@@ -88,7 +88,7 @@ export function RuleRunsPanel() {
     <Collapsible open={open} onOpenChange={setOpen} asChild>
       <Card className="mt-6">
         <TaskPanelHeader
-          title={t("Rule processing tasks")}
+          title={t("rules.run.ruleProcessingTasks")}
           badge={
             <Badge
               variant={
@@ -100,12 +100,10 @@ export function RuleRunsPanel() {
               {items?.filter(
                 (item) => !["completed", "cancelled"].includes(item.status),
               ).length ?? 0}{" "}
-              {t(" items pending")}
+              {t("rules.run.itemsPending")}
             </Badge>
           }
-          description={t(
-            "Latest 100 tasks; failures stop later rules until resolved.",
-          )}
+          description={t("rules.run.latestTasksFailuresStop")}
           onRefresh={() => reload.current()}
         />
         {error && !open && (
@@ -123,15 +121,16 @@ export function RuleRunsPanel() {
               </Alert>
             )}
             {!items && !error && (
-              <Skeleton className="h-24" aria-label={t("Loading rule tasks")} />
+              <Skeleton
+                className="h-24"
+                aria-label={t("rules.run.loadingRuleTasks")}
+              />
             )}
             {items && (
               <TaskDataTable
                 actionsWidth={14}
-                label={t("Rule processing tasks")}
-                empty={t(
-                  "No asynchronous rules to process. Rules requiring online bodies or complete saving appear here.",
-                )}
+                label={t("rules.run.ruleProcessingTasks")}
+                empty={t("rules.run.noAsynchronousRulesProcess")}
                 fields={[
                   "task",
                   "account",
@@ -144,21 +143,23 @@ export function RuleRunsPanel() {
                   "actions",
                 ]}
                 rows={items.map((item) => {
-                  const step = item.step || t("Rule review");
+                  const step = item.step || t("rules.run.ruleReview");
                   const actionable = !["completed", "cancelled"].includes(
                     item.status,
                   );
                   return {
                     id: item.id,
                     task: (
-                      <TaskCellText text={item.subject || t("(No subject)")} />
+                      <TaskCellText
+                        text={item.subject || t("outbox.noSubject")}
+                      />
                     ),
                     account: item.accountEmail && (
                       <TaskCellText text={item.accountEmail} />
                     ),
                     step: (
                       <TaskCellText
-                        text={`${item.status === "completed" ? t("Last check") : t("Current step")}：${step}`}
+                        text={`${item.status === "completed" ? t("rules.run.last") : t("rules.run.currentStep")}：${step}`}
                       />
                     ),
                     progress: (
@@ -190,7 +191,7 @@ export function RuleRunsPanel() {
                             disabled={busy}
                             onClick={() => void action(item.id, "pause")}
                           >
-                            {t("Pause")}
+                            {t("rules.run.pause")}
                           </Button>
                         )}
                         {item.status === "paused" && (
@@ -200,7 +201,7 @@ export function RuleRunsPanel() {
                             disabled={busy}
                             onClick={() => void action(item.id, "resume")}
                           >
-                            {t("Continue")}
+                            {t("common.continue")}
                           </Button>
                         )}
                         {item.status === "blocked" && (
@@ -210,7 +211,7 @@ export function RuleRunsPanel() {
                             disabled={busy}
                             onClick={() => void action(item.id, "retry")}
                           >
-                            {t("Recheck & run remaining rules")}
+                            {t("rules.run.recheckRunRemainingRules")}
                           </Button>
                         )}
                         <Button
@@ -219,7 +220,7 @@ export function RuleRunsPanel() {
                           disabled={busy}
                           onClick={() => void action(item.id, "cancel")}
                         >
-                          {t("Cancel remaining rules")}
+                          {t("rules.run.cancelRemainingRules")}
                         </Button>
                       </div>
                     ) : undefined,

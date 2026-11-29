@@ -1,5 +1,5 @@
 import { ScrollArea } from "./ui/scroll-area";
-import { t } from "@/lib/i18n";
+import { t, type TranslationKey } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -37,14 +37,14 @@ import {
   DialogFooter,
 } from "./ui/dialog";
 
-const roles: [FolderRole, string][] = [
-  ["sent", "Sent"],
-  ["drafts", "Drafts"],
-  ["trash", "Trash"],
-  ["junk", "Junk"],
-  ["archive", "Archive"],
-  ["all", "All mail"],
-  ["flagged", "Starred mail"],
+const roles: [FolderRole, TranslationKey][] = [
+  ["sent", "common.sent"],
+  ["drafts", "mail.folder.drafts"],
+  ["trash", "server.folder.trash"],
+  ["junk", "server.folder.junk"],
+  ["archive", "common.archive"],
+  ["all", "mail.navigation.all"],
+  ["flagged", "common.starredMail"],
 ];
 const AUTO = "auto",
   NONE = "none",
@@ -149,7 +149,7 @@ export function FolderMappingDialog({
     try {
       await call("save_folder_mappings", { id: account.id, mappings });
       if (epoch.current !== current) return;
-      toast.success(t("Special folder settings saved"));
+      toast.success(t("server.mapping.specialFolderSettingsSaved"));
       onSaved();
       onClose();
     } catch (e) {
@@ -176,7 +176,7 @@ export function FolderMappingDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle>{t("Special folders")}</DialogTitle>
+          <DialogTitle>{t("mail.folder.specialFolders")}</DialogTitle>
           <DialogDescription>
             {account.name} · {account.email}
           </DialogDescription>
@@ -184,9 +184,7 @@ export function FolderMappingDialog({
         <ScrollArea className="dialog-form-scroll">
           <div className="flex flex-col gap-4 pb-1">
             <p className="text-sm text-muted-foreground">
-              {t(
-                "Assign purposes to server folders. Junk and Trash are not fetched automatically, but remain accessible from the sidebar.",
-              )}
+              {t("server.mapping.assignPurposesServerFolders")}
             </p>
             {loading && !settings && <Skeleton className="h-64 w-full" />}
             {settings && (
@@ -228,14 +226,16 @@ export function FolderMappingDialog({
                         <SelectContent>
                           <SelectGroup>
                             <SelectItem value={AUTO}>
-                              {t("Detect automatically")}
+                              {t("server.mapping.detectAutomatically")}
                             </SelectItem>
                             <SelectItem value={NONE}>
-                              {t("Unassigned")}
+                              {t("server.mapping.unassigned")}
                             </SelectItem>
                             {invalid && (
                               <SelectItem value={value} disabled>
-                                {t("Configured folder unavailable")}
+                                {t(
+                                  "server.mapping.configuredFolderUnavailable",
+                                )}
                               </SelectItem>
                             )}
                             {selectable.map((f) => (
@@ -248,30 +248,28 @@ export function FolderMappingDialog({
                       </Select>
                       {invalid ? (
                         <FieldError className="min-w-0">
-                          {t(
-                            "The folder was removed or cannot hold messages. Select another.",
-                          )}
+                          {t("server.mapping.folderRemovedUnableHold")}
                         </FieldError>
                       ) : value === AUTO ? (
                         <FieldDescription
                           className="min-w-0 truncate text-xs leading-5"
                           title={
                             detected.length
-                              ? t("Detected: {value0}", {
+                              ? t("server.mapping.detected", {
                                   value0: detected
                                     .map((f) => f.displayName)
                                     .join("、"),
                                 })
-                              : t("No folder detected for this purpose")
+                              : t("server.mapping.noFolderDetectedPurpose")
                           }
                         >
                           {detected.length
-                            ? t("Detected: {value0}", {
+                            ? t("server.mapping.detected", {
                                 value0: detected
                                   .map((f) => f.displayName)
                                   .join("、"),
                               })
-                            : t("No folder detected for this purpose")}
+                            : t("server.mapping.noFolderDetectedPurpose")}
                         </FieldDescription>
                       ) : (
                         <span aria-hidden="true" />
@@ -297,7 +295,9 @@ export function FolderMappingDialog({
             }
           >
             <RefreshCw data-icon="inline-start" />
-            {loading ? t("Refreshing…") : t("Refresh folders")}
+            {loading
+              ? t("file.association.refreshing")
+              : t("archive.retention.refreshFolders")}
           </Button>
           <div className="flex gap-2">
             <Button
@@ -305,13 +305,13 @@ export function FolderMappingDialog({
               disabled={loading || saving || !settings}
               onClick={() => setValues({})}
             >
-              {t("Restore automatic detection")}
+              {t("server.mapping.restoreAutomaticDetection")}
             </Button>
             <Button
               disabled={loading || saving || !settings || missing.length > 0}
               onClick={() => void save()}
             >
-              {saving ? t("Saving…") : t("Save")}
+              {saving ? t("common.saving") : t("common.action.save")}
             </Button>
           </div>
         </DialogFooter>

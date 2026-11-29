@@ -115,12 +115,12 @@ export function SyncFailuresPanel({
         onResolvedRef.current?.();
         toast.success(
           action === "retry"
-            ? t("Message retried successfully")
+            ? t("server.sync.messageRetriedSuccessfully")
             : action === "header_only"
-              ? t("Switched to online header only")
+              ? t("server.sync.switchedOnlineHeader")
               : action === "skip"
-                ? t("Message skipped")
-                : t("Record removed"),
+                ? t("server.sync.messageSkipped")
+                : t("server.sync.recordRemoved"),
         );
       }
     } catch (e) {
@@ -145,17 +145,15 @@ export function SyncFailuresPanel({
     >
       <Card>
         <TaskPanelHeader
-          title={t("Message sync failures")}
+          title={t("server.sync.messageSyncFailures")}
           badge={
             unresolvedCount > 0 ? (
               <Badge variant="destructive" className="tabular-nums">
-                {t("{value0} failed messages", { value0: unresolvedCount })}
+                {t("server.sync.messagesFailed", { value0: unresolvedCount })}
               </Badge>
             ) : undefined
           }
-          description={t(
-            "Messages that failed to download stay listed here. Retry, keep header-only for online reading, or skip so other messages keep syncing.",
-          )}
+          description={t("server.sync.messagesFailedDownloadStay")}
           onRefresh={() => reload.current()}
         />
         <CollapsibleContent asChild>
@@ -163,18 +161,20 @@ export function SyncFailuresPanel({
             {(error || loadError) && (
               <Alert variant="destructive">
                 <AlertCircle />
-                <AlertTitle>{t("Action failed")}</AlertTitle>
+                <AlertTitle>{t("server.sync.actionFailed")}</AlertTitle>
                 <AlertDescription>{error || loadError}</AlertDescription>
               </Alert>
             )}
             {(items || (!error && !loadError)) && (
               <TaskDataTable
                 loadingLabel={
-                  !items ? t("Loading message sync failures") : undefined
+                  !items
+                    ? t("server.sync.loadingMessageSyncFailures")
+                    : undefined
                 }
                 actionsWidth={18}
-                label={t("Message sync failures")}
-                empty={t("No failed messages.")}
+                label={t("server.sync.messageSyncFailures")}
+                empty={t("server.sync.noFailedMessages")}
                 fields={[
                   "task",
                   "account",
@@ -191,12 +191,12 @@ export function SyncFailuresPanel({
                     item.remoteId,
                   ]);
                   const title =
-                    item.subject || t("UID {value0}", { value0: item.uid });
+                    item.subject || t("server.sync.uid", { value0: item.uid });
                   const meta = [
                     item.subject,
                     item.sender,
                     item.size != null ? formatSize(item.size) : "",
-                    t("UID {value0}", { value0: item.uid }),
+                    t("server.sync.uid", { value0: item.uid }),
                   ]
                     .filter(Boolean)
                     .join(" · ");
@@ -220,10 +220,10 @@ export function SyncFailuresPanel({
                         }
                       >
                         {item.status === "failed"
-                          ? t("Fetch failed")
+                          ? t("server.sync.fetchFailed")
                           : item.status === "header_only"
-                            ? t("Online header only")
-                            : t("Skipped")}
+                            ? t("server.sync.onlineHeader")
+                            : t("server.sync.skipped")}
                       </Badge>
                     ),
                     reason: (
@@ -232,7 +232,7 @@ export function SyncFailuresPanel({
                         detail={[
                           item.reason,
                           item.size != null ? formatSize(item.size) : "",
-                          t("UID {value0}", { value0: item.uid }),
+                          t("server.sync.uid", { value0: item.uid }),
                         ]
                           .filter(Boolean)
                           .join(" · ")}
@@ -262,11 +262,14 @@ export function SyncFailuresPanel({
                             }
                           />
                           <ButtonLabel
-                            reserve={[t("Retry message"), t("Retrying…")]}
+                            reserve={[
+                              t("server.sync.retryMessage"),
+                              t("server.sync.retrying"),
+                            ]}
                           >
                             {rowBusy && busyAction === "retry"
-                              ? t("Retrying…")
-                              : t("Retry message")}
+                              ? t("server.sync.retrying")
+                              : t("server.sync.retryMessage")}
                           </ButtonLabel>
                         </Button>
                         {item.status === "failed" && (
@@ -279,7 +282,7 @@ export function SyncFailuresPanel({
                                 void runAction(item, "header_only")
                               }
                             >
-                              {t("Load header only")}
+                              {t("server.sync.loadHeader")}
                             </Button>
                             <Button
                               variant="ghost"
@@ -287,7 +290,7 @@ export function SyncFailuresPanel({
                               disabled={!!busyKey}
                               onClick={() => void runAction(item, "skip")}
                             >
-                              {t("Skip this message")}
+                              {t("server.sync.skipMessage")}
                             </Button>
                           </>
                         )}
@@ -298,7 +301,7 @@ export function SyncFailuresPanel({
                             disabled={!!busyKey}
                             onClick={() => void runAction(item, "dismiss")}
                           >
-                            {t("Remove record")}
+                            {t("server.sync.removeRecord")}
                           </Button>
                         )}
                       </div>

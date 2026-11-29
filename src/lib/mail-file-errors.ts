@@ -2,68 +2,48 @@ import { t } from "./i18n";
 export function mailFileError(code: unknown, opening = false): string {
   switch (code instanceof Error ? code.message : String(code)) {
     case "archiveCleared":
-      return t(
-        "Import canceled because local archives were cleared. Completed files follow the confirmed cleanup scope.",
-      );
+      return t("file.error.importCanceledBecauseLocal");
     case "invalidFile":
-      return t(
-        "Choose a regular mail file. Links and directories are not supported.",
-      );
+      return t("file.error.chooseRegularMailFile");
     case "unreadable":
-      return t("The source file could not be read.");
+      return t("file.error.sourceFileFailedRead");
     case "tooLarge":
-      return t("The message exceeds the 64 MiB limit.");
+      return t("file.error.messageExceedsMibLimit");
     case "fileChanged":
-      return t("The source file changed. Select it again.");
+      return t("file.error.sourceFileChangedSelect");
     case "invalidMessage":
-      return t("The file does not contain a recognizable email.");
+      return t("file.error.fileNotContainRecognizable");
     case "unsupportedMessage":
-      return t(
-        "This message contains unsupported content. Its original file was not changed.",
-      );
+      return t("file.error.messageContainsUnsupportedContent");
     case "unsupportedMboxVariant":
-      return t(
-        "This MBOX variant uses Content-Length. Export MBOXrd or EML and try again.",
-      );
+      return t("file.error.mboxVariantUsesContent");
     case "budgetExceeded":
-      return t("The message exceeds the MIME processing limits.");
+      return t("file.error.messageExceedsMimeProcessing");
     case "batchLimit":
-      return t(
-        "Select mail files totaling up to 1 GiB, with at most 1,000 messages per batch.",
-      );
+      return t("file.error.selectMailFilesTotaling");
     case "invalidFolder":
-      return t("Enter a local folder name of 1–120 characters.");
+      return t("file.error.enterLocalFolderName");
     case "accountRemoved":
-      return t("The target account was removed. Completed imports are kept.");
+      return t("file.error.targetAccountRemovedCompleted");
     case "archiveUnavailable":
-      return t(
-        "The archive location is unavailable. Reconnect it before importing.",
-      );
+      return t("file.error.archiveOffline");
     case "noSpace":
-      return t("There is not enough free space at the archive location.");
+      return t("file.error.notEnoughFreeSpace");
     case "archiveWriteFailed":
-      return t(
-        "The original could not be saved. Check the archive and select unfinished files again.",
-      );
+      return t("file.error.originalFailedSavedArchive");
     case "databaseFailed":
-      return t(
-        "The import could not be committed. Completed imports are kept.",
-      );
+      return t("file.error.importFailedCommittedCompleted");
     case "importBusy":
-      return t(
-        "Another import is running. Wait for it or cancel it in Background tasks.",
-      );
+      return t("file.error.anotherImportRunningWait");
     case "staleImport":
-      return t("The import changed. Refresh its status.");
+      return t("file.error.importChangedRefreshStatus");
     case "interrupted":
-      return t(
-        "Import interrupted. Select unfinished files again; duplicates will be skipped.",
-      );
+      return t("file.error.importInterruptedSelectUnfinished");
     case "inTrash":
-      return t("Already in local trash. It was not restored.");
+      return t("file.error.alreadyLocalTrashNot");
     default:
       return opening
-        ? t("Could not open this mail file.")
-        : t("Import could not continue. Refresh and try again.");
+        ? t("file.error.openMailFileFailed")
+        : t("file.error.importFailedContinueRefresh");
   }
 }

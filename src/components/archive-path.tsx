@@ -8,7 +8,11 @@ export function ArchivePath({
   defaultPath?: string;
 }) {
   if (path === defaultPath)
-    return <span title={path}>{t("Anser default archive folder")}</span>;
+    return (
+      <span title={path}>
+        {t("archive.location.anserDefaultArchiveFolder")}
+      </span>
+    );
 
   const separator = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   if (separator < 0)

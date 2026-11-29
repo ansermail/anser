@@ -26,46 +26,46 @@ export type RuleExecution = {
 };
 const states: Record<string, string> = {
   get queued() {
-    return t("Pending");
+    return t("common.pending");
   },
   get preparing() {
-    return t("Preparing");
+    return t("rules.execution.preparing");
   },
   get submitted() {
-    return t("Awaiting receipt");
+    return t("rules.execution.awaitingReceipt");
   },
   get confirmed() {
-    return t("Needs verification");
+    return t("rules.execution.needsVerification");
   },
   get verifying() {
-    return t("Verifying");
+    return t("rules.execution.verifying");
   },
   get completed() {
-    return t("Completed");
+    return t("common.completed");
   },
   get uncertain() {
-    return t("Result unconfirmed");
+    return t("common.resultUnconfirmed");
   },
   get blocked() {
-    return t("Needs attention");
+    return t("common.needsAttention");
   },
   get cancelled() {
-    return t("Canceled");
+    return t("common.canceled");
   },
   get cleanup_pending() {
-    return t("Source removal pending");
+    return t("rules.execution.sourceRemovalPending");
   },
   get cleanup_running() {
-    return t("Checking source");
+    return t("rules.execution.checkingSource");
   },
   get cleanup_submitted() {
-    return t("Source removal awaiting confirmation");
+    return t("rules.execution.sourceRemovalAwaitingConfirmation");
   },
   get cleanup_uncertain() {
-    return t("Source removal unconfirmed");
+    return t("rules.execution.sourceRemovalUnconfirmed");
   },
   get cleanup_blocked() {
-    return t("Source removal needs attention");
+    return t("rules.execution.sourceRemovalNeedsAttention");
   },
 };
 export function RuleExecutions({
@@ -118,10 +118,8 @@ export function RuleExecutions({
     <Collapsible defaultOpen={!defaultCollapsed} asChild>
       <Card className="mt-6">
         <TaskPanelHeader
-          title={t("Server rule history")}
-          description={t(
-            "Latest 50 matches; unconfirmed actions are never resent automatically.",
-          )}
+          title={t("rules.execution.serverRuleHistory")}
+          description={t("rules.execution.latestMatchesUnconfirmedActions")}
           onRefresh={reload}
         />
         <CollapsibleContent asChild>
@@ -134,16 +132,14 @@ export function RuleExecutions({
             {!items && !error && (
               <Skeleton
                 className="h-16"
-                aria-label={t("Loading rule history")}
+                aria-label={t("rules.execution.loadingRuleHistory")}
               />
             )}
             {items && (
               <TaskDataTable
                 actionsWidth={12}
-                label={t("Server rule matches")}
-                empty={t(
-                  "No server rule matches. Previewing does not create tasks.",
-                )}
+                label={t("rules.execution.serverRuleMatches")}
+                empty={t("rules.execution.noServerRuleMatches")}
                 fields={[
                   "rule",
                   "task",
@@ -168,7 +164,9 @@ export function RuleExecutions({
                       <TaskCellText text={item.ruleName} />
                     ),
                     task: (
-                      <TaskCellText text={item.subject || t("(No subject)")} />
+                      <TaskCellText
+                        text={item.subject || t("outbox.noSubject")}
+                      />
                     ),
                     account: item.accountEmail && (
                       <TaskCellText text={item.accountEmail} />
@@ -176,7 +174,9 @@ export function RuleExecutions({
                     operation: (
                       <TaskCellText
                         text={
-                          item.action === "serverMove" ? t("Move") : t("Copy")
+                          item.action === "serverMove"
+                            ? t("common.move")
+                            : t("common.copy")
                         }
                       />
                     ),
@@ -208,7 +208,7 @@ export function RuleExecutions({
                               disabled={busy}
                               onClick={() => void retry(item.id)}
                             >
-                              {t("Recheck & queue")}
+                              {t("rules.execution.recheckQueue")}
                             </Button>
                           )}
                           {viewTasks && (
@@ -217,7 +217,7 @@ export function RuleExecutions({
                               size="xs"
                               onClick={onShowTasks}
                             >
-                              {t("View server tasks")}
+                              {t("rules.execution.viewServerTasks")}
                             </Button>
                           )}
                         </div>

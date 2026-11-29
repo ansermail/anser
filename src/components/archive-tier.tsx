@@ -56,9 +56,9 @@ export function ArchiveSizeMetric({ bytes }: { bytes: number }) {
 }
 
 function actionLabel(action: string) {
-  if (action === "archive") return t("Archived");
-  if (action === "retrieve") return t("Retrieved to local");
-  if (action === "normalize") return t("Normalized directory");
+  if (action === "archive") return t("archive.tier.archived");
+  if (action === "retrieve") return t("archive.tier.retrievedLocal");
+  if (action === "normalize") return t("archive.tier.normalizedDirectory");
   return action;
 }
 
@@ -146,13 +146,13 @@ export function ArchiveTier({ onChanged }: { onChanged: () => void }) {
     const selected = await open({
       directory: true,
       multiple: false,
-      title: t("Select a folder for the attached archive"),
+      title: t("archive.tier.selectFolderAttachedArchive"),
     });
     if (typeof selected !== "string") return;
     await run(
       "configure_archive_tier",
       { path: selected, retentionDays: retention },
-      t("Attached archive folder updated"),
+      t("archive.tier.attachedArchiveFolderUpdated"),
     );
   }
 
@@ -170,7 +170,7 @@ export function ArchiveTier({ onChanged }: { onChanged: () => void }) {
     await run(
       "configure_archive_tier",
       { path: status.path, retentionDays: days },
-      t("Retention updated"),
+      t("archive.tier.retentionUpdated"),
     );
   }
 
@@ -178,55 +178,46 @@ export function ArchiveTier({ onChanged }: { onChanged: () => void }) {
     const count = status?.pendingCount || 0;
     if (
       !(await askConfirmation({
-        title: t("Archive old originals now?"),
-        description: t(
-          "Move {value0} complete messages older than {value1} days to the attached archive. Each file is copied and verified before the local copy is removed.",
-          { value0: count, value1: retention },
-        ),
-        action: t("Archive now"),
+        title: t("archive.tier.archiveOldOriginals"),
+        description: t("archive.tier.moveCompleteMessagesOlder", {
+          value0: count,
+          value1: retention,
+        }),
+        action: t("archive.tier.archive"),
       }))
     )
       return;
-    await run("archive_tier_now", {}, t("Archive task started"));
+    await run("archive_tier_now", {}, t("archive.tier.archiveTaskStarted"));
   }
 
   async function retrieveLocal() {
     if (
       !(await askConfirmation({
-        title: t("Retrieve attached archives?"),
-        description: t(
-          "Copy {value0} messages ({value1}) back to this computer. They stay local and are skipped by automatic archiving until you archive them manually.",
-          {
-            value0: status?.archivedCount || 0,
-            value1: formatArchiveSize(status?.archivedBytes || 0),
-          },
-        ),
-        action: t("Retrieve local copies"),
+        title: t("archive.tier.retrieveAttachedArchives"),
+        description: t("archive.tier.copyMessagesBackComputer", {
+          value0: status?.archivedCount || 0,
+          value1: formatArchiveSize(status?.archivedBytes || 0),
+        }),
+        action: t("archive.tier.retrieveLocalCopies"),
       }))
     )
       return;
-    await run(
-      "archive_tier_retrieve",
-      {},
-      t("Retrieving attached archive originals"),
-    );
+    await run("archive_tier_retrieve", {}, t("archive.tier.retrieving"));
   }
 
   async function normalize() {
     if (
       !(await askConfirmation({
-        title: t("Normalize the attached archive?"),
-        description: t(
-          "Rebuild the year and month folders from each message date and regenerate index.html. Files are verified before they are moved.",
-        ),
-        action: t("Normalize directory"),
+        title: t("archive.tier.normalizeAttachedArchive"),
+        description: t("archive.tier.rebuildYearMonthFolders"),
+        action: t("archive.tier.normalizeDirectory"),
       }))
     )
       return;
     await run(
       "archive_tier_normalize",
       {},
-      t("Normalizing the attached archive"),
+      t("archive.tier.normalizingAttachedArchive"),
     );
   }
 
@@ -243,19 +234,15 @@ export function ArchiveTier({ onChanged }: { onChanged: () => void }) {
             <Archive size={20} />
           </span>
           <div>
-            <h3>{t("Attached archive")}</h3>
-            <p>
-              {t(
-                "Move older originals to a connected disk. Keep the disk connected to open those messages.",
-              )}
-            </p>
+            <h3>{t("archive.tier.attachedArchive")}</h3>
+            <p>{t("archive.tier.moveOlderOriginalsConnected")}</p>
           </div>
           <Badge variant={available ? "secondary" : "outline"}>
             {configured
               ? available
-                ? t("Connected")
-                : t("Disconnected")
-              : t("Not configured")}
+                ? t("archive.tier.connected")
+                : t("archive.tier.disconnected")
+              : t("ai.settings.notConfigured")}
           </Badge>
         </div>
         <div className="flex flex-col gap-4">
@@ -264,32 +251,32 @@ export function ArchiveTier({ onChanged }: { onChanged: () => void }) {
               <div>
                 <strong>
                   {status?.archivedCount || 0}
-                  <small>{t("messages (attached)")}</small>
+                  <small>{t("archive.tier.messagesAttached")}</small>
                 </strong>
-                <span>{t("Attached originals")}</span>
+                <span>{t("archive.tier.attachedOriginals")}</span>
               </div>
               <div>
                 <ArchiveSizeMetric bytes={status?.archivedBytes ?? 0} />
-                <span>{t("Attached original size")}</span>
+                <span>{t("archive.tier.attachedOriginalSize")}</span>
               </div>
               <div>
                 <strong>
                   {status?.pendingCount || 0}
-                  <small>{t("messages pending")}</small>
+                  <small>{t("archive.tier.messagesPending")}</small>
                 </strong>
-                <span>{t("Waiting to archive")}</span>
+                <span>{t("archive.tier.waitingArchive")}</span>
               </div>
             </div>
           )}
 
           <div className="settings-archive-location">
             <div className="min-w-0">
-              <h4>{t("Storage location")}</h4>
+              <h4>{t("archive.location.storageLocation")}</h4>
               <div className="min-w-0 text-xs text-muted-foreground">
                 {status?.path ? (
                   <ArchivePath path={status.path} />
                 ) : (
-                  t("No attached archive folder selected yet.")
+                  t("archive.tier.noAttachedArchiveFolder")
                 )}
               </div>
             </div>
@@ -300,11 +287,13 @@ export function ArchiveTier({ onChanged }: { onChanged: () => void }) {
                 onClick={() => void chooseDirectory()}
               >
                 <HardDrive data-icon="inline-start" />
-                {configured ? t("Change directory") : t("Choose directory")}
+                {configured
+                  ? t("archive.tier.changeDirectory")
+                  : t("archive.tier.chooseDirectory")}
               </Button>
               <TaskRefreshButton
                 iconOnly
-                label={t("Refresh attached archive")}
+                label={t("archive.tier.refreshAttachedArchive")}
                 onRefresh={reload}
               />
             </div>
@@ -312,7 +301,7 @@ export function ArchiveTier({ onChanged }: { onChanged: () => void }) {
 
           <div className="settings-archive-location">
             <Label htmlFor="archive-tier-retention">
-              {t("Local retention before archiving")}
+              {t("archive.tier.localRetentionArchiving")}
             </Label>
             <Select
               value={String(retention)}
@@ -322,14 +311,14 @@ export function ArchiveTier({ onChanged }: { onChanged: () => void }) {
               <SelectTrigger
                 id="archive-tier-retention"
                 className="w-28"
-                aria-label={t("Attached archive retention days")}
+                aria-label={t("archive.tier.attachedArchiveRetentionDays")}
               >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {retentionOptions.map((days) => (
                   <SelectItem key={days} value={String(days)}>
-                    {t("{value0} days", { value0: days })}
+                    {t("reader.cache.days", { value0: days })}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -348,7 +337,7 @@ export function ArchiveTier({ onChanged }: { onChanged: () => void }) {
                 }
               >
                 <FolderOpen data-icon="inline-start" />
-                {t("Open archive")}
+                {t("archive.tier.openArchive")}
               </Button>
               <Button
                 variant="outline"
@@ -356,7 +345,7 @@ export function ArchiveTier({ onChanged }: { onChanged: () => void }) {
                 onClick={() => void archiveNow()}
               >
                 <Archive data-icon="inline-start" />
-                {t("Archive now")}
+                {t("archive.tier.archive")}
               </Button>
               <Button
                 variant="outline"
@@ -369,7 +358,7 @@ export function ArchiveTier({ onChanged }: { onChanged: () => void }) {
                 onClick={() => void retrieveLocal()}
               >
                 <ArrowDownToLine data-icon="inline-start" />
-                {t("Retrieve local copies")}
+                {t("archive.tier.retrieveLocalCopies")}
               </Button>
               <Button
                 variant="outline"
@@ -382,7 +371,7 @@ export function ArchiveTier({ onChanged }: { onChanged: () => void }) {
                 onClick={() => void normalize()}
               >
                 <Wand2 data-icon="inline-start" />
-                {t("Normalize directory")}
+                {t("archive.tier.normalizeDirectory")}
               </Button>
             </div>
           )}
@@ -399,18 +388,18 @@ export function ArchiveTier({ onChanged }: { onChanged: () => void }) {
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
                 <LoaderCircle className="animate-spin" size={15} />
                 {status?.total
-                  ? t("Attached archive task: {value0} / {value1}", {
+                  ? t("archive.tier.attachedArchiveTask", {
                       value0: status.completed,
                       value1: status.total,
                     })
-                  : t("Preparing the attached archive task…")}
+                  : t("archive.tier.preparingAttachedArchiveTask")}
               </p>
             </div>
           )}
 
           {!!status?.pendingBytes && (
             <p className="text-xs text-muted-foreground">
-              {t("Pending originals: {value0}", {
+              {t("archive.tier.pendingOriginals", {
                 value0: formatArchiveSize(status.pendingBytes),
               })}
             </p>
@@ -432,10 +421,10 @@ export function ArchiveTier({ onChanged }: { onChanged: () => void }) {
                 >
                   <span className="flex flex-col gap-1">
                     <span className="font-medium">
-                      {t("Recent archive activity")}
+                      {t("archive.tier.recentArchiveActivity")}
                     </span>
                     <span className="text-xs font-normal text-muted-foreground">
-                      {t("Last {value0} records", {
+                      {t("archive.tier.lastRecords", {
                         value0: status?.recent.length || 0,
                       })}
                     </span>
@@ -461,7 +450,7 @@ export function ArchiveTier({ onChanged }: { onChanged: () => void }) {
                         </span>
                       </div>
                       <span className="text-muted-foreground">
-                        {t("{value0} messages · {value1}", {
+                        {t("reader.cache.messages", {
                           value0: record.moved,
                           value1: formatArchiveSize(record.bytes),
                         })}
@@ -480,14 +469,12 @@ export function ArchiveTier({ onChanged }: { onChanged: () => void }) {
 
           {loading && (
             <p className="text-xs text-muted-foreground">
-              {t("Reading attached archive status…")}
+              {t("archive.tier.readingAttachedArchiveStatus")}
             </p>
           )}
           {(!native || isDemo()) && (
             <p className="text-xs text-muted-foreground">
-              {t(
-                "Web previews and sample mailboxes do not move or open local files.",
-              )}
+              {t("archive.tier.webPreviewsSampleMailboxes")}
             </p>
           )}
         </div>

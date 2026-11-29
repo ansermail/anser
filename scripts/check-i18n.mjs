@@ -22,6 +22,11 @@ assert.deepEqual(
   "Language keys differ",
 );
 for (const key of Object.keys(chinese)) {
+  assert.match(
+    key,
+    /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/,
+    `Use a namespaced translation key: ${key}`,
+  );
   assert.equal(
     typeof english[key],
     "string",
@@ -66,6 +71,25 @@ function walk(directory) {
   }
 }
 walk("src");
+function checkNative(directory) {
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const file = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      checkNative(file);
+    } else if (entry.name.endsWith(".rs")) {
+      const source = fs.readFileSync(file, "utf8");
+      const calls =
+        entry.name === "interface_language.rs" ||
+        /\buse\s+crate::interface_language::text\s*;/.test(source)
+          ? /\btext\(\s*[^,]+,\s*"([^"\r\n]+)"/g
+          : /\binterface_language::text\(\s*[^,]+,\s*"([^"\r\n]+)"/g;
+      for (const [, key] of source.matchAll(calls)) {
+        assert.ok(Object.hasOwn(chinese, key), `${file}: missing key ${key}`);
+      }
+    }
+  }
+}
+checkNative("src-tauri/src");
 console.log(
-  `Internationalization check passed: ${Object.keys(chinese).length} bilingual messages, matching keys and placeholders.`,
+  `Internationalization check passed: ${Object.keys(chinese).length} namespaced bilingual messages, matching keys and placeholders.`,
 );

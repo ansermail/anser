@@ -59,37 +59,37 @@ import { RichSearch } from "./rich-search";
 const colors = [
   {
     get label() {
-      return t("Yellow");
+      return t("compose.toolbar.yellow");
     },
     value: "#fff59d",
   },
   {
     get label() {
-      return t("Green");
+      return t("compose.toolbar.green");
     },
     value: "#b9f6ca",
   },
   {
     get label() {
-      return t("Blue");
+      return t("compose.toolbar.blue");
     },
     value: "#bbdefb",
   },
   {
     get label() {
-      return t("Purple");
+      return t("compose.toolbar.purple");
     },
     value: "#e1bee7",
   },
   {
     get label() {
-      return t("Pink");
+      return t("compose.toolbar.pink");
     },
     value: "#f8bbd0",
   },
   {
     get label() {
-      return t("Orange");
+      return t("compose.toolbar.orange");
     },
     value: "#ffe0b2",
   },
@@ -97,43 +97,43 @@ const colors = [
 const textColors = [
   {
     get label() {
-      return t("Grey");
+      return t("compose.toolbar.grey");
     },
     value: "#5f6368",
   },
   {
     get label() {
-      return t("Red");
+      return t("compose.toolbar.red");
     },
     value: "#c5221f",
   },
   {
     get label() {
-      return t("Orange");
+      return t("compose.toolbar.orange");
     },
     value: "#b06000",
   },
   {
     get label() {
-      return t("Green");
+      return t("compose.toolbar.green");
     },
     value: "#1e7b34",
   },
   {
     get label() {
-      return t("Blue");
+      return t("compose.toolbar.blue");
     },
     value: "#1a56b0",
   },
   {
     get label() {
-      return t("Purple");
+      return t("compose.toolbar.purple");
     },
     value: "#7627bb",
   },
   {
     get label() {
-      return t("Pink");
+      return t("compose.toolbar.pink");
     },
     value: "#a4295a",
   },
@@ -213,14 +213,14 @@ export function RichToolbar({
   const menus = [
     {
       id: "paragraph-type",
-      label: t("Paragraph type"),
+      label: t("compose.toolbar.paragraphType"),
       icon: Heading,
       value: String(state.heading),
       options: [
-        { value: "paragraph", label: t("Body") },
+        { value: "paragraph", label: t("common.body") },
         ...[1, 2, 3, 4].map((level) => ({
           value: String(level),
-          label: t("Heading {value0}", { value0: level }),
+          label: t("compose.toolbar.heading", { value0: level }),
         })),
       ],
       run: (value: string) =>
@@ -234,18 +234,18 @@ export function RichToolbar({
     },
     {
       id: "font",
-      label: t("Body font"),
+      label: t("compose.toolbar.bodyFont"),
       icon: Type,
       value: font?.value || state.font,
       options: [
-        { value: "default", label: t("Default font") },
+        { value: "default", label: t("compose.toolbar.defaultFont") },
         ...BODY_FONTS.map((item) => ({
           ...item,
           group: t(item.group),
           label: t(item.label),
         })),
         ...(state.font !== "default" && !font
-          ? [{ value: state.font, label: t("Original font") }]
+          ? [{ value: state.font, label: t("compose.toolbar.originalFont") }]
           : []),
       ],
       run: (value: string) =>
@@ -255,7 +255,7 @@ export function RichToolbar({
     },
     {
       id: "font-size",
-      label: t("Font size"),
+      label: t("compose.toolbar.fontSize"),
       icon: ALargeSmall,
       value: state.size,
       options: [
@@ -271,14 +271,14 @@ export function RichToolbar({
     },
     {
       id: "list-type",
-      label: t("List type"),
+      label: t("compose.toolbar.listType"),
       icon: List,
       value: state.list,
       options: [
-        { value: "none", label: t("Normal paragraph") },
-        { value: "bullet", label: t("Bulleted list") },
-        { value: "ordered", label: t("Numbered list") },
-        { value: "task", label: t("Task list") },
+        { value: "none", label: t("compose.toolbar.normalParagraph") },
+        { value: "bullet", label: t("compose.toolbar.bulletedList") },
+        { value: "ordered", label: t("compose.toolbar.numberedList") },
+        { value: "task", label: t("compose.toolbar.taskList") },
       ],
       run: (value: string) => {
         const chain = editor.chain().focus();
@@ -291,55 +291,55 @@ export function RichToolbar({
   ];
   const marks = [
     {
-      label: t("Bold"),
+      label: t("compose.toolbar.bold"),
       icon: Bold,
       active: state.bold,
       run: () => editor.chain().focus().toggleBold().run(),
     },
     {
-      label: t("Italic"),
+      label: t("compose.toolbar.italic"),
       icon: Italic,
       active: state.italic,
       run: () => editor.chain().focus().toggleItalic().run(),
     },
     {
-      label: t("Underline"),
+      label: t("compose.toolbar.underline"),
       icon: Underline,
       active: state.underline,
       run: () => editor.chain().focus().toggleUnderline().run(),
     },
     {
-      label: t("Strikethrough"),
+      label: t("compose.toolbar.strikethrough"),
       icon: Strikethrough,
       active: state.strike,
       run: () => editor.chain().focus().toggleStrike().run(),
     },
     {
-      label: t("Inline code"),
+      label: t("compose.toolbar.inlineCode"),
       icon: Code,
       active: state.code,
       run: () => editor.chain().focus().toggleCode().run(),
     },
     {
-      label: t("Block quote"),
+      label: t("compose.toolbar.blockQuote"),
       icon: Quote,
       active: state.quote,
       run: () => editor.chain().focus().toggleBlockquote().run(),
     },
     {
-      label: t("Code block"),
+      label: t("compose.toolbar.codeBlock"),
       icon: SquareCode,
       active: state.codeBlock,
       run: () => editor.chain().focus().toggleCodeBlock().run(),
     },
     {
-      label: t("Superscript"),
+      label: t("compose.toolbar.superscript"),
       icon: Superscript,
       active: state.sup,
       run: () => editor.chain().focus().toggleSuperscript().run(),
     },
     {
-      label: t("Subscript"),
+      label: t("compose.toolbar.subscript"),
       icon: Subscript,
       active: state.sub,
       run: () => editor.chain().focus().toggleSubscript().run(),
@@ -347,13 +347,13 @@ export function RichToolbar({
   ];
   const actions = [
     {
-      label: t("Undo edit"),
+      label: t("compose.toolbar.undoEdit"),
       icon: Undo2,
       blocked: !state.undo,
       run: () => editor.chain().focus().undo().run(),
     },
     {
-      label: t("Redo edit"),
+      label: t("compose.toolbar.redoEdit"),
       icon: Redo2,
       blocked: !state.redo,
       run: () => editor.chain().focus().redo().run(),
@@ -363,13 +363,13 @@ export function RichToolbar({
     <div
       className="format-toolbar"
       role="toolbar"
-      aria-label={t("Body formatting toolbar")}
+      aria-label={t("compose.toolbar.bodyFormattingToolbar")}
     >
       <div className="format-toolbar-controls" ref={toolbarScrollFade}>
         <div
           className="flex shrink-0 items-center gap-1"
           role="group"
-          aria-label={t("Edit history")}
+          aria-label={t("compose.toolbar.editHistory")}
         >
           {actions.map((action) => (
             <Tooltip key={action.label}>
@@ -416,7 +416,7 @@ export function RichToolbar({
                 </TooltipTrigger>
                 <TooltipContent>
                   {current
-                    ? t("{value0}: {value1}", {
+                    ? t("common.value", {
                         value0: menu.label,
                         value1: current,
                       })
@@ -466,7 +466,7 @@ export function RichToolbar({
         <div
           className="flex shrink-0 items-center gap-1"
           role="group"
-          aria-label={t("Text & block formatting")}
+          aria-label={t("compose.toolbar.textBlockFormatting")}
         >
           {marks.slice(0, 3).map((mark) => (
             <Tooltip key={mark.label}>
@@ -494,7 +494,7 @@ export function RichToolbar({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={t("Text color")}
+                  aria-label={t("compose.toolbar.textColor")}
                   aria-pressed={Boolean(state.color)}
                   disabled={disabled}
                 >
@@ -504,7 +504,7 @@ export function RichToolbar({
                 </Button>
               </DropdownMenuTrigger>
             </TooltipTrigger>
-            <TooltipContent>{t("Text color")}</TooltipContent>
+            <TooltipContent>{t("compose.toolbar.textColor")}</TooltipContent>
           </Tooltip>
           <DropdownMenuContent
             className="rich-format-menu"
@@ -525,7 +525,7 @@ export function RichToolbar({
                 </DropdownMenuRadioItem>
               ))}
               <DropdownMenuRadioItem value="default">
-                {t("Default color")}
+                {t("compose.toolbar.defaultColor")}
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
@@ -535,7 +535,7 @@ export function RichToolbar({
           <TooltipTrigger asChild>
             <Toggle
               size="sm"
-              aria-label={t("Insert link")}
+              aria-label={t("compose.editor.insertLink")}
               pressed={state.link}
               disabled={disabled}
               onMouseDown={(e) => e.preventDefault()}
@@ -544,7 +544,7 @@ export function RichToolbar({
               <Link />
             </Toggle>
           </TooltipTrigger>
-          <TooltipContent>{t("Insert or edit link")}</TooltipContent>
+          <TooltipContent>{t("compose.toolbar.insertEditLink")}</TooltipContent>
         </Tooltip>
         <DropdownMenu modal={false}>
           <Tooltip>
@@ -555,13 +555,15 @@ export function RichToolbar({
                   variant="ghost"
                   size="icon-sm"
                   disabled={disabled}
-                  aria-label={t("More formatting")}
+                  aria-label={t("compose.toolbar.moreFormatting")}
                 >
                   <MoreHorizontal />
                 </Button>
               </DropdownMenuTrigger>
             </TooltipTrigger>
-            <TooltipContent>{t("More formatting")}</TooltipContent>
+            <TooltipContent>
+              {t("compose.toolbar.moreFormatting")}
+            </TooltipContent>
           </Tooltip>
           <DropdownMenuContent
             className="rich-format-menu"
@@ -570,7 +572,7 @@ export function RichToolbar({
           >
             <DropdownMenuGroup>
               <DropdownMenuLabel>
-                {t("Text & block formatting")}
+                {t("compose.toolbar.textBlockFormatting")}
               </DropdownMenuLabel>
               {marks.slice(3).map((mark) => (
                 <DropdownMenuCheckboxItem
@@ -584,7 +586,9 @@ export function RichToolbar({
               ))}
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>{t("Paragraph alignment")}</DropdownMenuLabel>
+            <DropdownMenuLabel>
+              {t("compose.toolbar.paragraphAlignment")}
+            </DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={state.align}
               onValueChange={(value) =>
@@ -592,14 +596,26 @@ export function RichToolbar({
               }
             >
               {[
-                { value: "left", label: t("Align left"), icon: AlignLeft },
+                {
+                  value: "left",
+                  label: t("compose.toolbar.alignLeft"),
+                  icon: AlignLeft,
+                },
                 {
                   value: "center",
-                  label: t("Align center"),
+                  label: t("compose.toolbar.alignCenter"),
                   icon: AlignCenter,
                 },
-                { value: "right", label: t("Align right"), icon: AlignRight },
-                { value: "justify", label: t("Justify"), icon: AlignJustify },
+                {
+                  value: "right",
+                  label: t("compose.toolbar.alignRight"),
+                  icon: AlignRight,
+                },
+                {
+                  value: "justify",
+                  label: t("compose.toolbar.justify"),
+                  icon: AlignJustify,
+                },
               ].map((align) => (
                 <DropdownMenuRadioItem key={align.value} value={align.value}>
                   <align.icon />
@@ -612,7 +628,7 @@ export function RichToolbar({
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
                   <Highlighter />
-                  {t("Highlight color")}
+                  {t("compose.toolbar.highlightColor")}
                 </DropdownMenuSubTrigger>
                 <DropdownMenuPortal>
                   <DropdownMenuSubContent className="rich-format-menu">
@@ -637,7 +653,7 @@ export function RichToolbar({
                           editor.chain().focus().unsetHighlight().run()
                         }
                       >
-                        {t("Remove highlight")}
+                        {t("compose.toolbar.removeHighlight")}
                       </DropdownMenuItem>
                     </DropdownMenuGroup>
                   </DropdownMenuSubContent>
@@ -649,7 +665,7 @@ export function RichToolbar({
                 }
               >
                 <Minus />
-                {t("Insert separator")}
+                {t("compose.toolbar.insertSeparator")}
               </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={() =>
@@ -657,7 +673,7 @@ export function RichToolbar({
                 }
               >
                 <RemoveFormatting />
-                {t("Clear formatting")}
+                {t("compose.toolbar.clearFormatting")}
               </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>
@@ -668,7 +684,7 @@ export function RichToolbar({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={t("Insert body image")}
+              aria-label={t("compose.toolbar.insertBodyImage")}
               disabled={disabled || imageBusy || !native || isDemo()}
               onClick={onImage}
             >
@@ -680,7 +696,7 @@ export function RichToolbar({
             </Button>
           </TooltipTrigger>
           <TooltipContent>
-            {t("Insert body image (or paste or drop into the body)")}
+            {t("compose.toolbar.insertBodyImagePaste")}
           </TooltipContent>
         </Tooltip>
         <RichSearch

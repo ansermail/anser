@@ -311,12 +311,12 @@ function WorkbenchMonthNavigation({
         variant="ghost"
         aria-label={
           mode === "year"
-            ? t("Previous year")
+            ? t("workbench.calendar.previousYear")
             : mode === "month"
-              ? t("Previous month")
+              ? t("workbench.calendar.previousMonth")
               : mode === "week"
-                ? t("Previous week")
-                : t("Previous day")
+                ? t("workbench.calendar.previousWeek")
+                : t("workbench.calendar.previousDay")
         }
         disabled={step(-1).getFullYear() < 1}
         onClick={() => onMonthChange(step(-1))}
@@ -329,7 +329,7 @@ function WorkbenchMonthNavigation({
             type="button"
             variant="ghost"
             size="sm"
-            aria-label={`${t("Choose month and year")} · ${caption}`}
+            aria-label={`${t("workbench.calendar.chooseMonthYear")} · ${caption}`}
           >
             {caption}
             <ChevronDown />
@@ -349,7 +349,9 @@ function WorkbenchMonthNavigation({
           >
             <div className="grid grid-cols-2 gap-2">
               <Field>
-                <FieldLabel htmlFor="workbench-year">{t("Year")}</FieldLabel>
+                <FieldLabel htmlFor="workbench-year">
+                  {t("workbench.calendar.year")}
+                </FieldLabel>
                 <SelectField
                   id="workbench-year"
                   value={customYear ? "custom" : year}
@@ -369,11 +371,15 @@ function WorkbenchMonthNavigation({
                       );
                     },
                   )}
-                  <SelectOption value="custom">{t("Enter year")}</SelectOption>
+                  <SelectOption value="custom">
+                    {t("workbench.calendar.enterYear")}
+                  </SelectOption>
                 </SelectField>
               </Field>
               <Field>
-                <FieldLabel htmlFor="workbench-month">{t("Month")}</FieldLabel>
+                <FieldLabel htmlFor="workbench-month">
+                  {t("workbench.calendar.month")}
+                </FieldLabel>
                 <SelectField
                   id="workbench-month"
                   value={monthIndex}
@@ -393,7 +399,7 @@ function WorkbenchMonthNavigation({
             {customYear && (
               <Field>
                 <FieldLabel htmlFor="workbench-custom-year">
-                  {t("Enter year")}
+                  {t("workbench.calendar.enterYear")}
                 </FieldLabel>
                 <Input
                   id="workbench-custom-year"
@@ -405,14 +411,14 @@ function WorkbenchMonthNavigation({
               </Field>
             )}
             <Button type="submit" size="sm" disabled={!validYear}>
-              {t("Go to month")}
+              {t("workbench.calendar.goMonth")}
             </Button>
           </form>
         </PopoverContent>
       </Popover>
       <div className="flex items-center gap-1 justify-self-end">
         <Button type="button" size="sm" variant="outline" onClick={onToday}>
-          {t("Today")}
+          {t("common.date.today")}
         </Button>
         <Button
           type="button"
@@ -420,12 +426,12 @@ function WorkbenchMonthNavigation({
           variant="ghost"
           aria-label={
             mode === "year"
-              ? t("Next year")
+              ? t("workbench.calendar.nextYear")
               : mode === "month"
-                ? t("Next month")
+                ? t("workbench.calendar.nextMonth")
                 : mode === "week"
-                  ? t("Next week")
-                  : t("Next day")
+                  ? t("workbench.calendar.nextWeek")
+                  : t("workbench.calendar.nextDay")
           }
           disabled={step(1).getFullYear() > 9999}
           onClick={() => onMonthChange(step(1))}
@@ -471,7 +477,7 @@ function DatePicker({
               {date}
             </time>
           ) : (
-            t("No end date")
+            t("common.noEndDate")
           )}
         </Button>
       </PopoverTrigger>
@@ -512,7 +518,7 @@ function StatusSelect({
     <SelectField
       className={compact ? "wb-status-select-compact" : undefined}
       data-status={value}
-      aria-label={t("Work status")}
+      aria-label={t("workbench.item.workStatus")}
       value={value}
       onValueChange={(value) => onChange(value as WorkStatus)}
       disabled={disabled}
@@ -612,7 +618,9 @@ function WorkTableFlagBadge({ kind }: { kind: "important" | "urgent" }) {
       data-kind={kind}
     >
       <Icon />
-      {important ? t("Important work item") : t("Urgent")}
+      {important
+        ? t("workbench.item.importantWorkItem")
+        : t("workbench.item.urgent")}
     </Badge>
   );
 }
@@ -657,10 +665,12 @@ function WorkEditor({
       <SheetContent className="wb-editor">
         <SheetHeader>
           <SheetTitle>
-            {item.revision ? t("Work record") : t("Add work record")}
+            {item.revision
+              ? t("workbench.item.workRecord")
+              : t("workbench.item.addWorkRecord")}
           </SheetTitle>
           <SheetDescription>
-            {item.date} · {t("Saved on this device")}
+            {item.date} · {t("common.storage.savedOnDevice")}
           </SheetDescription>
         </SheetHeader>
         <form
@@ -674,13 +684,13 @@ function WorkEditor({
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor="work-title">
-                  {t("Record title")}
+                  {t("workbench.item.recordTitle")}
                 </FieldLabel>
                 <Input
                   id="work-title"
                   required
                   maxLength={200}
-                  placeholder={t("What would you like to record?")}
+                  placeholder={t("workbench.item.whatWouldLikeRecord")}
                   value={item.title}
                   disabled={busy}
                   onChange={(event) => update({ title: event.target.value })}
@@ -688,7 +698,7 @@ function WorkEditor({
               </Field>
               <div className="wb-form-pair">
                 <Field>
-                  <FieldLabel>{t("Record status")}</FieldLabel>
+                  <FieldLabel>{t("workbench.item.recordStatus")}</FieldLabel>
                   <StatusSelect
                     value={item.status}
                     disabled={busy}
@@ -699,7 +709,7 @@ function WorkEditor({
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="work-priority">
-                    {t("Work priority")}
+                    {t("workbench.item.workPriority")}
                   </FieldLabel>
                   <SelectField
                     id="work-priority"
@@ -720,11 +730,13 @@ function WorkEditor({
               <div className="wb-form-pair">
                 <Field>
                   <div className="wb-editor-field-heading">
-                    <FieldLabel>{t("Record date")}</FieldLabel>
+                    <FieldLabel>
+                      {t("workbench.calendar.recordDate")}
+                    </FieldLabel>
                   </div>
                   <DatePicker
                     date={item.date}
-                    label={t("Work date")}
+                    label={t("workbench.calendar.date")}
                     disabled={busy}
                     onChange={(date) =>
                       update({
@@ -740,7 +752,7 @@ function WorkEditor({
                 <Field>
                   <div className="wb-editor-field-heading">
                     <FieldLabel htmlFor={timeId}>
-                      {t("Specific time")}
+                      {t("workbench.calendar.specificTime")}
                     </FieldLabel>
                     <Switch
                       id={timeId}
@@ -760,7 +772,7 @@ function WorkEditor({
                       <>
                         <TimeSpinbox
                           id={`${timeId}-hour`}
-                          label={t("Schedule hour")}
+                          label={t("workbench.calendar.scheduleHour")}
                           value={hour}
                           min={0}
                           max={23}
@@ -777,7 +789,7 @@ function WorkEditor({
                         </span>
                         <TimeSpinbox
                           id={`${timeId}-minute`}
-                          label={t("Schedule minute")}
+                          label={t("workbench.calendar.scheduleMinute")}
                           value={minute}
                           min={0}
                           max={59}
@@ -796,7 +808,7 @@ function WorkEditor({
                         onClick={() => update({ time: "09:00" })}
                       >
                         <Clock data-icon="inline-start" aria-hidden="true" />
-                        {t("All day")}
+                        {t("workbench.calendar.day")}
                       </Button>
                     )}
                   </div>
@@ -807,7 +819,7 @@ function WorkEditor({
                   <div className="wb-editor-field-heading">
                     <FieldLabel htmlFor={reminderId}>
                       <Bell aria-hidden="true" />
-                      {t("Time reminder")}
+                      {t("workbench.reminder.title")}
                     </FieldLabel>
                     <Switch
                       id={reminderId}
@@ -821,29 +833,31 @@ function WorkEditor({
                   {reminderMinutes !== undefined && (
                     <>
                       <SelectField
-                        aria-label={t("Remind me")}
+                        aria-label={t("workbench.reminder.time")}
                         value={reminderMinutes}
                         disabled={busy}
                         onValueChange={(value) =>
                           update({ reminderMinutes: Number(value) })
                         }
                       >
-                        <SelectOption value={0}>{t("On time")}</SelectOption>
+                        <SelectOption value={0}>
+                          {t("workbench.reminder.onTime")}
+                        </SelectOption>
                         <SelectOption value={1}>
-                          {t("1 minute before")}
+                          {t("workbench.reminder.minuteBefore")}
                         </SelectOption>
                         {[5, 10, 15, 30, 60].map((minutes) => (
                           <SelectOption key={minutes} value={minutes}>
-                            {t("{value0} minutes before", { value0: minutes })}
+                            {t("workbench.reminder.minutesBefore", {
+                              value0: minutes,
+                            })}
                           </SelectOption>
                         ))}
                       </SelectField>
                       <FieldDescription>
                         {native && !isDemo()
-                          ? t(
-                              "Keep Anser running and allow system notifications.",
-                            )
-                          : t("Demo mode does not send system notifications")}
+                          ? t("workbench.reminder.requirements")
+                          : t("settings.storage.demoModeNotSend")}
                       </FieldDescription>
                     </>
                   )}
@@ -851,13 +865,13 @@ function WorkEditor({
               )}
               {showEndDate || item.endDate ? (
                 <Field className="wb-end-date-field">
-                  <FieldLabel>{t("End date")}</FieldLabel>
+                  <FieldLabel>{t("common.endDate")}</FieldLabel>
                   <div className="flex items-center gap-1">
                     <DatePicker
                       date={item.endDate || ""}
                       fallback={item.date}
                       minDate={item.date}
-                      label={t("End date")}
+                      label={t("common.endDate")}
                       disabled={busy}
                       onChange={(endDate) => update({ endDate })}
                     />
@@ -865,7 +879,7 @@ function WorkEditor({
                       type="button"
                       size="icon-sm"
                       variant="ghost"
-                      aria-label={t("Clear end date")}
+                      aria-label={t("workbench.calendar.clearEndDate")}
                       disabled={busy}
                       onClick={() => {
                         update({ endDate: "" });
@@ -886,13 +900,13 @@ function WorkEditor({
                   onClick={() => setShowEndDate(true)}
                 >
                   <Plus />
-                  {t("Add end date")}
+                  {t("workbench.calendar.addEndDate")}
                 </Button>
               )}
               <Field>
                 <div className="wb-editor-field-heading">
                   <FieldLabel htmlFor="work-project">
-                    {t("Work project")}
+                    {t("workbench.project.workProject")}
                   </FieldLabel>
                   <Button
                     type="button"
@@ -903,7 +917,7 @@ function WorkEditor({
                     onClick={manageProjects}
                   >
                     <Settings2 />
-                    {t("New or manage project")}
+                    {t("workbench.project.newManageProject")}
                   </Button>
                 </div>
                 <SelectField
@@ -915,7 +929,9 @@ function WorkEditor({
                   disabled={busy}
                   onValueChange={(project) => update({ project })}
                 >
-                  <SelectOption value="">{t("No project")}</SelectOption>
+                  <SelectOption value="">
+                    {t("workbench.project.noProject")}
+                  </SelectOption>
                   {item.project &&
                     !projects.some(
                       (project) => project.name === item.project,
@@ -932,7 +948,9 @@ function WorkEditor({
                 </SelectField>
               </Field>
               <FieldSet>
-                <FieldLegend variant="label">{t("Four quadrants")}</FieldLegend>
+                <FieldLegend variant="label">
+                  {t("workbench.quadrant.fourQuadrants")}
+                </FieldLegend>
                 <div className="wb-form-checks">
                   <FieldLabel>
                     <Checkbox
@@ -942,7 +960,7 @@ function WorkEditor({
                         update({ important: value === true })
                       }
                     />
-                    {t("Important work item")}
+                    {t("workbench.item.importantWorkItem")}
                   </FieldLabel>
                   <FieldLabel>
                     <Checkbox
@@ -952,28 +970,28 @@ function WorkEditor({
                         update({ urgent: value === true })
                       }
                     />
-                    {t("Urgent")}
+                    {t("workbench.item.urgent")}
                   </FieldLabel>
                 </div>
               </FieldSet>
               <Field>
                 <FieldLabel htmlFor="work-notes">
-                  {t("Work content")}
+                  {t("workbench.item.workContent")}
                 </FieldLabel>
                 <Textarea
                   id="work-notes"
                   rows={5}
                   maxLength={4000}
-                  placeholder={t(
-                    "Write down progress, decisions or follow-up questions…",
-                  )}
+                  placeholder={t("workbench.item.writeDownProgressDecisions")}
                   value={item.notes}
                   disabled={busy}
                   onChange={(event) => update({ notes: event.target.value })}
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="work-check">{t("Subtasks")}</FieldLabel>
+                <FieldLabel htmlFor="work-check">
+                  {t("workbench.item.subtasks")}
+                </FieldLabel>
                 <div className="wb-checklist-group">
                   <div className="wb-checklist-list">
                     {item.checklist.map((entry, index) => (
@@ -1000,7 +1018,7 @@ function WorkEditor({
                           type="button"
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={t("Remove checklist item")}
+                          aria-label={t("workbench.item.removeChecklistItem")}
                           disabled={busy}
                           onClick={() =>
                             setItem(
@@ -1018,9 +1036,9 @@ function WorkEditor({
                   </div>
                   <Input
                     id="work-check"
-                    aria-label={t("Add subtask")}
+                    aria-label={t("workbench.item.addSubtask")}
                     maxLength={200}
-                    placeholder={t("Add a subtask, press Enter to confirm")}
+                    placeholder={t("workbench.item.addSubtaskPressEnter")}
                     value={check}
                     disabled={busy || item.checklist.length >= 50}
                     onChange={(event) => setCheck(event.target.value)}
@@ -1047,7 +1065,7 @@ function WorkEditor({
               </Field>
               {item.mailId && (
                 <Field>
-                  <FieldLabel>{t("Linked email")}</FieldLabel>
+                  <FieldLabel>{t("table.linkedEmail")}</FieldLabel>
                   <Button
                     type="button"
                     variant="outline"
@@ -1055,7 +1073,7 @@ function WorkEditor({
                     onClick={() => openMail(item.mailId)}
                   >
                     <Mail />
-                    {t("Open linked email")}
+                    {t("workbench.item.openLinkedEmail")}
                     <ArrowUpRight />
                   </Button>
                 </Field>
@@ -1063,7 +1081,7 @@ function WorkEditor({
               {item.endDate && item.endDate < item.date && (
                 <Alert variant="destructive">
                   <AlertDescription>
-                    {t("End date must be on or after the work date.")}
+                    {t("workbench.calendar.endDateWorkDate")}
                   </AlertDescription>
                 </Alert>
               )}
@@ -1078,8 +1096,8 @@ function WorkEditor({
             <div className="wb-editor-footer-note">
               <span>
                 {item.revision
-                  ? t("Changes are shared across all views.")
-                  : t("New records appear in the calendar and work items.")}
+                  ? t("workbench.item.changesSharedAcrossViews")
+                  : t("workbench.calendar.newRecordsAppearCalendar")}
               </span>
               {item.revision > 0 && (
                 <Tooltip>
@@ -1089,14 +1107,16 @@ function WorkEditor({
                       variant="ghost"
                       size="icon-sm"
                       className="hover:bg-destructive/10 hover:text-destructive focus-visible:text-destructive"
-                      aria-label={t("Delete work item")}
+                      aria-label={t("workbench.item.deleteWorkItem")}
                       disabled={busy}
                       onClick={remove}
                     >
                       <Trash2 />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>{t("Delete work item")}</TooltipContent>
+                  <TooltipContent>
+                    {t("workbench.item.deleteWorkItem")}
+                  </TooltipContent>
                 </Tooltip>
               )}
             </div>
@@ -1109,7 +1129,7 @@ function WorkEditor({
               }
             >
               <Check />
-              {t("Save record")}
+              {t("workbench.report.saveRecord")}
             </Button>
           </SheetFooter>
         </form>
@@ -1189,7 +1209,7 @@ function WorkReport({
     return () =>
       window.removeEventListener("anser-translation-config-changed", reset);
   }, []);
-  const subject = t("Work report · {value0} to {value1}", {
+  const subject = t("workbench.report.workReport", {
     value0: from,
     value1: to,
   });
@@ -1284,14 +1304,14 @@ function WorkReport({
       return lines;
     });
   const header = [
-    t("Work date"),
-    t("Work item"),
-    t("Work status"),
-    t("Project"),
+    t("workbench.calendar.date"),
+    t("table.workItem"),
+    t("workbench.item.workStatus"),
+    t("common.project"),
   ];
   const overview = [
     subject,
-    t("{value0} of {value1} checklist items completed", {
+    t("workbench.report.checklistItemsCompleted", {
       value0: total.checked,
       value1: total.checklist,
     }),
@@ -1343,7 +1363,7 @@ function WorkReport({
       const config = await mailAiConfig();
       if (request.current !== id) return;
       if (!config || config.revision === "demo") {
-        toast.error(t("Set up a model to use mail AI."));
+        toast.error(t("reader.summary.setModelMailAi"));
         return;
       }
       const body = JSON.stringify({
@@ -1367,7 +1387,7 @@ function WorkReport({
         })),
       });
       if (new TextEncoder().encode(body).length > 48_000) {
-        toast.error(t("Choose a shorter reporting period."));
+        toast.error(t("workbench.report.chooseShorterReportingPeriod"));
         return;
       }
       const reply = await call<{ text: string }>("run_mail_ai", {
@@ -1405,7 +1425,7 @@ function WorkReport({
     setPromptOpen(false);
     setReport("");
     toast.success(
-      t(next ? "AI report prompt saved." : "AI report prompt reset."),
+      t(next ? "workbench.report.promptSaved" : "workbench.report.promptReset"),
     );
   }
   const period =
@@ -1420,32 +1440,32 @@ function WorkReport({
           : "custom";
   const title =
     period === "today"
-      ? t("Today's work report")
+      ? t("workbench.report.today")
       : period === "week"
-        ? t("This week's work report")
+        ? t("workbench.report.week")
         : period === "month"
-          ? t("This month's work report")
-          : t("Work report");
+          ? t("workbench.report.month")
+          : t("workbench.report.title");
   return (
     <>
       <div className="wb-report-layout">
         <ScrollArea className="wb-report-sidebar">
           <Card className="wb-report-options">
             <CardHeader>
-              <CardTitle>{t("Report range")}</CardTitle>
+              <CardTitle>{t("workbench.report.range")}</CardTitle>
             </CardHeader>
             <CardContent>
               <FieldGroup>
                 <Field>
                   <div className="wb-report-range-label">
-                    <FieldLabel>{t("Date range")}</FieldLabel>
+                    <FieldLabel>{t("common.date.range")}</FieldLabel>
                     <Popover>
                       <PopoverTrigger asChild>
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={t("Custom report period")}
+                          aria-label={t("workbench.report.customRange")}
                         >
                           <CalendarDays />
                         </Button>
@@ -1456,25 +1476,25 @@ function WorkReport({
                       >
                         <PopoverHeader>
                           <PopoverTitle>
-                            {t("Custom report period")}
+                            {t("workbench.report.customRange")}
                           </PopoverTitle>
                         </PopoverHeader>
                         <FieldGroup className="wb-report-range-fields">
                           <Field>
-                            <FieldLabel>{t("Start date")}</FieldLabel>
+                            <FieldLabel>{t("common.startDate")}</FieldLabel>
                             <DatePicker
                               date={from}
                               maxDate={to}
-                              label={t("Start date")}
+                              label={t("common.startDate")}
                               onChange={setFrom}
                             />
                           </Field>
                           <Field>
-                            <FieldLabel>{t("End date")}</FieldLabel>
+                            <FieldLabel>{t("common.endDate")}</FieldLabel>
                             <DatePicker
                               date={to}
                               minDate={from}
-                              label={t("End date")}
+                              label={t("common.endDate")}
                               onChange={setTo}
                             />
                           </Field>
@@ -1485,7 +1505,7 @@ function WorkReport({
                   <ToggleGroup
                     type="single"
                     value={period}
-                    aria-label={t("Report range")}
+                    aria-label={t("workbench.report.range")}
                     onValueChange={(value) => {
                       if (value === "today") range(today, today);
                       if (value === "week")
@@ -1498,23 +1518,25 @@ function WorkReport({
                     }}
                   >
                     <ToggleGroupItem value="today">
-                      {t("Today")}
+                      {t("common.date.today")}
                     </ToggleGroupItem>
                     <ToggleGroupItem value="week">
-                      {t("This week")}
+                      {t("common.date.thisWeek")}
                     </ToggleGroupItem>
                     <ToggleGroupItem value="month">
-                      {t("This month")}
+                      {t("common.date.thisMonth")}
                     </ToggleGroupItem>
                   </ToggleGroup>
                 </Field>
                 <Field>
-                  <FieldLabel>{t("Work project")}</FieldLabel>
+                  <FieldLabel>{t("workbench.project.workProject")}</FieldLabel>
                   {projectSelection}
                 </Field>
                 {aiEnabled && (
                   <Field>
-                    <FieldLabel>{t("AI report prompt")}</FieldLabel>
+                    <FieldLabel>
+                      {t("workbench.report.aiReportPrompt")}
+                    </FieldLabel>
                     <Button
                       type="button"
                       variant="outline"
@@ -1525,9 +1547,11 @@ function WorkReport({
                       }}
                     >
                       <Settings2 />
-                      <span>{t("Custom prompt")}</span>
+                      <span>{t("workbench.report.customPrompt")}</span>
                       {reportPrompt && (
-                        <Badge variant="secondary">{t("Customized")}</Badge>
+                        <Badge variant="secondary">
+                          {t("workbench.report.customized")}
+                        </Badge>
                       )}
                     </Button>
                   </Field>
@@ -1535,11 +1559,11 @@ function WorkReport({
               </FieldGroup>
               <div className="wb-report-numbers tabular-nums">
                 <span>
-                  {t("Work records")}
+                  {t("workbench.report.workRecords")}
                   <strong>{filtered.length}</strong>
                 </span>
                 <span>
-                  {t("Completed")}
+                  {t("common.completed")}
                   <strong>{total.done}</strong>
                 </span>
               </div>
@@ -1553,8 +1577,8 @@ function WorkReport({
                   >
                     <ButtonLabel
                       reserve={[
-                        t("Generating report…"),
-                        t("Generate AI report"),
+                        t("workbench.report.generatingReport"),
+                        t("workbench.report.generateAiReport"),
                       ]}
                       reserveIcon
                       icon={
@@ -1566,8 +1590,8 @@ function WorkReport({
                       }
                     >
                       {processing
-                        ? t("Generating report…")
-                        : t("Generate AI report")}
+                        ? t("workbench.report.generatingReport")
+                        : t("workbench.report.generateAiReport")}
                     </ButtonLabel>
                   </Button>
                   {processing && (
@@ -1580,7 +1604,7 @@ function WorkReport({
                         setProcessing(false);
                       }}
                     >
-                      {t("Cancel")}
+                      {t("common.cancel")}
                     </Button>
                   )}
                 </>
@@ -1604,21 +1628,25 @@ function WorkReport({
                       variant="ghost"
                       size="sm"
                       disabled={!filtered.length}
-                      aria-label={t("Copy report")}
+                      aria-label={t("workbench.report.copyReport")}
                       onClick={() =>
                         void copyText(markdown).then((copied) => {
-                          if (copied) toast.success(t("Report copied."));
-                          else toast.error(t("Could not copy report."));
+                          if (copied)
+                            toast.success(t("workbench.report.copied"));
+                          else
+                            toast.error(t("workbench.report.copyReportFailed"));
                         })
                       }
                     >
                       <Copy />
                       <span className="wb-report-action-label">
-                        {t("Copy")}
+                        {t("common.copy")}
                       </span>
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>{t("Copy report")}</TooltipContent>
+                  <TooltipContent>
+                    {t("workbench.report.copyReport")}
+                  </TooltipContent>
                 </Tooltip>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -1626,23 +1654,25 @@ function WorkReport({
                       variant="ghost"
                       size="sm"
                       disabled={!filtered.length}
-                      aria-label={t("Download Markdown")}
+                      aria-label={t("workbench.report.downloadMarkdown")}
                       onClick={() => download("md")}
                     >
                       <Download />
                       <span className="wb-report-action-label">
-                        {t("Download Markdown")}
+                        {t("workbench.report.downloadMarkdown")}
                       </span>
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>{t("Download Markdown")}</TooltipContent>
+                  <TooltipContent>
+                    {t("workbench.report.downloadMarkdown")}
+                  </TooltipContent>
                 </Tooltip>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      aria-label={t("More report actions")}
+                      aria-label={t("workbench.report.moreReportActions")}
                       disabled={!filtered.length}
                     >
                       <MoreHorizontal />
@@ -1651,7 +1681,7 @@ function WorkReport({
                   <DropdownMenuContent align="end">
                     <DropdownMenuGroup>
                       <DropdownMenuItem onSelect={() => download("csv")}>
-                        {t("Export CSV")}
+                        {t("workbench.report.exportCsv")}
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onSelect={() =>
@@ -1665,16 +1695,18 @@ function WorkReport({
                               ...workLines("text"),
                             ].join("\n"),
                           ).catch(() =>
-                            toast.error(t("Could not print work report.")),
+                            toast.error(
+                              t("workbench.report.printWorkReportFailed"),
+                            ),
                           )
                         }
                       >
-                        {t("Print / Save as PDF")}
+                        {t("workbench.report.printSavePdf")}
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onSelect={() => writeMail(subject, markdown)}
                       >
-                        {t("Open as email draft")}
+                        {t("workbench.report.openEmailDraft")}
                       </DropdownMenuItem>
                     </DropdownMenuGroup>
                   </DropdownMenuContent>
@@ -1693,7 +1725,7 @@ function WorkReport({
                 <section className="wb-report-summary">
                   <h3>
                     <Sparkles />
-                    {t("AI work summary")}
+                    {t("workbench.report.aiWorkSummary")}
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
@@ -1701,19 +1733,23 @@ function WorkReport({
                           variant="ghost"
                           size="icon-sm"
                           className="wb-report-summary-copy"
-                          aria-label={t("Copy summary")}
+                          aria-label={t("workbench.report.copySummary")}
                           onClick={() =>
                             void copyText(report).then((copied) =>
                               copied
-                                ? toast.success(t("Summary copied"))
-                                : toast.error(t("Could not copy summary.")),
+                                ? toast.success(t("reader.summary.copied"))
+                                : toast.error(
+                                    t("reader.summary.copySummaryFailed"),
+                                  ),
                             )
                           }
                         >
                           <Copy />
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>{t("Copy summary")}</TooltipContent>
+                      <TooltipContent>
+                        {t("workbench.report.copySummary")}
+                      </TooltipContent>
                     </Tooltip>
                   </h3>
                   <div
@@ -1796,13 +1832,9 @@ function WorkReport({
                     <EmptyMedia variant="icon">
                       <FileText aria-hidden="true" />
                     </EmptyMedia>
-                    <EmptyTitle>
-                      {t("No work items in this period.")}
-                    </EmptyTitle>
+                    <EmptyTitle>{t("workbench.report.empty")}</EmptyTitle>
                     <EmptyDescription>
-                      {t(
-                        "Choose another date range or project, or add a work record.",
-                      )}
+                      {t("workbench.project.chooseAnotherDateRange")}
                     </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
@@ -1814,28 +1846,26 @@ function WorkReport({
       <Dialog open={aiEnabled && promptOpen} onOpenChange={setPromptOpen}>
         <DialogContent className="wb-report-prompt-dialog">
           <DialogHeader>
-            <DialogTitle>{t("Customize AI report prompt")}</DialogTitle>
+            <DialogTitle>
+              {t("workbench.report.customizeAiReportPrompt")}
+            </DialogTitle>
             <DialogDescription>
-              {t(
-                "Add formatting, section and wording requirements. These instructions are combined with the default factual and response rules.",
-              )}
+              {t("workbench.report.promptHelp")}
             </DialogDescription>
           </DialogHeader>
           <Field>
             <FieldLabel htmlFor="work-report-prompt">
-              {t("Additional report instructions")}
+              {t("workbench.report.additionalReportInstructions")}
             </FieldLabel>
             <Textarea
               id="work-report-prompt"
               value={promptDraft}
               maxLength={reportPromptLimit}
-              placeholder={t(
-                "For example: Group by project, then list completed work, risks and next steps. Use concise Markdown with headings and short bullet points.",
-              )}
+              placeholder={t("workbench.report.exampleGroupProjectList")}
               onChange={(event) => setPromptDraft(event.target.value)}
             />
             <FieldDescription className="wb-report-prompt-count">
-              {t("{value0} / {value1} characters", {
+              {t("workbench.item.characters", {
                 value0: promptDraft.length,
                 value1: reportPromptLimit,
               })}
@@ -1848,10 +1878,10 @@ function WorkReport({
               onClick={() => setPromptDraft("")}
             >
               <RotateCcw />
-              {t("Use default prompt")}
+              {t("workbench.report.defaultPrompt")}
             </Button>
             <Button type="button" onClick={savePrompt}>
-              {t("Save prompt")}
+              {t("workbench.report.savePrompt")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1950,7 +1980,7 @@ export function Workbench({
         }
       })
       .catch(() => {
-        if (active) setError(t("Could not load work items."));
+        if (active) setError(t("workbench.item.loadFailed"));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -2011,7 +2041,7 @@ export function Workbench({
             ? "workbench-day-outside"
             : "workbench-day-current-month"
         }`}
-        aria-label={t("{value0} · {value1} work items", {
+        aria-label={t("workbench.item.workItems", {
           value0: day,
           value1: entries.length,
         })}
@@ -2046,14 +2076,14 @@ export function Workbench({
         ...item.checklist.map((entry) => `  -- ${entry.text}`),
       ]),
     ].join("\n");
-    if (await copyText(value)) toast.success(t("Daily work records copied."));
-    else toast.error(t("Could not copy daily work records."));
+    if (await copyText(value)) toast.success(t("workbench.agenda.copied"));
+    else toast.error(t("workbench.agenda.copyFailed"));
   }
   const groups = new Map<string, WorkItem[]>();
   for (const item of visible) {
     const label =
       groupBy === "project"
-        ? item.project || t("No project")
+        ? item.project || t("workbench.project.noProject")
         : groupBy === "priority"
           ? workPriority(item.priority)
           : groupBy === "date"
@@ -2079,7 +2109,7 @@ export function Workbench({
       after?.();
       setError("");
     } catch {
-      setError(t("Could not save work item. Reload and try again."));
+      setError(t("workbench.item.saveFailed"));
     } finally {
       mutation.current = false;
       if (quiet) setSavingItem(false);
@@ -2091,9 +2121,9 @@ export function Workbench({
       mutation.current ||
       loading ||
       !(await askConfirmation({
-        title: t("Delete work item"),
+        title: t("workbench.item.deleteWorkItem"),
         description: item.title,
-        action: t("Delete"),
+        action: t("common.delete"),
         destructive: true,
       }))
     )
@@ -2108,7 +2138,7 @@ export function Workbench({
       );
       setEditing(undefined);
     } catch {
-      setError(t("Could not save work item. Reload and try again."));
+      setError(t("workbench.item.saveFailed"));
     } finally {
       mutation.current = false;
       setBusy(false);
@@ -2220,7 +2250,7 @@ export function Workbench({
     if (mutation.current || loading) return false;
     const name = project.name.trim();
     if (!deleting && (!name || name.length > 80)) {
-      toast.error(t("Enter a project name."));
+      toast.error(t("workbench.project.enterProjectName"));
       return false;
     }
     if (
@@ -2231,7 +2261,7 @@ export function Workbench({
           entry.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
       )
     ) {
-      toast.error(t("A project with this name already exists."));
+      toast.error(t("workbench.project.nameAlreadyExists"));
       return false;
     }
     mutation.current = true;
@@ -2265,8 +2295,8 @@ export function Workbench({
       setError("");
       return true;
     } catch {
-      toast.error(t("Could not save work project. Reload and try again."));
-      setError(t("Could not save work project. Reload and try again."));
+      toast.error(t("workbench.project.saveWorkProjectReload"));
+      setError(t("workbench.project.saveWorkProjectReload"));
       return false;
     } finally {
       mutation.current = false;
@@ -2278,15 +2308,11 @@ export function Workbench({
     if (busy || loading) return;
     if (
       await askConfirmation({
-        title: t("Delete project {value0}", { value0: project.name }),
-        description: t(
-          "The {value0} linked work records will be kept without a project.",
-          {
-            value0: items.filter((item) => item.project === project.name)
-              .length,
-          },
-        ),
-        action: t("Delete"),
+        title: t("workbench.project.deleteProject", { value0: project.name }),
+        description: t("workbench.project.linkedWorkRecordsKept", {
+          value0: items.filter((item) => item.project === project.name).length,
+        }),
+        action: t("common.delete"),
         destructive: true,
       })
     )
@@ -2338,7 +2364,7 @@ export function Workbench({
         key={item.id}
         title={
           compact
-            ? t("Drag to another quadrant to update importance and urgency")
+            ? t("workbench.quadrant.dragAnotherQuadrantUpdate")
             : undefined
         }
         {...(compact && workDragBindings(item))}
@@ -2371,7 +2397,9 @@ export function Workbench({
                   data-project-tone={projectTone(item.project)}
                 >
                   <span className="workbench-project-dot" />
-                  <span>{item.project || t("No project")}</span>
+                  <span>
+                    {item.project || t("workbench.project.noProject")}
+                  </span>
                 </span>
               )}
               {showChecklist && (
@@ -2381,7 +2409,9 @@ export function Workbench({
                   {item.checklist.length}
                 </span>
               )}
-              {showContinuation && <span>{t("Continued")}</span>}
+              {showContinuation && (
+                <span>{t("workbench.calendar.continued")}</span>
+              )}
             </small>
           )}
         </Button>
@@ -2426,7 +2456,10 @@ export function Workbench({
         <div className="wb-agenda-content">
           {taskRow(item, false, kind)}
           {item.checklist.length > 0 && (
-            <div className="wb-agenda-checklist" aria-label={t("Subtasks")}>
+            <div
+              className="wb-agenda-checklist"
+              aria-label={t("workbench.item.subtasks")}
+            >
               {item.checklist.map((entry, index) => (
                 <div
                   className="wb-agenda-checklist-row"
@@ -2465,7 +2498,7 @@ export function Workbench({
               onClick={() => openMail(item.mailId)}
             >
               <Mail />
-              {t("Open linked email")}
+              {t("workbench.item.openLinkedEmail")}
             </Button>
           )}
         </div>
@@ -2543,14 +2576,24 @@ export function Workbench({
     return (
       <>
         {allDay.length > 0 && (
-          <section className="wb-agenda-section" aria-label={t("All day")}>
-            <h3 className="wb-agenda-section-title">{t("All day")}</h3>
+          <section
+            className="wb-agenda-section"
+            aria-label={t("workbench.calendar.day")}
+          >
+            <h3 className="wb-agenda-section-title">
+              {t("workbench.calendar.day")}
+            </h3>
             {renderAgendaProjects(allDay, "all-day")}
           </section>
         )}
         {hourGroups.size > 0 && (
-          <section className="wb-agenda-section" aria-label={t("Schedule")}>
-            <h3 className="wb-agenda-section-title">{t("Schedule")}</h3>
+          <section
+            className="wb-agenda-section"
+            aria-label={t("workbench.calendar.schedule")}
+          >
+            <h3 className="wb-agenda-section-title">
+              {t("workbench.calendar.schedule")}
+            </h3>
             <div className="wb-agenda-timeline wb-timeline">
               {[...hourGroups].map(([hour, slots]) => (
                 <div className="wb-agenda-hour wb-timeline-entry" key={hour}>
@@ -2625,19 +2668,21 @@ export function Workbench({
               className="wb-table-mail-link"
               aria-label={
                 item.mailSubject
-                  ? t("Open linked email: {value0}", {
+                  ? t("workbench.item.openLinkedEmailNamed", {
                       value0: item.mailSubject,
                     })
-                  : t("Open linked email")
+                  : t("workbench.item.openLinkedEmail")
               }
               onClick={() => openMail(item.mailId)}
             >
               <Mail />
-              <span>{item.mailSubject || t("Open linked email")}</span>
+              <span>
+                {item.mailSubject || t("workbench.item.openLinkedEmail")}
+              </span>
             </Button>
           </TooltipTrigger>
           <TooltipContent className="max-w-80 whitespace-normal break-words">
-            {item.mailSubject || t("Open linked email")}
+            {item.mailSubject || t("workbench.item.openLinkedEmail")}
           </TooltipContent>
         </Tooltip>
       ) : null,
@@ -2668,9 +2713,9 @@ export function Workbench({
     const entriesById = new Map(entries.map((item) => [item.id, item]));
     return (
       <TaskDataTable
-        label={t("Work table")}
+        label={t("workbench.item.workTable")}
         rows={tableRows(entries)}
-        loadingLabel={loading ? t("Loading…") : undefined}
+        loadingLabel={loading ? t("common.loading") : undefined}
         fields={[
           ...(entries.length ? ["complete" as const] : []),
           "work",
@@ -2694,13 +2739,13 @@ export function Workbench({
               </EmptyMedia>
               <EmptyTitle>
                 {items.length
-                  ? t("No matching work items.")
-                  : t("No work items yet")}
+                  ? t("workbench.item.searchEmpty")
+                  : t("workbench.item.noWorkItemsYet")}
               </EmptyTitle>
               <EmptyDescription>
                 {items.length
-                  ? t("Adjust the filters or search terms to find work items.")
-                  : t("Select Add work record to create your first item.")}
+                  ? t("workbench.item.searchEmptyHint")
+                  : t("workbench.item.emptyHint")}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -2725,13 +2770,15 @@ export function Workbench({
                 >
                   <Pencil />
                   <span className="wb-context-label">
-                    {t("Edit work item")}
+                    {t("workbench.item.editWorkItem")}
                   </span>
                 </ContextMenuItem>
                 <ContextMenuSub>
                   <ContextMenuSubTrigger disabled={busy || loading}>
                     <CircleDot />
-                    <span className="wb-context-label">{t("Work status")}</span>
+                    <span className="wb-context-label">
+                      {t("workbench.item.workStatus")}
+                    </span>
                   </ContextMenuSubTrigger>
                   <ContextMenuSubContent className="wb-work-item-menu">
                     <ContextMenuRadioGroup
@@ -2759,7 +2806,9 @@ export function Workbench({
                 <ContextMenuSub>
                   <ContextMenuSubTrigger disabled={busy || loading}>
                     <FolderOpen />
-                    <span className="wb-context-label">{t("Project")}</span>
+                    <span className="wb-context-label">
+                      {t("common.project")}
+                    </span>
                   </ContextMenuSubTrigger>
                   <ContextMenuSubContent className="wb-work-item-menu wb-project-context-menu">
                     <ContextMenuRadioGroup
@@ -2784,7 +2833,7 @@ export function Workbench({
                           data-project-tone="none"
                         >
                           <span className="workbench-project-dot" />
-                          {t("No project")}
+                          {t("workbench.project.noProject")}
                         </span>
                       </ContextMenuRadioItem>
                       {item.project &&
@@ -2826,7 +2875,7 @@ export function Workbench({
                   <ContextMenuSubTrigger disabled={busy || loading}>
                     <Flag />
                     <span className="wb-context-label">
-                      {t("Work priority")}
+                      {t("workbench.item.workPriority")}
                     </span>
                   </ContextMenuSubTrigger>
                   <ContextMenuSubContent className="wb-work-item-menu">
@@ -2859,7 +2908,7 @@ export function Workbench({
                   <ContextMenuSubTrigger disabled={busy || loading}>
                     <Grid2X2 />
                     <span className="wb-context-label">
-                      {t("Four quadrants")}
+                      {t("workbench.quadrant.fourQuadrants")}
                     </span>
                   </ContextMenuSubTrigger>
                   <ContextMenuSubContent className="wb-work-item-menu">
@@ -2914,7 +2963,7 @@ export function Workbench({
                     >
                       <Mail />
                       <span className="wb-context-label">
-                        {t("Open linked email")}
+                        {t("workbench.item.openLinkedEmail")}
                       </span>
                     </ContextMenuItem>
                   </>
@@ -2974,7 +3023,7 @@ export function Workbench({
                   variant="ghost"
                   size="icon-xs"
                   className="wb-board-add"
-                  aria-label={t("Add work record in {value0}", {
+                  aria-label={t("workbench.item.addToGroup", {
                     value0: workStatus(status),
                   })}
                   disabled={busy || loading}
@@ -3006,14 +3055,14 @@ export function Workbench({
                   <div
                     className="flex flex-col gap-2 py-1"
                     role="status"
-                    aria-label={t("Loading…")}
+                    aria-label={t("common.loading")}
                   >
                     <Skeleton className="h-14 w-full rounded-lg" />
                     <Skeleton className="h-14 w-full rounded-lg" />
                   </div>
                 ) : (
                   <p className="wb-board-empty">
-                    {t("No work items in this status.")}
+                    {t("workbench.item.noWorkItemsStatus")}
                   </p>
                 ))}
               {statusEntries.map((item) => (
@@ -3028,7 +3077,7 @@ export function Workbench({
                     className="wb-board-item"
                     data-status={item.status}
                     key={item.id}
-                    title={t("Drag to another status column")}
+                    title={t("workbench.item.dragAnotherStatusColumn")}
                     {...workDragBindings(item)}
                   >
                     <CardContent>
@@ -3045,14 +3094,16 @@ export function Workbench({
                                 <Button
                                   variant="ghost"
                                   size="icon-sm"
-                                  aria-label={t("Open linked email")}
+                                  aria-label={t(
+                                    "workbench.item.openLinkedEmail",
+                                  )}
                                   onClick={() => openMail(item.mailId)}
                                 >
                                   <Mail />
                                 </Button>
                               </TooltipTrigger>
                               <TooltipContent>
-                                {t("Open linked email")}
+                                {t("workbench.item.openLinkedEmail")}
                               </TooltipContent>
                             </Tooltip>
                           )}
@@ -3082,13 +3133,15 @@ export function Workbench({
   };
   const projectSelection = (
     <SelectField
-      aria-label={t("Filter work projects")}
+      aria-label={t("workbench.project.filterWorkProjects")}
       value={projectFilter}
       onValueChange={setProjectFilter}
       disabled={loading}
     >
-      <SelectOption value="">{t("All projects")}</SelectOption>
-      <SelectOption value="__none__">{t("No project")}</SelectOption>
+      <SelectOption value="">{t("workbench.project.projects")}</SelectOption>
+      <SelectOption value="__none__">
+        {t("workbench.project.noProject")}
+      </SelectOption>
       {projects.map((project) => (
         <SelectOption key={project.id} value={project.id}>
           {project.name}
@@ -3112,29 +3165,32 @@ export function Workbench({
                   setReload((value) => value + 1);
                 }}
               >
-                {t("Reload")}
+                {t("common.reload")}
               </Button>
             </AlertDescription>
           </Alert>
         )}
         <Tabs value={view} onValueChange={setView} className="wb-tabs">
           <div className="wb-navigation">
-            <TabsList variant="line" aria-label={t("Workbench view")}>
+            <TabsList
+              variant="line"
+              aria-label={t("workbench.item.workbenchView")}
+            >
               <TabsTrigger value="calendar">
                 <CalendarDays />
-                {t("Calendar")}
+                {t("workbench.calendar.calendar")}
               </TabsTrigger>
               <TabsTrigger value="quadrants">
                 <Grid2X2 />
-                {t("Four quadrants")}
+                {t("workbench.quadrant.fourQuadrants")}
               </TabsTrigger>
               <TabsTrigger value="items">
                 <LayoutList />
-                {t("Work items")}
+                {t("workbench.item.title")}
               </TabsTrigger>
               <TabsTrigger value="report">
                 <FileText />
-                {t("Work report")}
+                {t("workbench.report.title")}
               </TabsTrigger>
             </TabsList>
             <Button
@@ -3148,7 +3204,7 @@ export function Workbench({
               }
             >
               <Plus />
-              {t("Add work record")}
+              {t("workbench.item.addWorkRecord")}
             </Button>
           </div>
           {view !== "report" && (
@@ -3168,8 +3224,8 @@ export function Workbench({
                 ) : (
                   <h2>
                     {view === "items"
-                      ? t("Work items")
-                      : t("Importance and urgency")}
+                      ? t("workbench.item.title")
+                      : t("workbench.quadrant.importanceUrgency")}
                   </h2>
                 )}
                 {view === "quadrants" && (
@@ -3178,20 +3234,20 @@ export function Workbench({
                       <Button
                         variant="ghost"
                         size="icon-sm"
-                        aria-label={t("Previous day")}
+                        aria-label={t("workbench.calendar.previousDay")}
                         onClick={() => selectDate(addDays(selected, -1))}
                       >
                         <ChevronLeft />
                       </Button>
                       <DatePicker
                         date={date}
-                        label={t("Work date")}
+                        label={t("workbench.calendar.date")}
                         onChange={(value) => selectDate(parseISO(value))}
                       />
                       <Button
                         variant="ghost"
                         size="icon-sm"
-                        aria-label={t("Next day")}
+                        aria-label={t("workbench.calendar.nextDay")}
                         onClick={() => selectDate(addDays(selected, 1))}
                       >
                         <ChevronRight />
@@ -3201,11 +3257,11 @@ export function Workbench({
                         size="sm"
                         onClick={() => selectDate(new Date())}
                       >
-                        {t("Today")}
+                        {t("common.date.today")}
                       </Button>
                     </div>
                     <span className="wb-toolbar-caption">
-                      {t("{value0} work records", {
+                      {t("workbench.project.workRecords", {
                         value0: activeDaily.length,
                       })}
                     </span>
@@ -3220,19 +3276,19 @@ export function Workbench({
                         <Search />
                       </InputGroupAddon>
                       <InputGroupInput
-                        aria-label={t("Search work items")}
-                        placeholder={t("Search work items")}
+                        aria-label={t("workbench.item.searchWorkItems")}
+                        placeholder={t("workbench.item.searchWorkItems")}
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                       />
                     </InputGroup>
                     <SelectField
-                      aria-label={t("Filter work status")}
+                      aria-label={t("workbench.item.filterWorkStatus")}
                       value={statusFilter}
                       onValueChange={setStatusFilter}
                     >
                       <SelectOption value="">
-                        {t("All work statuses")}
+                        {t("workbench.item.workStatuses")}
                       </SelectOption>
                       {workStatuses.map((status) => (
                         <SelectOption key={status} value={status}>
@@ -3241,23 +3297,25 @@ export function Workbench({
                       ))}
                     </SelectField>
                     <SelectField
-                      aria-label={t("Group work items by")}
+                      aria-label={t("workbench.item.groupWorkItems")}
                       value={groupBy}
                       onValueChange={setGroupBy}
                     >
                       <SelectOption value="none">
-                        {t("No grouping")}
+                        {t("workbench.item.noGrouping")}
                       </SelectOption>
                       <SelectOption value="status">
-                        {t("Work status")}
+                        {t("workbench.item.workStatus")}
                       </SelectOption>
                       <SelectOption value="project">
-                        {t("Project")}
+                        {t("common.project")}
                       </SelectOption>
                       <SelectOption value="priority">
-                        {t("Work priority")}
+                        {t("workbench.item.workPriority")}
                       </SelectOption>
-                      <SelectOption value="date">{t("Work date")}</SelectOption>
+                      <SelectOption value="date">
+                        {t("workbench.calendar.date")}
+                      </SelectOption>
                     </SelectField>
                   </>
                 )}
@@ -3267,20 +3325,22 @@ export function Workbench({
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      aria-label={t("Manage work projects")}
+                      aria-label={t("workbench.project.manageWorkProjects")}
                       disabled={loading || busy}
                       onClick={() => setProjectsOpen(true)}
                     >
                       <Settings2 />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>{t("Manage work projects")}</TooltipContent>
+                  <TooltipContent>
+                    {t("workbench.project.manageWorkProjects")}
+                  </TooltipContent>
                 </Tooltip>
                 {view === "calendar" && (
                   <ToggleGroup
                     type="single"
                     value={calendarMode}
-                    aria-label={t("Calendar view")}
+                    aria-label={t("workbench.calendar.view")}
                     onValueChange={(value) => {
                       if (value) {
                         if (
@@ -3296,16 +3356,16 @@ export function Workbench({
                     }}
                   >
                     <ToggleGroupItem value="year">
-                      {t("Year view")}
+                      {t("workbench.calendar.yearView")}
                     </ToggleGroupItem>
                     <ToggleGroupItem value="month">
-                      {t("Month view")}
+                      {t("workbench.calendar.monthView")}
                     </ToggleGroupItem>
                     <ToggleGroupItem value="week">
-                      {t("Week view")}
+                      {t("workbench.calendar.weekView")}
                     </ToggleGroupItem>
                     <ToggleGroupItem value="day">
-                      {t("Day view")}
+                      {t("workbench.calendar.dayView")}
                     </ToggleGroupItem>
                   </ToggleGroup>
                 )}
@@ -3313,17 +3373,20 @@ export function Workbench({
                   <ToggleGroup
                     type="single"
                     value={layout}
-                    aria-label={t("Work item layout")}
+                    aria-label={t("workbench.item.workItemLayout")}
                     onValueChange={(value) => {
                       if (value) setLayout(value);
                     }}
                   >
-                    <ToggleGroupItem value="table" aria-label={t("Work table")}>
+                    <ToggleGroupItem
+                      value="table"
+                      aria-label={t("workbench.item.workTable")}
+                    >
                       <LayoutList />
                     </ToggleGroupItem>
                     <ToggleGroupItem
                       value="board"
-                      aria-label={t("Status board")}
+                      aria-label={t("workbench.item.statusBoard")}
                     >
                       <Columns3 />
                     </ToggleGroupItem>
@@ -3457,7 +3520,7 @@ export function Workbench({
                           <Button
                             size="icon-sm"
                             variant="ghost"
-                            aria-label={t("Copy daily work records")}
+                            aria-label={t("workbench.agenda.copy")}
                             disabled={loading || busy || !daily.length}
                             onClick={() => void copyDailyWorkItems()}
                           >
@@ -3465,13 +3528,13 @@ export function Workbench({
                           </Button>
                         </TooltipTrigger>
                         <TooltipContent>
-                          {t("Copy daily work records")}
+                          {t("workbench.agenda.copy")}
                         </TooltipContent>
                       </Tooltip>
                       <Button
                         size="icon-sm"
                         variant="ghost"
-                        aria-label={t("Add work record")}
+                        aria-label={t("workbench.item.addWorkRecord")}
                         disabled={loading || busy}
                         onClick={() =>
                           setEditing({
@@ -3485,7 +3548,7 @@ export function Workbench({
                     </div>
                   </div>
                   <p>
-                    {t("{value0} of {value1} work items completed", {
+                    {t("workbench.item.workItemsCompleted", {
                       value0: totals(daily).done,
                       value1: daily.length,
                     })}
@@ -3511,8 +3574,8 @@ export function Workbench({
                         <Plus />
                       </InputGroupAddon>
                       <InputGroupInput
-                        aria-label={t("Quick add work item")}
-                        placeholder={t("Quick add work item")}
+                        aria-label={t("workbench.item.quickAddWorkItem")}
+                        placeholder={t("workbench.item.quickAddWorkItem")}
                         maxLength={200}
                         value={quick}
                         disabled={loading || busy}
@@ -3528,7 +3591,7 @@ export function Workbench({
                           <div
                             className="flex flex-col gap-2 py-2"
                             role="status"
-                            aria-label={t("Loading…")}
+                            aria-label={t("common.loading")}
                           >
                             <Skeleton className="h-9 w-full rounded-md" />
                             <Skeleton className="h-9 w-full rounded-md" />
@@ -3541,12 +3604,10 @@ export function Workbench({
                                 <CalendarDays aria-hidden="true" />
                               </EmptyMedia>
                               <EmptyTitle>
-                                {t("No work items for this day.")}
+                                {t("workbench.calendar.noWorkItemsDay")}
                               </EmptyTitle>
                               <EmptyDescription>
-                                {t(
-                                  "Type above and press Enter to add a work item.",
-                                )}
+                                {t("workbench.item.addSubtaskHint")}
                               </EmptyDescription>
                             </EmptyHeader>
                           </Empty>
@@ -3628,10 +3689,10 @@ export function Workbench({
                     aria-hidden="true"
                   />
                   <span className="wb-matrix-axis-label wb-matrix-axis-label-y">
-                    {t("Importance axis")}
+                    {t("workbench.quadrant.importanceAxis")}
                   </span>
                   <span className="wb-matrix-axis-label wb-matrix-axis-label-x">
-                    {t("Urgency axis")}
+                    {t("workbench.quadrant.urgencyAxis")}
                   </span>
                   <div className="workbench-matrix-grid">
                     {workQuadrants.map(
@@ -3670,7 +3731,7 @@ export function Workbench({
                               <Button
                                 variant="ghost"
                                 size="icon-sm"
-                                aria-label={t("Add work record in {value0}", {
+                                aria-label={t("workbench.item.addToGroup", {
                                   value0: label(),
                                 })}
                                 disabled={loading || busy}
@@ -3697,16 +3758,14 @@ export function Workbench({
                                     <div
                                       className="flex flex-wrap gap-2 py-1"
                                       role="status"
-                                      aria-label={t("Loading…")}
+                                      aria-label={t("common.loading")}
                                     >
                                       <Skeleton className="h-7 w-28 rounded-full" />
                                       <Skeleton className="h-7 w-24 rounded-full" />
                                     </div>
                                   ) : (
                                     <p className="wb-matrix-empty">
-                                      {t(
-                                        "Drag work anywhere in this area or add a new item.",
-                                      )}
+                                      {t("workbench.item.dragWorkAnywhereArea")}
                                     </p>
                                   ))}
                               </div>

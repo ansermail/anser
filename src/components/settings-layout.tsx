@@ -24,42 +24,42 @@ const sections = [
   {
     value: "accounts",
     get label() {
-      return t("Email accounts");
+      return t("account.emailAccounts");
     },
     icon: Mail,
   },
   {
     value: "archive",
     get label() {
-      return t("Local archive");
+      return t("archive.localArchive");
     },
     icon: Archive,
   },
   {
     value: "preferences",
     get label() {
-      return t("Preferences");
+      return t("app.preferences");
     },
     icon: SlidersHorizontal,
   },
   {
     value: "composing",
     get label() {
-      return t("Reading & composing");
+      return t("reader.readingComposing");
     },
     icon: SquarePen,
   },
   {
     value: "tasks",
     get label() {
-      return t("Background tasks");
+      return t("app.backgroundTasks");
     },
     icon: History,
   },
   {
     value: "about",
     get label() {
-      return t("About Anser");
+      return t("app.aboutAnser");
     },
     icon: Info,
   },
@@ -115,7 +115,7 @@ export function SettingsLayout({
         className="settings-layout"
       >
         <TabsList
-          aria-label={t("Settings categories")}
+          aria-label={t("settings.categories")}
           className="settings-navigation"
         >
           {sections.map((section) => (

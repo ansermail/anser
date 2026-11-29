@@ -136,7 +136,7 @@ export function ComposeRepair({
       if (request.current || suggestion) {
         stop();
         setSuggestion(undefined);
-        setMessage(t("The draft changed. Ask for a new suggestion."));
+        setMessage(t("compose.repair.draftChangedAskNew"));
       }
       if (turns.length) setTurns([]);
     };
@@ -145,7 +145,7 @@ export function ComposeRepair({
       clear();
       setNeedsModel(false);
       setTurns([]);
-      setMessage(t("AI settings changed. Ask for a new suggestion."));
+      setMessage(t("compose.repair.aiSettingsChangedAsk"));
     };
     editor.on("update", onUpdate);
     window.addEventListener("anser-translation-config-changed", onConfig);
@@ -167,7 +167,7 @@ export function ComposeRepair({
   useEffect(() => {
     if (disabled && request.current) {
       stop();
-      setMessage(t("Generation stopped"));
+      setMessage(t("compose.repair.generationStopped"));
     }
   }, [disabled, stop]);
 
@@ -182,11 +182,7 @@ export function ComposeRepair({
     const { paragraphs, blank } = editableParagraphs(snapshot);
     const currentScope = computeScope(snapshot);
     if (!paragraphs.length) {
-      setMessage(
-        t(
-          "Add a plain paragraph or simplify the formatting before using Repair.",
-        ),
-      );
+      setMessage(t("compose.repair.addPlainParagraphSimplify"));
       if (fromInput) restoreInstruction(instruction);
       return;
     }
@@ -209,7 +205,7 @@ export function ComposeRepair({
       source.some((p) => encoder.encode(p).length > 12_000) ||
       encoder.encode(instruction).length > 2_000
     ) {
-      setMessage(t("The draft or instruction is too long for Repair."));
+      setMessage(t("compose.repair.draftInstructionTooLong"));
       if (fromInput) restoreInstruction(instruction);
       return;
     }
@@ -240,7 +236,7 @@ export function ComposeRepair({
       if (!active()) return;
       if (!config) {
         setNeedsModel(true);
-        setMessage(t("Set up a model to use mail AI."));
+        setMessage(t("reader.summary.setModelMailAi"));
         setTurns((previous) =>
           previous.map((turn) =>
             turn.id === id ? { ...turn, status: "error" } : turn,
@@ -303,7 +299,7 @@ export function ComposeRepair({
         edits.length ? { snapshot, edits, paragraphIndices, blank } : undefined,
       );
       showDraftEdits(editor, edits);
-      if (!edits.length) setMessage(t("There are no changes to apply."));
+      if (!edits.length) setMessage(t("compose.repair.noChangesApply"));
     } catch (error) {
       if (active()) {
         setTurns((previous) =>
@@ -337,20 +333,20 @@ export function ComposeRepair({
       setTurns([]);
       setMessage(
         applied
-          ? t("Applied to draft")
-          : t("The draft changed. Ask for a new suggestion."),
+          ? t("compose.repair.appliedDraft")
+          : t("compose.repair.draftChangedAskNew"),
       );
       if (applied && afterDoc) {
-        toast.success(t("Applied to draft"), {
+        toast.success(t("compose.repair.appliedDraft"), {
           duration: 8000,
           action: {
-            label: t("Undo"),
+            label: t("common.undo"),
             onClick: () => {
               if (!editor.isDestroyed && editor.state.doc.eq(afterDoc)) {
                 latest.current.applying = true;
                 try {
                   if (editor.chain().focus().undo().run()) {
-                    setMessage(t("Reverted AI changes"));
+                    setMessage(t("compose.repair.revertedAiChanges"));
                   }
                 } finally {
                   latest.current.applying = false;
@@ -373,17 +369,22 @@ export function ComposeRepair({
   const autoScrollKey = `${turns.length}-${turns.at(-1)?.status ?? ""}-${message}-${busy}`;
 
   return (
-    <aside className="compose-repair-panel" aria-label={t("AI Assistant")}>
+    <aside
+      className="compose-repair-panel"
+      aria-label={t("compose.editor.aiAssistant")}
+    >
       <header className="flex shrink-0 items-center gap-2 border-b px-4 py-2">
         <Sparkles
           className="size-4 text-[var(--item-selected-foreground)]"
           aria-hidden
         />
-        <h3 className="flex-1 text-sm font-semibold">{t("AI Assistant")}</h3>
+        <h3 className="flex-1 text-sm font-semibold">
+          {t("compose.editor.aiAssistant")}
+        </h3>
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label={t("Close AI assistant")}
+          aria-label={t("compose.repair.closeAiAssistant")}
           onClick={onClose}
         >
           <X />
@@ -391,28 +392,25 @@ export function ComposeRepair({
       </header>
 
       <Conversation autoScrollKey={autoScrollKey}>
-        <ConversationContent aria-label={t("Writing assistant conversation")}>
+        <ConversationContent
+          aria-label={t("compose.repair.writingAssistantConversation")}
+        >
           {!turns.length && (
             <ConversationEmptyState
-              description={t(
-                "Describe how to revise the editable body, or tell the assistant what to write.",
-              )}
+              description={t("compose.repair.describeHowReviseEditable")}
             />
           )}
 
           {turns.map((turn) => {
             const duration = formatDuration(turn.durationMs);
             const scopeDetail = turn.blank
-              ? t("Drafting from an empty body")
+              ? t("compose.repair.draftingEmptyBody")
               : turn.skippedCount > 0
-                ? t(
-                    "Read {value0} editable paragraphs · {value1} formatted blocks kept untouched",
-                    {
-                      value0: turn.paragraphCount,
-                      value1: turn.skippedCount,
-                    },
-                  )
-                : t("Read {value0} editable paragraphs", {
+                ? t("compose.repair.readEditableParagraphsFormatted", {
+                    value0: turn.paragraphCount,
+                    value1: turn.skippedCount,
+                  })
+                : t("compose.repair.readEditableParagraphs", {
                     value0: turn.paragraphCount,
                   });
             return (
@@ -431,17 +429,17 @@ export function ComposeRepair({
                     >
                       <ChainOfThoughtHeader active={turn.status === "running"}>
                         {turn.status === "running"
-                          ? t("Preparing a revision…")
+                          ? t("compose.repair.preparingRevision")
                           : duration
-                            ? t("Thought process · {value0}", {
+                            ? t("compose.repair.thoughtProcess", {
                                 value0: duration,
                               })
-                            : t("Thought process")}
+                            : t("compose.repair.thinkingTitle")}
                       </ChainOfThoughtHeader>
                       <ChainOfThoughtContent>
                         <ChainOfThoughtStep
                           status="complete"
-                          label={t("Analyze editable body")}
+                          label={t("compose.repair.analyzeEditableBody")}
                           description={scopeDetail}
                         />
                         <ChainOfThoughtStep
@@ -450,8 +448,8 @@ export function ComposeRepair({
                           }
                           label={
                             turn.status === "running"
-                              ? t("Generating revision…")
-                              : t("Generated revision")
+                              ? t("compose.repair.generatingRevision")
+                              : t("compose.repair.generatedRevision")
                           }
                           description={
                             turn.model
@@ -465,14 +463,14 @@ export function ComposeRepair({
                           status={
                             turn.status === "running" ? "pending" : "complete"
                           }
-                          label={t("Validate paragraph diff")}
+                          label={t("compose.repair.validateParagraphDiff")}
                           description={
                             turn.status === "done"
                               ? turn.editCount
-                                ? t("{value0} changes in the body", {
+                                ? t("compose.repair.changesBody", {
                                     value0: turn.editCount,
                                   })
-                                : t("There are no changes to apply.")
+                                : t("compose.repair.noChangesApply")
                               : undefined
                           }
                         />
@@ -481,7 +479,9 @@ export function ComposeRepair({
 
                     {turn.reasoning && (
                       <Reasoning defaultOpen={false}>
-                        <ReasoningTrigger title={t("Model reasoning")} />
+                        <ReasoningTrigger
+                          title={t("compose.repair.modelReasoning")}
+                        />
                         <ReasoningContent>{turn.reasoning}</ReasoningContent>
                       </Reasoning>
                     )}
@@ -509,35 +509,35 @@ export function ComposeRepair({
               className="self-start"
               onClick={() =>
                 void openMailAiSettings().catch(() =>
-                  toast.error(t("Could not open AI settings.")),
+                  toast.error(t("reader.summary.openAiSettingsFailed")),
                 )
               }
             >
-              {t("Open AI settings")}
+              {t("reader.summary.openAiSettings")}
             </Button>
           )}
         </ConversationContent>
-        <ConversationScrollButton label={t("Scroll to latest")} />
+        <ConversationScrollButton label={t("compose.repair.scrollLatest")} />
       </Conversation>
 
       {suggestion && (
         <div className="compose-repair-review px-3 pt-1 pb-2">
           <Plan defaultOpen>
             <PlanHeader
-              title={t("Revision plan")}
-              badge={t("{value0} changes in the body", {
+              title={t("compose.repair.revisionPlan")}
+              badge={t("compose.repair.changesBody", {
                 value0: suggestion.edits.length,
               })}
-              toggleLabel={t("Toggle revision plan")}
+              toggleLabel={t("compose.repair.toggleRevisionPlan")}
             />
             <PlanContent>
               {orderedEdits.map((edit) => {
                 const index = suggestion.paragraphIndices.get(edit.from) ?? 1;
                 const badge = suggestion.blank
-                  ? t("Draft body")
+                  ? t("compose.repair.draftBody")
                   : edit.replacement
-                    ? t("Paragraph {value0}", { value0: index })
-                    : t("Paragraph {value0} · Clear", { value0: index });
+                    ? t("compose.repair.paragraph", { value0: index })
+                    : t("compose.repair.paragraphClear", { value0: index });
                 return (
                   <PlanStep
                     key={`${edit.from}-${edit.to}`}
@@ -555,14 +555,14 @@ export function ComposeRepair({
                 onClick={() => {
                   clear();
                   setTurns([]);
-                  setMessage(t("Suggestion discarded"));
+                  setMessage(t("compose.repair.suggestionDiscarded"));
                 }}
               >
-                {t("Discard suggestion")}
+                {t("compose.repair.discardSuggestion")}
               </Button>
               <Button size="sm" disabled={busy || disabled} onClick={apply}>
                 <Check />
-                {t("Apply to body")}
+                {t("compose.repair.applyBody")}
               </Button>
             </PlanFooter>
           </Plan>
@@ -579,16 +579,14 @@ export function ComposeRepair({
               >
                 <FileText className="size-3 shrink-0" aria-hidden />
                 {scope.blank
-                  ? t("Empty body")
-                  : t("Body · {value0} paragraphs", {
+                  ? t("compose.repair.emptyBody")
+                  : t("compose.repair.bodyParagraphs", {
                       value0: scope.count,
                     })}
               </Badge>
             </TooltipTrigger>
             <TooltipContent>
-              {t(
-                "Only editable plain paragraphs in the current body are sent; attachments and quoted replies are excluded.",
-              )}
+              {t("compose.repair.editablePlainParagraphsCurrent")}
             </TooltipContent>
           </Tooltip>
           {scope.skipped > 0 && (
@@ -598,15 +596,13 @@ export function ComposeRepair({
                   variant="outline"
                   className="px-2 py-0.5 text-[11px] font-normal text-muted-foreground tabular-nums"
                 >
-                  {t("{value0} formatted blocks skipped", {
+                  {t("compose.repair.formattedBlocksSkipped", {
                     value0: scope.skipped,
                   })}
                 </Badge>
               </TooltipTrigger>
               <TooltipContent>
-                {t(
-                  "Paragraphs with links, lists, tables, or mixed formatting stay untouched.",
-                )}
+                {t("compose.repair.paragraphsLinksListsTables")}
               </TooltipContent>
             </Tooltip>
           )}
@@ -616,14 +612,14 @@ export function ComposeRepair({
           <Suggestions>
             {(scope.blank
               ? [
-                  t("Draft a polite follow-up"),
-                  t("Write a concise meeting summary"),
-                  t("Draft a reply in English"),
+                  t("compose.repair.draftPoliteFollow"),
+                  t("compose.repair.writeConciseMeetingSummary"),
+                  t("compose.repair.draftReplyEnglish"),
                 ]
               : [
-                  t("Make it shorter"),
-                  t("Make it more polite"),
-                  t("Rewrite in English"),
+                  t("compose.repair.makeShorter"),
+                  t("compose.repair.makeMorePolite"),
+                  t("compose.repair.rewriteEnglish"),
                 ]
             ).map((instruction) => (
               <Suggestion
@@ -642,15 +638,15 @@ export function ComposeRepair({
           onSubmit={(text) => void submit(text, true)}
           onStop={() => {
             stop();
-            setMessage(t("Generation stopped"));
+            setMessage(t("compose.repair.generationStopped"));
           }}
           onEscape={onClose}
           busy={busy}
           disabled={disabled}
           hasActiveSuggestion={!!suggestion}
-          placeholder={t("Describe a change…")}
-          sendLabel={t("Send revision request")}
-          stopLabel={t("Stop generating")}
+          placeholder={t("compose.repair.describeChange")}
+          sendLabel={t("compose.repair.sendRevisionRequest")}
+          stopLabel={t("compose.repair.stopGenerating")}
         />
       </div>
     </aside>

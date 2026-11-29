@@ -44,7 +44,7 @@ export function ServerDirectoryMenu({
   disabled?: boolean;
   submenu?: boolean;
 }) {
-  const verb = kind === "move" ? t("Move") : t("Copy");
+  const verb = kind === "move" ? t("common.move") : t("common.copy");
   const Icon = kind === "move" ? FolderInput : Copy;
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -133,7 +133,7 @@ export function ServerDirectoryMenu({
       });
       if (current.current === key && generation === epoch.current) {
         toast.success(
-          t("{value0} task recorded. View the result in Settings.", {
+          t("server.directory.taskRecordedViewResult", {
             value0: verb,
           }),
         );
@@ -154,16 +154,16 @@ export function ServerDirectoryMenu({
     else epoch.current++;
   };
   const blocked = disabled || busy || mail.sourceFolder === "";
-  const label = t("{value0} to server folder", { value0: verb });
+  const label = t("server.directory.serverFolder", { value0: verb });
   const content = (
     <>
       <DropdownMenuGroup>
         <DropdownMenuLabel>
-          {t("{value0} to", { value0: verb })}
+          {t("server.directory.to", { value0: verb })}
         </DropdownMenuLabel>
         {source && (
           <DropdownMenuLabel className="whitespace-normal break-words">
-            {t("From {value0}", {
+            {t("server.directory.from", {
               value0:
                 folders.find((f) => f.name === source)?.displayName || source,
             })}
@@ -171,7 +171,10 @@ export function ServerDirectoryMenu({
         )}
       </DropdownMenuGroup>
       {loading && (
-        <Skeleton className="h-20" aria-label={t("Loading server folders")} />
+        <Skeleton
+          className="h-20"
+          aria-label={t("mail.folder.loadingServerFolders")}
+        />
       )}
       {error && (
         <Alert variant="destructive">
@@ -231,11 +234,13 @@ export function ServerDirectoryMenu({
               ))}
             {!targets.length && (
               <DropdownMenuItem disabled>
-                {t("No available destination folders")}
+                {t("server.directory.noAvailableDestinationFolders")}
               </DropdownMenuItem>
             )}
             {busy && (
-              <DropdownMenuItem disabled>{t("Recording…")}</DropdownMenuItem>
+              <DropdownMenuItem disabled>
+                {t("server.directory.recording")}
+              </DropdownMenuItem>
             )}
           </DropdownMenuGroup>
         </>
@@ -248,7 +253,7 @@ export function ServerDirectoryMenu({
               void load();
             }}
           >
-            {t("Reload folders")}
+            {t("server.directory.reloadFolders")}
           </DropdownMenuItem>
         </DropdownMenuGroup>
       )}
@@ -264,7 +269,9 @@ export function ServerDirectoryMenu({
         <DropdownMenuPortal>
           <DropdownMenuSubContent
             className="w-72 max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto"
-            aria-label={t("{value0} destination folder", { value0: verb })}
+            aria-label={t("server.directory.destinationFolder", {
+              value0: verb,
+            })}
           >
             {content}
           </DropdownMenuSubContent>
@@ -287,7 +294,7 @@ export function ServerDirectoryMenu({
       <DropdownMenuContent
         align="end"
         className="w-72"
-        aria-label={t("{value0} destination folder", { value0: verb })}
+        aria-label={t("server.directory.destinationFolder", { value0: verb })}
       >
         {content}
       </DropdownMenuContent>

@@ -61,10 +61,10 @@ export function LanguageSettings() {
     <Card className="language-settings-card">
       <CardHeader>
         <CardTitle id="interface-language-title">
-          {t("Interface language")}
+          {t("settings.language.interfaceLanguage")}
         </CardTitle>
         <CardDescription id="interface-language-description">
-          {t("Interface language and translation language are set separately.")}
+          {t("settings.language.translationIndependence")}
         </CardDescription>
         <CardAction className="self-center">
           <SelectField

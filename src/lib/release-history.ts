@@ -40,6 +40,6 @@ export function checkedHistory(
     new Set(data.releases.map((item) => item.version)).size !==
       data.releases.length
   )
-    throw new Error(t("Release history is incomplete or invalid. Retry."));
+    throw new Error(t("update.history.releaseHistoryIncompleteInvalid"));
   return data;
 }

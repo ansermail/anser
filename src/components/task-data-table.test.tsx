@@ -27,7 +27,7 @@ it("keeps the current task page on refresh and clamps it when records are cleare
     );
   const next = () =>
     host.querySelector<HTMLButtonElement>(
-      `button[aria-label="${t("Next page")}"]`,
+      `button[aria-label="${t("common.nextPage")}"]`,
     )!;
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   try {

@@ -34,54 +34,54 @@ export function RetentionSummaryView({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("Local saving status")}</CardTitle>
+        <CardTitle>{t("archive.retention.localSavingStatus")}</CardTitle>
         <CardDescription>
-          {t(
-            "Counts cached messages only; undiscovered server history is not included.",
-          )}
+          {t("archive.retention.countsCachedMessagesUndiscovered")}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <dl className="grid grid-cols-3 gap-3 text-sm">
           <div>
-            <dt className="text-muted-foreground">{t("Cached")}</dt>
+            <dt className="text-muted-foreground">
+              {t("archive.retention.cached")}
+            </dt>
             <dd>
               {summary.known}
-              {t("messages (storage)")}
+              {t("archive.retention.messagesStorage")}
             </dd>
           </div>
           <div>
             <dt className="text-muted-foreground">
-              {t("Save complete messages")}
+              {t("archive.retention.saveCompleteMessages")}
             </dt>
             <dd>
               {summary.saved}
-              {t("messages (storage)")}
+              {t("archive.retention.messagesStorage")}
             </dd>
           </div>
           <div>
             <dt className="text-muted-foreground">
-              {t("Pending within scope")}
+              {t("archive.retention.pendingWithinScope")}
             </dt>
             <dd>
               {summary.pending}
-              {t("messages (storage)")}
+              {t("archive.retention.messagesStorage")}
             </dd>
           </div>
         </dl>
         <p className="text-sm text-muted-foreground">
-          {t("Saved original message size: ")}
+          {t("archive.retention.savedOriginalMessageSize")}
           {formatSize(summary.savedBytes)}
-          {t(". Pending counts use the current saved retention scope.")}
+          {t("archive.retention.pendingCountsCurrentSaved")}
         </p>
         <p className="text-sm text-muted-foreground">
-          {t("Last successful check: ")}
+          {t("archive.retention.lastSuccessful")}
           {last && !Number.isNaN(last.getTime())
             ? last.toLocaleString(dateLocale())
-            : t("No successful checks yet")}
+            : t("archive.retention.noSuccessfulChecksYet")}
         </p>
         <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-sm">
-          <span>{t("Save location: ")}</span>
+          <span>{t("archive.retention.saveLocation")}</span>
           <ArchivePath
             path={summary.dataDir}
             defaultPath={summary.defaultDataDir}
@@ -91,7 +91,7 @@ export function RetentionSummaryView({
         {summary.receiveError && (
           <Alert variant="destructive">
             <AlertDescription>
-              {t("Last mail check error: ")}
+              {t("archive.retention.lastMailError")}
               {summary.receiveError}
             </AlertDescription>
           </Alert>
@@ -99,11 +99,9 @@ export function RetentionSummaryView({
         {summary.failedJobs > 0 && (
           <Alert variant="destructive">
             <AlertDescription>
-              {t("There are ")}
+              {t("archive.retention.thereAre")}
               {summary.failedJobs}{" "}
-              {t(
-                " full-message saving tasks failed. Review and retry them under Full-message saving tasks in Settings.",
-              )}
+              {t("archive.retention.fullMessageSavingTasks")}
             </AlertDescription>
           </Alert>
         )}
@@ -123,11 +121,11 @@ export function RetentionSummaryView({
           }
         >
           <FolderOpen data-icon="inline-start" />
-          {t("Open save location")}
+          {t("archive.retention.openSaveLocation")}
         </Button>
         <Button variant="ghost" size="sm" disabled={busy} onClick={onRefresh}>
           <RefreshCw data-icon="inline-start" />
-          {t("Refresh saving status")}
+          {t("archive.retention.refreshSavingStatus")}
         </Button>
       </CardFooter>
     </Card>

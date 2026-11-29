@@ -60,7 +60,7 @@ export function RichSearch({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={t("Find & replace in body")}
+              aria-label={t("compose.search.findReplaceBody")}
               disabled={disabled}
             >
               <Search data-icon="inline-start" />
@@ -68,7 +68,7 @@ export function RichSearch({
           </PopoverTrigger>
         </TooltipTrigger>
         <TooltipContent>
-          {shortcut(t("Find & replace in body · ⌘F"))}
+          {shortcut(t("compose.search.findReplaceBodyF"))}
         </TooltipContent>
       </Tooltip>
       <PopoverContent
@@ -82,7 +82,7 @@ export function RichSearch({
         <FieldGroup className="gap-2.5">
           <Field className="gap-1">
             <FieldLabel htmlFor="rich-search-text">
-              {t("Find in body")}
+              {t("compose.search.findBody")}
             </FieldLabel>
             <Input
               id="rich-search-text"
@@ -112,7 +112,7 @@ export function RichSearch({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={t("Previous match")}
+              aria-label={t("compose.search.previousMatch")}
               disabled={disabled || !state.count}
               onClick={() => editor.commands.goToPreviousResult()}
             >
@@ -122,7 +122,7 @@ export function RichSearch({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={t("Next match")}
+              aria-label={t("compose.search.nextMatch")}
               disabled={disabled || !state.count}
               onClick={() => editor.commands.goToNextResult()}
             >
@@ -131,7 +131,7 @@ export function RichSearch({
           </div>
           <Field className="gap-1">
             <FieldLabel htmlFor="rich-replace-text">
-              {t("Replace with")}
+              {t("compose.search.replace")}
             </FieldLabel>
             <Input
               id="rich-replace-text"
@@ -150,7 +150,7 @@ export function RichSearch({
               disabled={disabled || !state.count}
               onClick={() => editor.commands.replace()}
             >
-              {t("Replace current")}
+              {t("compose.search.replaceCurrent")}
             </Button>
             <Button
               type="button"
@@ -159,23 +159,23 @@ export function RichSearch({
               disabled={disabled || !state.count}
               onClick={() => editor.commands.replaceAll()}
             >
-              {t("Replace all")}
+              {t("compose.search.replaceAll")}
             </Button>
           </div>
           <div className="flex flex-wrap gap-x-3 gap-y-2">
             {[
               {
-                label: t("Match case"),
+                label: t("compose.search.matchCase"),
                 key: "caseSensitive" as const,
                 run: (v: boolean) => editor.commands.setCaseSensitive(v),
               },
               {
-                label: t("Whole word"),
+                label: t("compose.search.wholeWord"),
                 key: "wholeWord" as const,
                 run: (v: boolean) => editor.commands.setWholeWord(v),
               },
               {
-                label: t("Regular expression"),
+                label: t("compose.search.regularExpression"),
                 key: "useRegex" as const,
                 run: (v: boolean) => editor.commands.setUseRegex(v),
               },

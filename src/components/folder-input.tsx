@@ -59,8 +59,8 @@ export function FolderInput({
               setOpen(false);
             }
           }}
-          aria-label={t("Local folder name")}
-          placeholder={t("Folder name, for example: Projects / Design")}
+          aria-label={t("archive.localFolderName")}
+          placeholder={t("server.folder.nameExampleProjectsDesign")}
           value={value}
           onFocus={() => setOpen(true)}
           onChange={(e) => {
@@ -80,7 +80,7 @@ export function FolderInput({
         }}
       >
         <Command
-          label={t("Existing local folders")}
+          label={t("server.folder.existingLocalFolders")}
           shouldFilter={false}
           value={options[Math.min(active, options.length - 1)]}
           onValueChange={(folder) => {

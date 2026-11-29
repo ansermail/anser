@@ -25,89 +25,86 @@ export function RetentionBudgetView({
   return (
     <section
       className="flex flex-col gap-3"
-      aria-label={t("Server count & space estimate")}
+      aria-label={t("archive.budget.serverCountSpaceEstimate")}
     >
       <Separator />
       <p className="text-sm font-medium">
-        {t("Server review for the selected retention scope")}
+        {t("archive.budget.serverReviewSelectedRetention")}
       </p>
       <dl className="grid grid-cols-2 gap-3 text-sm tabular-nums">
         <div>
           <dt className="text-muted-foreground">
-            {t("Server message locations")}
+            {t("archive.budget.serverMessageLocations")}
           </dt>
           <dd>
             {budget.complete
-              ? t("{value0} items", { value0: total })
-              : t("Check incomplete")}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">{t("Locations not cached")}</dt>
-          <dd>
-            {budget.complete
-              ? t("{value0} items", { value0: uncached })
-              : t("Unknown")}
+              ? t("archive.budget.items", { value0: total })
+              : t("archive.budget.incomplete")}
           </dd>
         </div>
         <div>
           <dt className="text-muted-foreground">
-            {t("Estimated remaining to save")}
+            {t("archive.budget.locationsNotCached")}
           </dt>
           <dd>
             {budget.complete
-              ? t("{value0} items", { value0: pending })
-              : t("Unknown")}
+              ? t("archive.budget.items", { value0: uncached })
+              : t("common.unknown")}
           </dd>
         </div>
         <div>
           <dt className="text-muted-foreground">
-            {t("Available space on archive disk")}
+            {t("archive.budget.estimatedRemainingSave")}
+          </dt>
+          <dd>
+            {budget.complete
+              ? t("archive.budget.items", { value0: pending })
+              : t("common.unknown")}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">
+            {t("archive.budget.availableSpaceArchiveDisk")}
           </dt>
           <dd>
             {budget.availableBytes === null
-              ? t("Could not read")
+              ? t("common.readFailed")
               : budgetSize(budget.availableBytes)}
           </dd>
         </div>
       </dl>
       <p className="text-sm text-muted-foreground tabular-nums">
-        {t("Estimated space needed: ")}
+        {t("archive.budget.estimatedSpaceNeeded")}
         {budget.requiredBytes === null
-          ? t("Cannot estimate completely")
+          ? t("archive.budget.estimateCompletelyUnable")
           : budgetSize(budget.requiredBytes)}
-        {t(
-          ". Estimates use original sizes and local saving records, plus 10% and 128 MB headroom. Messages in multiple folders may be counted more than once.",
-        )}
+        {t("archive.budget.estimatesOriginalSizesLocal")}
       </p>
       {budget.dataDir !== currentPath && (
         <p className="min-w-0 text-sm text-muted-foreground">
-          <span>{t("Estimated disk location: ")}</span>
+          <span>{t("archive.budget.estimatedDiskLocation")}</span>
           <ArchivePath path={budget.dataDir} defaultPath={defaultPath} />
-          <span>{t(". The save location changed. Refresh local status.")}</span>
+          <span>{t("archive.budget.saveLocationChangedRefresh")}</span>
         </p>
       )}
       <p className="text-sm text-muted-foreground tabular-nums">
-        {t("Checked: ")}
+        {t("archive.budget.checked")}
         {new Date(budget.checkedAt).toLocaleString(dateLocale())}
-        {t(
-          ". Counts and sizes only; no messages are downloaded. Recheck after changing the retention scope.",
-        )}
+        {t("archive.budget.countsSizesNoMessages")}
       </p>
       {budget.folders.map((f) => (
         <p key={f.folder} className="text-sm break-words tabular-nums">
-          {t("{value0}: {value1}", {
+          {t("common.value", {
             value0: f.displayName,
             value1: f.error
-              ? t("Incomplete · {value0}", { value0: f.error })
-              : t("{value0} items; estimated {value1} remaining · {value2}", {
+              ? t("archive.budget.incompleteWithReason", { value0: f.error })
+              : t("archive.budget.itemsEstimatedRemaining", {
                   value0: f.total,
                   value1: f.pending,
                   value2: budgetSize(f.pendingBytes ?? 0),
                 }),
           })}
-          {f.conservative &&
-            t("(No stable server IDs; estimate includes all originals)")}
+          {f.conservative && t("archive.budget.noStableServerIds")}
         </p>
       ))}
       {(budget.diskError || budget.lowSpace || !budget.complete) && (
@@ -115,12 +112,8 @@ export function RetentionBudgetView({
           <AlertDescription>
             {budget.diskError ||
               (budget.lowSpace
-                ? t(
-                    "The archive disk cannot cover this estimate. Adjust the retention scope or archive location.",
-                  )
-                : t(
-                    "Some folders could not be checked. Remaining mail and space are unknown. Resolve the problems and check again.",
-                  ))}
+                ? t("archive.budget.archiveDiskUnableCover")
+                : t("archive.budget.foldersFailedCheckedRemaining"))}
           </AlertDescription>
         </Alert>
       )}

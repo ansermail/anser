@@ -111,7 +111,7 @@ export function TimeSpinbox({
           size="icon-xs"
           tabIndex={-1}
           className="schedule-time-step"
-          aria-label={t("Increase value")}
+          aria-label={t("common.time.increaseValue")}
           disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => step(1)}
@@ -122,7 +122,7 @@ export function TimeSpinbox({
           size="icon-xs"
           tabIndex={-1}
           className="schedule-time-step"
-          aria-label={t("Decrease value")}
+          aria-label={t("common.time.decreaseValue")}
           disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => step(-1)}

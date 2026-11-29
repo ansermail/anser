@@ -50,8 +50,7 @@ function SendUndoCountdown({
       className="tabular-nums"
       data-send-undo-expired={seconds <= 0 || undefined}
     >
-      {seconds > 0 &&
-        t("Added to send history. {value0}s to undo.", { value0: seconds })}
+      {seconds > 0 && t("outbox.undo.addedSendHistoryS", { value0: seconds })}
     </span>
   );
 }
@@ -67,14 +66,12 @@ export async function queueSendWithUndo(draft: Compose, onUndo: () => void) {
     // Sonner's own timer pauses on interaction. Sending follows the queue deadline.
     duration: Infinity,
     action: {
-      label: t("Undo"),
+      label: t("common.undo"),
       onClick: async () => {
         if (Date.now() >= deadline) return;
         try {
           await call("cancel_schedule", { id: draft.id });
-          toast.success(
-            t("Schedule canceled. Body and attachments restored as a draft."),
-          );
+          toast.success(t("outbox.undo.scheduleCanceledBodyAttachments"));
           onUndo();
         } catch (error) {
           toast.error(String(error));

@@ -25,18 +25,16 @@ export function ComposeQuoteSettings({
       <CardHeader>
         <CardTitle>
           <Label htmlFor="english-quote-header">
-            {t("English reply & forward headers")}
+            {t("compose.quote.englishReplyForwardHeaders")}
           </Label>
         </CardTitle>
         <CardDescription id="english-quote-header-description">
-          {t(
-            "Use standard English RFC headers (Original Message / Forwarded Message, From, To, Date, Subject) in quoted messages instead of following the interface language.",
-          )}
+          {t("compose.quote.standardEnglishRfcHeaders")}
         </CardDescription>
         <CardAction className="self-center">
           <Switch
             id="english-quote-header"
-            aria-label={t("Use English headers for replies and forwards")}
+            aria-label={t("compose.quote.englishHeadersRepliesForwards")}
             aria-describedby="english-quote-header-description"
             checked={englishQuoteHeader}
             disabled={!ready || saving}

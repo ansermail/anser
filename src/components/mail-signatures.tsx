@@ -96,9 +96,7 @@ export function MailSignatures({ accounts }: { accounts: Account[] }) {
         formatDrafts.current[signature.useHtml ? "html" : "plain"] =
           signature.text;
         setSaved(signature);
-        toast.success(
-          t("Signature saved. New messages and replies will use it."),
-        );
+        toast.success(t("settings.signature.savedNewMessagesReplies"));
       }
     } catch (e) {
       if (selected.current === id) setError(String(e));
@@ -146,22 +144,20 @@ export function MailSignatures({ accounts }: { accounts: Account[] }) {
     <Collapsible open={signature.enabled} asChild>
       <Card className="signature-settings-card">
         <CardHeader>
-          <CardTitle>{t("Email signature")}</CardTitle>
+          <CardTitle>{t("settings.signature.emailSignature")}</CardTitle>
           <CardDescription>
             {accounts.length
-              ? t(
-                  "Each account has its own signature. Existing drafts keep theirs.",
-                )
-              : t("Add a sending account to set up a signature.")}
+              ? t("settings.signature.accountOwnSignatureExisting")
+              : t("settings.signature.addSendingAccountSet")}
           </CardDescription>
           <CardAction className="flex flex-wrap items-center gap-3">
             <Field className="w-56 max-w-full">
               <FieldLabel className="sr-only">
-                {t("Sending account")}
+                {t("settings.signature.sendingAccount")}
               </FieldLabel>
               <SelectField
                 className="w-full"
-                aria-label={t("Signature account")}
+                aria-label={t("settings.signature.account")}
                 value={accountId}
                 disabled={busy || !accounts.length}
                 onValueChange={setAccountId}
@@ -176,7 +172,7 @@ export function MailSignatures({ accounts }: { accounts: Account[] }) {
 
             <Switch
               id="signature-enabled"
-              aria-label={t("Enable email signature")}
+              aria-label={t("settings.signature.enableEmailSignature")}
               aria-controls="signature-settings-content"
               aria-expanded={signature.enabled}
               checked={signature.enabled}
@@ -191,7 +187,7 @@ export function MailSignatures({ accounts }: { accounts: Account[] }) {
           <CardContent>
             <Alert variant="destructive">
               <AlertCircle />
-              <AlertTitle>{t("Signature not saved")}</AlertTitle>
+              <AlertTitle>{t("settings.signature.notSaved")}</AlertTitle>
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           </CardContent>
@@ -210,7 +206,7 @@ export function MailSignatures({ accounts }: { accounts: Account[] }) {
                     }
                   />
                   <FieldLabel htmlFor="signature-html">
-                    {t("Use HTML")}
+                    {t("settings.signature.html")}
                   </FieldLabel>
                 </Field>
                 <Separator
@@ -219,7 +215,7 @@ export function MailSignatures({ accounts }: { accounts: Account[] }) {
                 />
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-medium">
-                    {t("Signature file")}
+                    {t("settings.signature.file")}
                   </span>
                   <Button
                     variant="outline"
@@ -228,7 +224,7 @@ export function MailSignatures({ accounts }: { accounts: Account[] }) {
                     onClick={() => file.current?.click()}
                   >
                     <FileUp data-icon="inline-start" />
-                    {t("Choose file")}
+                    {t("settings.signature.chooseFile")}
                   </Button>
                   {signature.fileName && (
                     <>
@@ -238,7 +234,7 @@ export function MailSignatures({ accounts }: { accounts: Account[] }) {
                       <Button
                         variant="ghost"
                         size="icon-sm"
-                        aria-label={t("Remove signature file")}
+                        aria-label={t("settings.signature.removeSignatureFile")}
                         disabled={busy || loading}
                         onClick={() => {
                           fileRevision.current++;
@@ -258,7 +254,7 @@ export function MailSignatures({ accounts }: { accounts: Account[] }) {
                     ref={file}
                     type="file"
                     className="sr-only"
-                    aria-label={t("Import signature file")}
+                    aria-label={t("settings.signature.importSignatureFile")}
                     disabled={publicPreview || !accountId || busy || loading}
                     accept=".txt,.html,.htm,.png,.jpg,.jpeg,.gif,.webp"
                     onChange={(e) => {
@@ -281,9 +277,7 @@ export function MailSignatures({ accounts }: { accounts: Account[] }) {
                 </div>
               </div>
               <FieldDescription className="mail-signature-toolbar-hint">
-                {t(
-                  "Imported content remains available if the source file is moved.",
-                )}
+                {t("settings.signature.importedContentRemainsAvailable")}
               </FieldDescription>
             </div>
             <div className="mail-signature-content">
@@ -295,8 +289,8 @@ export function MailSignatures({ accounts }: { accounts: Account[] }) {
                 <Field data-disabled={!accountId || busy || loading}>
                   <FieldLabel htmlFor="signature-text">
                     {signature.useHtml
-                      ? t("HTML source")
-                      : t("Signature content")}
+                      ? t("compose.htmlSource")
+                      : t("settings.signature.content")}
                   </FieldLabel>
                   <Textarea
                     id="signature-text"
@@ -313,17 +307,15 @@ export function MailSignatures({ accounts }: { accounts: Account[] }) {
                     }}
                     placeholder={
                       signature.useHtml
-                        ? t(
-                            "<p>Best regards!<br><strong>Name · Company</strong></p>",
-                          )
-                        : t("Best regards,\nName · Company\nContact details")
+                        ? t("settings.signature.pBestRegardsBr")
+                        : t("settings.signature.bestRegardsNameCompany")
                     }
                   />
                 </Field>
                 {(signature.useHtml || signature.fileHtml) && (
                   <Field>
                     <FieldLabel id="signature-preview-label">
-                      {t("Signature preview")}
+                      {t("settings.signature.preview")}
                     </FieldLabel>
                     <div
                       className="signature-preview-frame min-w-0 rounded-md border border-border/70 bg-secondary/35"
@@ -333,7 +325,7 @@ export function MailSignatures({ accounts }: { accounts: Account[] }) {
                       <div className="min-h-0 flex-1 overflow-auto px-3 py-2">
                         <MailContent
                           html={content.html || textToHtml(content.body)}
-                          title={t("Signature preview")}
+                          title={t("settings.signature.preview")}
                           onOpenLink={() => {}}
                         />
                       </div>
@@ -344,7 +336,7 @@ export function MailSignatures({ accounts }: { accounts: Account[] }) {
               {signature.fileName && !signature.fileHtml && (
                 <Field>
                   <FieldLabel htmlFor="signature-file-content">
-                    {t("Imported text")}
+                    {t("settings.signature.importedText")}
                   </FieldLabel>
                   <Textarea
                     id="signature-file-content"
@@ -353,9 +345,7 @@ export function MailSignatures({ accounts }: { accounts: Account[] }) {
                     rows={5}
                   />
                   <FieldDescription>
-                    {t(
-                      "Import again to replace the file content appended after the signature text.",
-                    )}
+                    {t("settings.signature.importReplaceFileContent")}
                   </FieldDescription>
                 </Field>
               )}
@@ -369,12 +359,19 @@ export function MailSignatures({ accounts }: { accounts: Account[] }) {
                 }
                 onClick={() => void save()}
               >
-                <ButtonLabel reserve={[t("Save signature"), t("Saving…")]}>
-                  {busy ? t("Saving…") : t("Save signature")}
+                <ButtonLabel
+                  reserve={[
+                    t("settings.signature.saveSignature"),
+                    t("common.saving"),
+                  ]}
+                >
+                  {busy
+                    ? t("common.saving")
+                    : t("settings.signature.saveSignature")}
                 </ButtonLabel>
               </Button>
               <Badge variant="outline">
-                {dirty ? t("Unsaved") : t("Saved")}
+                {dirty ? t("common.unsaved") : t("ai.settings.saved")}
               </Badge>
             </div>
           </CardContent>

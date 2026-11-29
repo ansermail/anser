@@ -62,7 +62,7 @@ export function TaskPanelHeader({
       <CollapsibleTrigger asChild>
         <Button
           variant="ghost"
-          aria-label={t("Expand or collapse {value0}", { value0: title })}
+          aria-label={t("tasks.expandCollapse", { value0: title })}
           className="group h-auto min-w-0 flex-1 items-center justify-start gap-4 px-2 py-1 text-left whitespace-normal"
         >
           <span className="flex min-w-0 flex-1 flex-col gap-2">
@@ -78,7 +78,7 @@ export function TaskPanelHeader({
         </Button>
       </CollapsibleTrigger>
       <TaskRefreshButton
-        label={t("Refresh {value0}", { value0: title })}
+        label={t("tasks.refresh", { value0: title })}
         onRefresh={onRefresh}
       />
     </CardHeader>
@@ -148,9 +148,9 @@ export function TaskRefreshButton({
       {!iconOnly && (
         <ButtonLabel
           aria-live="polite"
-          reserve={[t("Refresh"), t("Refreshing")]}
+          reserve={[t("common.refresh"), t("tasks.refreshing")]}
         >
-          {refreshing ? t("Refreshing") : t("Refresh")}
+          {refreshing ? t("tasks.refreshing") : t("common.refresh")}
         </ButtonLabel>
       )}
     </Button>

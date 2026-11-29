@@ -104,7 +104,7 @@ export function MailTranslationSettings() {
       setKey("");
       setClearKey(false);
       window.dispatchEvent(new Event("anser-translation-config-changed"));
-      toast.success(t("Model settings saved"));
+      toast.success(t("ai.settings.modelSettingsSaved"));
     } catch (e) {
       toast.error(String(e));
     } finally {
@@ -170,11 +170,9 @@ export function MailTranslationSettings() {
   return (
     <Card className="translation-settings-card">
       <CardHeader>
-        <CardTitle>{t("AI assistant")}</CardTitle>
+        <CardTitle>{t("ai.settings.aiAssistant")}</CardTitle>
         <CardDescription>
-          {t(
-            "Translation, summaries and writing repair share one OpenAI-compatible configuration.",
-          )}
+          {t("ai.settings.translationSummariesWritingRepair")}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -190,7 +188,7 @@ export function MailTranslationSettings() {
             <Field className="translation-settings-field">
               <FieldContent>
                 <FieldLabel htmlFor="translation-provider">
-                  {t("Model service")}
+                  {t("ai.settings.modelService")}
                 </FieldLabel>
               </FieldContent>
               <div className={controlColumn}>
@@ -229,12 +227,10 @@ export function MailTranslationSettings() {
             <Field className="translation-settings-field">
               <FieldContent>
                 <FieldLabel htmlFor="translation-url">
-                  {t("Service URL")}
+                  {t("ai.settings.serviceUrl")}
                 </FieldLabel>
                 <FieldDescription>
-                  {t(
-                    "Use a base URL or the full /chat/completions URL, with HTTP supported for local models.",
-                  )}
+                  {t("ai.settings.baseUrlFullChat")}
                 </FieldDescription>
               </FieldContent>
               <Input
@@ -250,12 +246,10 @@ export function MailTranslationSettings() {
             <Field className="translation-settings-field">
               <FieldContent>
                 <FieldLabel htmlFor="translation-key">
-                  {t("API key (optional)")}
+                  {t("ai.settings.apiKeyOptional")}
                 </FieldLabel>
                 <FieldDescription>
-                  {t(
-                    "Keys are kept only in the local Keychain and must be re-entered after a service URL change.",
-                  )}
+                  {t("ai.settings.keysKeptLocalKeychain")}
                 </FieldDescription>
               </FieldContent>
               <div className={`${controlColumn} flex flex-col gap-2`}>
@@ -266,12 +260,10 @@ export function MailTranslationSettings() {
                   disabled={!ready || busy}
                   placeholder={
                     clearKey
-                      ? t("Clear saved key on save")
+                      ? t("ai.settings.clearSavedKeySave")
                       : sameAddress && saved?.hasApiKey
-                        ? t("Saved. Leave blank to keep the current key.")
-                        : t(
-                            "Enter a key for this service; local services may not need one",
-                          )
+                        ? t("ai.settings.savedLeaveBlankKeep")
+                        : t("ai.settings.enterKeyServiceLocal")
                   }
                   onChange={(event) => {
                     setKey(event.target.value);
@@ -290,7 +282,9 @@ export function MailTranslationSettings() {
                       setKey("");
                     }}
                   >
-                    {clearKey ? t("Keep saved key") : t("Clear key on save")}
+                    {clearKey
+                      ? t("ai.settings.keepSavedKey")
+                      : t("ai.settings.clearKeySave")}
                   </Button>
                 )}
               </div>
@@ -298,11 +292,11 @@ export function MailTranslationSettings() {
             <Field className="translation-settings-field">
               <FieldContent>
                 <FieldLabel htmlFor="translation-model">
-                  {t("Model name")}
+                  {t("ai.settings.modelName")}
                 </FieldLabel>
                 {models.length > 0 && (
                   <FieldDescription role="status">
-                    {t("Found {value0} models.", { value0: models.length })}
+                    {t("ai.settings.foundModels", { value0: models.length })}
                   </FieldDescription>
                 )}
               </FieldContent>
@@ -311,7 +305,7 @@ export function MailTranslationSettings() {
                   <Input
                     id="translation-model"
                     value={config.model}
-                    placeholder={t("Enter a model ID or choose from the list")}
+                    placeholder={t("ai.settings.enterModelIdChoose")}
                     required
                     disabled={!ready || busy}
                     onChange={(event) =>
@@ -325,7 +319,7 @@ export function MailTranslationSettings() {
                         variant="outline"
                         size="icon"
                         disabled={!ready || busy}
-                        aria-label={t("Choose model")}
+                        aria-label={t("ai.settings.chooseModel")}
                         aria-expanded={modelsOpen}
                       >
                         <ChevronDown />
@@ -336,16 +330,14 @@ export function MailTranslationSettings() {
                       className="w-80 max-w-[calc(100vw-2rem)] p-0"
                     >
                       <Command>
-                        <CommandInput placeholder={t("Search models")} />
+                        <CommandInput
+                          placeholder={t("ai.settings.searchModels")}
+                        />
                         <CommandList>
                           <CommandEmpty>
                             {models.length
-                              ? t(
-                                  "No matching model. Enter a model ID directly.",
-                                )
-                              : t(
-                                  "Fetch the model list first, or enter a model ID",
-                                )}
+                              ? t("ai.settings.noMatchingModelEnter")
+                              : t("ai.settings.fetchModelListFirst")}
                           </CommandEmpty>
                           <CommandGroup>
                             {models.map((model) => (
@@ -401,11 +393,14 @@ export function MailTranslationSettings() {
                     <RefreshCw data-icon="inline-start" />
                   )}
                   <ButtonLabel
-                    reserve={[t("Fetch model list"), t("Cancel discovery")]}
+                    reserve={[
+                      t("ai.settings.fetchModelList"),
+                      t("ai.settings.cancelDiscovery"),
+                    ]}
                   >
                     {loadingModels
-                      ? t("Cancel discovery")
-                      : t("Fetch model list")}
+                      ? t("ai.settings.cancelDiscovery")
+                      : t("ai.settings.fetchModelList")}
                   </ButtonLabel>
                 </Button>
                 {modelsError && (
@@ -426,13 +421,11 @@ export function MailTranslationSettings() {
                 id="translation-preferences-title"
                 className="text-sm font-semibold"
               >
-                {t("Translation preferences")}
+                {t("ai.settings.translationPreferences")}
               </h3>
               {ready && !translationConfigured && (
                 <p className="text-sm text-muted-foreground">
-                  {t(
-                    "Save the model configuration first to enable email translation.",
-                  )}
+                  {t("ai.settings.saveModelConfigurationFirst")}
                 </p>
               )}
             </div>
@@ -440,7 +433,7 @@ export function MailTranslationSettings() {
               <Field className="translation-settings-field">
                 <FieldContent>
                   <FieldLabel htmlFor="translation-language">
-                    {t("Target language")}
+                    {t("ai.settings.targetLanguage")}
                   </FieldLabel>
                 </FieldContent>
                 <div className={controlColumn}>
@@ -465,7 +458,7 @@ export function MailTranslationSettings() {
               </Field>
               <Field className="translation-settings-field">
                 <FieldContent>
-                  <FieldTitle>{t("Translation cache")}</FieldTitle>
+                  <FieldTitle>{t("ai.settings.translationCache")}</FieldTitle>
                 </FieldContent>
                 <div className={controlColumn}>
                   <Button
@@ -490,14 +483,19 @@ export function MailTranslationSettings() {
                           window.dispatchEvent(
                             new Event("anser-translation-config-changed"),
                           );
-                          toast.success(t("Translation cache cleared"));
+                          toast.success(
+                            t("ai.settings.translationCacheCleared"),
+                          );
                         })
                         .catch((error) => toast.error(String(error)))
                         .finally(() => setOperation(null));
                     }}
                   >
                     <ButtonLabel
-                      reserve={[t("Clear translation cache"), t("Clearing…")]}
+                      reserve={[
+                        t("ai.settings.clearTranslationCache"),
+                        t("common.clearing"),
+                      ]}
                       reserveIcon
                       icon={
                         clearingCache && (
@@ -506,8 +504,8 @@ export function MailTranslationSettings() {
                       }
                     >
                       {clearingCache
-                        ? t("Clearing…")
-                        : t("Clear translation cache")}
+                        ? t("common.clearing")
+                        : t("ai.settings.clearTranslationCache")}
                     </ButtonLabel>
                   </Button>
                 </div>
@@ -521,10 +519,10 @@ export function MailTranslationSettings() {
                 aria-live="polite"
               >
                 {dirty
-                  ? t("Unsaved")
+                  ? t("common.unsaved")
                   : translationConfigured
-                    ? t("Saved")
-                    : t("Not configured")}
+                    ? t("ai.settings.saved")
+                    : t("ai.settings.notConfigured")}
               </span>
             )}
             <Button
@@ -536,7 +534,10 @@ export function MailTranslationSettings() {
               }
             >
               <ButtonLabel
-                reserve={[t("Save model settings"), t("Testing and saving…")]}
+                reserve={[
+                  t("ai.settings.saveModelSettings"),
+                  t("ai.settings.testingSaving"),
+                ]}
                 reserveIcon
                 icon={
                   saving && (
@@ -547,7 +548,9 @@ export function MailTranslationSettings() {
                   )
                 }
               >
-                {saving ? t("Testing and saving…") : t("Save model settings")}
+                {saving
+                  ? t("ai.settings.testingSaving")
+                  : t("ai.settings.saveModelSettings")}
               </ButtonLabel>
             </Button>
           </div>

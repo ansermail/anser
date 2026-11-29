@@ -37,7 +37,7 @@ export function TranslatableMailBody({
   html,
   body,
   onOpenLink,
-  title = t("Message body"),
+  title = t("common.messageBody"),
   subject = "",
   subjectContainer,
   actionsContainer,
@@ -139,11 +139,7 @@ export function TranslatableMailBody({
       );
       if (!active()) return;
       if (!config)
-        throw new Error(
-          t(
-            "Save a model configuration in Settings & accounts → AI assistant first.",
-          ),
-        );
+        throw new Error(t("reader.translation.saveModelConfigurationSettings"));
       setLanguage(config.targetLanguage);
       const next = planMailTranslation(
         currentDoc,
@@ -157,7 +153,7 @@ export function TranslatableMailBody({
       );
       const allParts = [...subjectParts, ...next.parts];
       if (!allParts.length)
-        throw new Error(t("No visible body text needs translation."));
+        throw new Error(t("reader.translation.noVisibleBodyText"));
       const total = allParts.length;
       setProgress({ done: 0, total });
       setShown(true);
@@ -198,21 +194,21 @@ export function TranslatableMailBody({
     }
   }
   const actionLabel = busy
-    ? t("Cancel translation")
+    ? t("reader.translation.cancelTranslation")
     : error
-      ? t("Retry translation")
+      ? t("reader.translation.retryTranslation")
       : shown
-        ? t("Hide translation")
-        : t("Translate");
+        ? t("reader.translation.hideTranslation")
+        : t("reader.translation.translate");
   const status = busy
-    ? t("Translating {value0}/{value1}", {
+    ? t("reader.translation.translating", {
         value0: progress.done,
         value1: progress.total,
       })
     : error
       ? error
       : shown
-        ? t("{value0} · {value1}/{value2} text segments", {
+        ? t("reader.translation.textSegments", {
             value0: translationLanguages[language],
             value1: progress.done,
             value2: progress.total,
@@ -224,20 +220,18 @@ export function TranslatableMailBody({
       variant="secondary"
       className="mail-status-pill"
       data-mail-translation-state="busy"
-      aria-label={`${status} · ${t("Cancel translation")}`}
+      aria-label={`${status} · ${t("reader.translation.cancelTranslation")}`}
       onClick={() => {
         cancel();
         setBusy(false);
-        setError(
-          t(
-            "Translation canceled. Completed paragraphs remain; retry or hide them.",
-          ),
-        );
+        setError(t("reader.translation.canceledCompletedParagraphsRemain"));
       }}
     >
       <LoaderCircle className="animate-spin" aria-hidden="true" />
       <span>{status}</span>
-      <span className="mail-status-action">{t("Cancel translation")}</span>
+      <span className="mail-status-action">
+        {t("reader.translation.cancelTranslation")}
+      </span>
     </Button>
   ) : error ? (
     <Button
@@ -245,13 +239,15 @@ export function TranslatableMailBody({
       variant="secondary"
       className="mail-status-pill"
       data-mail-translation-state="error"
-      aria-label={`${error} · ${t("Retry translation")}`}
+      aria-label={`${error} · ${t("reader.translation.retryTranslation")}`}
       title={error}
       onClick={() => void translate()}
     >
       <RotateCcw aria-hidden="true" />
       <span className="mail-status-detail">{error}</span>
-      <span className="mail-status-action">{t("Retry translation")}</span>
+      <span className="mail-status-action">
+        {t("reader.translation.retryTranslation")}
+      </span>
     </Button>
   ) : null;
   const subjectTranslation = aiEnabled &&
@@ -260,7 +256,7 @@ export function TranslatableMailBody({
       <p
         className="mail-subject-translation"
         lang={language}
-        aria-label={t("Translated subject")}
+        aria-label={t("reader.translation.translatedSubject")}
       >
         {translatedSubject}
       </p>
@@ -282,8 +278,8 @@ export function TranslatableMailBody({
                       size="icon-sm"
                       aria-label={
                         originalColors
-                          ? t("Follow application colors")
-                          : t("Use original light colors")
+                          ? t("reader.translation.followApplicationColors")
+                          : t("reader.translation.originalLightColors")
                       }
                       aria-pressed={originalColors}
                       onClick={() => setOriginalColors((value) => !value)}
@@ -297,8 +293,8 @@ export function TranslatableMailBody({
                   </TooltipTrigger>
                   <TooltipContent>
                     {originalColors
-                      ? t("Follow application colors")
-                      : t("Use original light colors")}
+                      ? t("reader.translation.followApplicationColors")
+                      : t("reader.translation.originalLightColors")}
                   </TooltipContent>
                 </Tooltip>
               )}
@@ -310,13 +306,15 @@ export function TranslatableMailBody({
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={t("Hide translation")}
+                          aria-label={t("reader.translation.hideTranslation")}
                           onClick={reset}
                         >
                           <EyeOff aria-hidden="true" />
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>{t("Hide translation")}</TooltipContent>
+                      <TooltipContent>
+                        {t("reader.translation.hideTranslation")}
+                      </TooltipContent>
                     </Tooltip>
                   )}
                   <Tooltip>
@@ -329,9 +327,7 @@ export function TranslatableMailBody({
                           size="icon-sm"
                           aria-label={
                             encrypted
-                              ? t(
-                                  "Encrypted messages are not sent to AI services",
-                                )
+                              ? t("reader.translation.encryptedMessagesNotSent")
                               : actionLabel
                           }
                           aria-pressed={shown}
@@ -343,7 +339,7 @@ export function TranslatableMailBody({
                               setBusy(false);
                               setError(
                                 t(
-                                  "Translation canceled. Completed paragraphs remain; retry or hide them.",
+                                  "reader.translation.canceledCompletedParagraphsRemain",
                                 ),
                               );
                             } else if (shown && !error) reset();
@@ -365,7 +361,7 @@ export function TranslatableMailBody({
                     </TooltipTrigger>
                     <TooltipContent>
                       {encrypted
-                        ? t("Encrypted messages are not sent to AI services")
+                        ? t("reader.translation.encryptedMessagesNotSent")
                         : status
                           ? `${status} · ${actionLabel}`
                           : actionLabel}

@@ -22,22 +22,22 @@ export type ArchiveJob = {
 };
 const states: Record<string, string> = {
   get queued() {
-    return t("Waiting to save");
+    return t("archive.jobs.waitingSave");
   },
   get running() {
-    return t("Downloading & verifying");
+    return t("archive.jobs.downloadingVerifying");
   },
   get paused() {
-    return t("Paused");
+    return t("rules.run.paused");
   },
   get blocked() {
-    return t("Save failed");
+    return t("archive.jobs.saveFailed");
   },
   get completed() {
-    return t("Fully saved");
+    return t("archive.jobs.fullySaved");
   },
   get cancelled() {
-    return t("Canceled");
+    return t("common.canceled");
   },
 };
 const unfinished = ["queued", "running", "paused", "blocked"];
@@ -94,10 +94,8 @@ export function ArchiveJobsPanel({
     >
       <Card>
         <TaskPanelHeader
-          title={t("Full-message saving tasks")}
-          description={t(
-            "The last 100 manual saves continue in the background. Canceling keeps completed originals.",
-          )}
+          title={t("archive.jobs.fullMessageSavingTasks")}
+          description={t("archive.jobs.lastManualSavesContinue")}
           onRefresh={() => reload()}
         />
         <CollapsibleContent className="flex flex-col gap-6">
@@ -109,12 +107,12 @@ export function ArchiveJobsPanel({
             )}
             {(items || !error) && (
               <TaskDataTable
-                loadingLabel={!items ? t("Loading saving tasks") : undefined}
+                loadingLabel={
+                  !items ? t("archive.jobs.loadingSavingTasks") : undefined
+                }
                 actionsWidth={16}
-                label={t("Full-message saving history")}
-                empty={t(
-                  "No manual saving tasks. Select messages in the list or reader, then choose Save complete message locally.",
-                )}
+                label={t("archive.jobs.fullMessageSavingHistory")}
+                empty={t("archive.jobs.noManualSavingTasks")}
                 fields={[
                   "task",
                   "account",
@@ -126,14 +124,14 @@ export function ArchiveJobsPanel({
                 rows={(items ?? []).map((job) => ({
                   id: job.id,
                   task: (
-                    <TaskCellText text={job.subject || t("(No subject)")} />
+                    <TaskCellText text={job.subject || t("outbox.noSubject")} />
                   ),
                   account: job.accountEmail && (
                     <TaskCellText text={job.accountEmail} />
                   ),
                   folder: (
                     <TaskCellText
-                      text={job.folder || t("Source needs review")}
+                      text={job.folder || t("archive.jobs.sourceNeedsReview")}
                     />
                   ),
                   reason: job.error && <TaskCellText text={job.error} />,
@@ -155,7 +153,7 @@ export function ArchiveJobsPanel({
                           disabled={busy}
                           onClick={() => void action(job.id, "pause")}
                         >
-                          {t("Pause")}
+                          {t("rules.run.pause")}
                         </Button>
                       )}
                       {job.status === "paused" && (
@@ -165,7 +163,7 @@ export function ArchiveJobsPanel({
                           disabled={busy}
                           onClick={() => void action(job.id, "resume")}
                         >
-                          {t("Resume saving")}
+                          {t("archive.jobs.resumeSaving")}
                         </Button>
                       )}
                       {job.status === "blocked" && (
@@ -175,7 +173,7 @@ export function ArchiveJobsPanel({
                           disabled={busy}
                           onClick={() => void action(job.id, "retry")}
                         >
-                          {t("Recheck & save")}
+                          {t("archive.jobs.recheckSave")}
                         </Button>
                       )}
                       <Button
@@ -184,7 +182,7 @@ export function ArchiveJobsPanel({
                         disabled={busy}
                         onClick={() => void action(job.id, "cancel")}
                       >
-                        {t("Cancel task")}
+                        {t("server.copy.cancelTask")}
                       </Button>
                     </div>
                   ) : undefined,
@@ -200,7 +198,7 @@ export function ArchiveJobsPanel({
                 disabled={busy}
                 onClick={() => void action("", "pause")}
               >
-                {t("Pause all pending saves")}
+                {t("archive.jobs.pausePendingSaves")}
               </Button>
               <Button
                 variant="outline"
@@ -208,7 +206,7 @@ export function ArchiveJobsPanel({
                 disabled={busy}
                 onClick={() => void action("", "resume")}
               >
-                {t("Resume all paused saves")}
+                {t("archive.jobs.resumePausedSaves")}
               </Button>
               <Button
                 variant="ghost"
@@ -216,7 +214,7 @@ export function ArchiveJobsPanel({
                 disabled={busy}
                 onClick={() => void action("", "cancel")}
               >
-                {t("Cancel all unfinished")}
+                {t("archive.jobs.cancelUnfinished")}
               </Button>
             </CardFooter>
           )}

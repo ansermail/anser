@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { setInterfaceLanguage } from "../lib/i18n";
 import { DesktopTitlebar } from "./desktop-titlebar";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Sheet, SheetContent, SheetTitle } from "./ui/sheet";
@@ -25,10 +26,6 @@ vi.mock("../lib/api", () => ({
   },
 }));
 vi.mock("../lib/platform", () => ({ isWindows: () => state.windows }));
-vi.mock("../lib/i18n", () => ({
-  t: (key: string) => key,
-  useLanguage: () => {},
-}));
 vi.mock("sonner", () => ({ toast: { error: state.error } }));
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({
@@ -47,6 +44,7 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   vi.clearAllMocks();
+  setInterfaceLanguage("en");
   state.native = true;
   state.windows = true;
   state.maximized = false;
@@ -64,6 +62,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  setInterfaceLanguage("zh-CN");
 });
 async function render() {
   await act(async () => root.render(<DesktopTitlebar />));

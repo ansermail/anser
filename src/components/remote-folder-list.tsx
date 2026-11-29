@@ -78,10 +78,10 @@ export const RemoteFolderList = memo(function RemoteFolderList({
             onClick={onSelectStarred}
           >
             <Star data-icon="inline-start" />
-            <span>{t("Starred mail")}</span>
+            <span>{t("common.starredMail")}</span>
             {starredUnread > 0 && (
               <em
-                aria-label={t("{value0} unread messages", {
+                aria-label={t("server.folder.unreadMessages", {
                   value0: starredUnread,
                 })}
               >
@@ -92,7 +92,7 @@ export const RemoteFolderList = memo(function RemoteFolderList({
         </ContextMenuTrigger>
         <ContextMenuContent>
           <ContextMenuItem onSelect={() => onMarkRead?.("", false, "", true)}>
-            {t("Mark as read")}
+            {t("common.markRead")}
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
@@ -196,8 +196,10 @@ function FolderBranch({
           <Button
             variant="ghost"
             size="icon-xs"
-            aria-label={t("{value0}folder {value1}", {
-              value0: open ? t("Collapse") : t("Expand"),
+            aria-label={t("server.folder.folder", {
+              value0: open
+                ? t("reader.recipients.collapse")
+                : t("server.folder.expand"),
               value1: node.label,
             })}
           >
@@ -230,14 +232,18 @@ function FolderBranch({
             <Icon data-icon="inline-start" />
             <span>{localizedFolderLabel(node.folder, node.label)}</span>
             {showUnread && !!count && (
-              <em aria-label={t("{value0} unread messages", { value0: count })}>
+              <em
+                aria-label={t("server.folder.unreadMessages", {
+                  value0: count,
+                })}
+              >
                 {count}
               </em>
             )}
             {syncError && (
               <AlertCircle
                 className="text-destructive"
-                aria-label={t("Folder source quarantined")}
+                aria-label={t("mail.folder.sourceQuarantined")}
               />
             )}
           </Button>
@@ -254,7 +260,7 @@ function FolderBranch({
                 )
               }
             >
-              {t("Mark as read")}
+              {t("common.markRead")}
             </ContextMenuItem>
           </ContextMenuContent>
         )}
