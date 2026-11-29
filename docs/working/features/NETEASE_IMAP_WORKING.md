@@ -40,4 +40,4 @@
 - `network::tests` 54 项、账号模型 2 项、前端账号相关 15 项、UI/i18n/format/cargo fmt/diff 检查通过。
 - `pnpm desktop` 原生开发版启动，固定签名 `dev.maildesk.desktop`，真实网易 IMAP 收取通过。
 - 网页预览 `/demo/` 仅用于隔离界面检查，不能替代原生邮箱验收；用户明确要求使用 `pnpm desktop`。
-- 网易企业邮箱真实账号、Gmail/QQ 自定义标签导入写回、其他客户端修改标签、Windows/Intel 实机、云端构建与正式发布未验证。
+- 网易企业邮箱真实账号、Gmail/QQ 自定义标签导入写回、其他客户端修改标签与 Windows/Intel 实机未验证；云端构建与正式发布已随 0.1.53 通过，证据见 [发布工作点](../releases/RELEASE_0_1_53_WORKING.md)。
