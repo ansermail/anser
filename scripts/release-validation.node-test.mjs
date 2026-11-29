@@ -170,6 +170,16 @@ test("record mode binds validation evidence to the tag before building", (t) => 
   assert.ok(
     source.includes("if: needs.check.outputs.build_required == 'true'"),
   );
+  assert.ok(
+    source.includes(
+      "VALIDATION_RECORDS: ${{ needs.check.outputs.validation }}",
+    ),
+  );
+  assert.ok(
+    !source.includes("toJSON(needs.check.outputs.validation)"),
+    "Validation records must be written once, without JSON double encoding",
+  );
+  assert.ok(source.includes("process.env.VALIDATION_RECORDS"));
   assert.equal(
     (
       source.match(

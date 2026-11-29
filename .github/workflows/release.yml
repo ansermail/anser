@@ -48,9 +48,9 @@ jobs:
       - name: Bind reusable validations to every release build
         id: record
         env:
-          VALIDATION_RECORDS: ${{ toJSON(needs.check.outputs.validation) }}
+          VALIDATION_RECORDS: ${{ needs.check.outputs.validation }}
         run: |
-          node -e "const fs = require('node:fs'); const path = require('node:path'); fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'anser-source-validations.json'), JSON.stringify(JSON.parse(process.env.VALIDATION_RECORDS)))"
+          node -e "const fs = require('node:fs'); const path = require('node:path'); fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'anser-source-validations.json'), process.env.VALIDATION_RECORDS)"
           node scripts/release-validation.mjs record
   build:
     needs: validations
