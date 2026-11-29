@@ -75,6 +75,25 @@ test("matching successful runs are reused with their exact source and jobs", () 
   ]);
 });
 
+test("release builds install frontend dependencies before invoking Tauri", () => {
+  const source = fs.readFileSync(".github/workflows/release.yml", "utf8");
+  const blocks = [
+    source.match(/\n  build:\n([\s\S]*?)\n  build-windows:\n/)?.[1],
+    source.match(/\n  build-windows:\n([\s\S]*?)\n  draft:\n/)?.[1],
+  ];
+  for (const block of blocks) {
+    assert.ok(block, "Missing release build job");
+    const install = block.indexOf("run: pnpm install --frozen-lockfile");
+    const tauri = block.indexOf("tauri-apps/tauri-action@");
+    assert.ok(install >= 0, "Release build must install frontend dependencies");
+    assert.ok(tauri >= 0, "Release build must invoke Tauri");
+    assert.ok(
+      install < tauri,
+      "Frontend dependencies must be installed before invoking Tauri",
+    );
+  }
+});
+
 test("missing, failed, cancelled, and skipped validations stop the release", () => {
   const requirements = requiredValidations();
   assert.throws(

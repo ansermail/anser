@@ -11,3 +11,4 @@
 - `v0.1.51` 指向 `c1b696afbd07ee012c8eaaae8f82355163d220fd`，该提交的 `Checks` 与 `Windows validation` 均成功。
 - [Release desktop 46252519696](https://github.com/ansermail/anser/actions/runs/46252519696) 的 `check` 成功，`validations` 因 `VALIDATION_RECORDS` 被二次 JSON 编码后不再是数组而失败；`build-windows`、`build` 与 `draft` 均跳过。
 - 未生成任何发布资源。按仓库“已推送版本标签不移动、不改写、同版本不自动复用”的约定，使用 0.1.52 交付同一批产品改动。
+- **终止**。[Release desktop 46254153863](https://github.com/ansermail/anser/actions/runs/46254153863) 的 `check` 与 `validations` 成功，但三个构建作业均因缺少 `pnpm install` 找不到本地 `tauri`，草稿未执行且未生成资源。按同一约定改用 0.1.53，见 [新发布工作点](RELEASE_0_1_53_WORKING.md)。
