@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -66,6 +67,8 @@ import {
   isWorkItemOnDate,
   newWorkItem,
   totals,
+  updateWorkChecklist,
+  updateWorkStatus,
   workDate,
   workPriorities,
   workQuadrants,
@@ -178,6 +181,81 @@ import { WorkbenchProjects } from "./workbench-projects";
 import { useConfirmation } from "@/hooks/use-confirmation";
 
 type CalendarMode = "year" | "month" | "week" | "day";
+
+const calendarEventRowHeight = 18;
+const calendarEventRowGap = 4;
+
+function WorkbenchCalendarEntries({
+  entries,
+  projectTone,
+  busy,
+  loading,
+  onOpen,
+  onDelete,
+}: {
+  entries: WorkItem[];
+  projectTone: (name: string) => string;
+  busy: boolean;
+  loading: boolean;
+  onOpen: (item: WorkItem) => void;
+  onDelete: (item: WorkItem) => void;
+}) {
+  const itemsRef = useRef<HTMLSpanElement>(null);
+  const [rows, setRows] = useState(2);
+  useLayoutEffect(() => {
+    const node = itemsRef.current;
+    if (!node) return;
+    const measure = () => {
+      const height = node.clientHeight;
+      if (height <= 0) return;
+      const style = window.getComputedStyle(node);
+      const rowHeight =
+        Number.parseFloat(
+          style.getPropertyValue("--workbench-day-row-height"),
+        ) || calendarEventRowHeight;
+      const rowGap =
+        Number.parseFloat(style.getPropertyValue("--workbench-day-row-gap")) ||
+        calendarEventRowGap;
+      const nextRows = Math.max(
+        1,
+        Math.floor((height + rowGap) / (rowHeight + rowGap)),
+      );
+      setRows((current) => (current === nextRows ? current : nextRows));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const visibleEntries =
+    entries.length <= rows ? entries : entries.slice(0, rows - 1);
+  const hidden = entries.length - visibleEntries.length;
+  return (
+    <span className="workbench-day-items" ref={itemsRef}>
+      {visibleEntries.map((item) => (
+        <WorkItemContextMenu
+          key={item.id}
+          item={item}
+          disabled={busy || loading}
+          onOpen={onOpen}
+          onDelete={onDelete}
+        >
+          <span
+            className="workbench-day-event"
+            data-project-tone={projectTone(item.project)}
+            data-work-status={item.status}
+          >
+            <span className="workbench-project-dot" />
+            {item.time && <small>{item.time}</small>}
+            <span>{item.title}</span>
+          </span>
+        </WorkItemContextMenu>
+      ))}
+      {hidden > 0 && <small className="workbench-day-more">+{hidden}</small>}
+    </span>
+  );
+}
 
 function WorkbenchMonthNavigation({
   month,
@@ -605,7 +683,9 @@ function WorkEditor({
                   <StatusSelect
                     value={item.status}
                     disabled={busy}
-                    onChange={(status) => update({ status })}
+                    onChange={(status) =>
+                      setItem(updateWorkStatus(item, status))
+                    }
                   />
                 </Field>
                 <Field>
@@ -834,68 +914,76 @@ function WorkEditor({
               </Field>
               <Field>
                 <FieldLabel htmlFor="work-check">{t("Subtasks")}</FieldLabel>
-                {item.checklist.map((entry, index) => (
-                  <div className="wb-checklist" key={index}>
-                    <Checkbox
-                      aria-label={entry.text}
-                      disabled={busy}
-                      checked={entry.done}
-                      onCheckedChange={(done) =>
-                        update({
-                          checklist: item.checklist.map((check, n) =>
-                            n === index
-                              ? { ...check, done: done === true }
-                              : check,
-                          ),
-                        })
-                      }
-                    />
-                    <span>{entry.text}</span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("Remove checklist item")}
-                      disabled={busy}
-                      onClick={() =>
-                        update({
-                          checklist: item.checklist.filter(
-                            (_, n) => n !== index,
-                          ),
-                        })
-                      }
-                    >
-                      <X />
-                    </Button>
+                <div className="wb-checklist-group">
+                  <div className="wb-checklist-list">
+                    {item.checklist.map((entry, index) => (
+                      <div className="wb-checklist" key={index}>
+                        <Checkbox
+                          aria-label={entry.text}
+                          disabled={busy}
+                          checked={entry.done}
+                          onCheckedChange={(done) =>
+                            setItem(
+                              updateWorkChecklist(
+                                item,
+                                item.checklist.map((check, n) =>
+                                  n === index
+                                    ? { ...check, done: done === true }
+                                    : check,
+                                ),
+                              ),
+                            )
+                          }
+                        />
+                        <span>{entry.text}</span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t("Remove checklist item")}
+                          disabled={busy}
+                          onClick={() =>
+                            setItem(
+                              updateWorkChecklist(
+                                item,
+                                item.checklist.filter((_, n) => n !== index),
+                              ),
+                            )
+                          }
+                        >
+                          <X />
+                        </Button>
+                      </div>
+                    ))}
                   </div>
-                ))}
-                <Input
-                  id="work-check"
-                  aria-label={t("Add subtask")}
-                  maxLength={200}
-                  placeholder={t("Add a subtask, press Enter to confirm")}
-                  value={check}
-                  disabled={busy || item.checklist.length >= 50}
-                  onChange={(event) => setCheck(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (
-                      event.key !== "Enter" ||
-                      event.nativeEvent.isComposing ||
-                      event.keyCode === 229
-                    )
-                      return;
-                    event.preventDefault();
-                    if (check.trim()) {
-                      update({
-                        checklist: [
-                          ...item.checklist,
-                          { text: check.trim(), done: false },
-                        ],
-                      });
-                      setCheck("");
-                    }
-                  }}
-                />
+                  <Input
+                    id="work-check"
+                    aria-label={t("Add subtask")}
+                    maxLength={200}
+                    placeholder={t("Add a subtask, press Enter to confirm")}
+                    value={check}
+                    disabled={busy || item.checklist.length >= 50}
+                    onChange={(event) => setCheck(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (
+                        event.key !== "Enter" ||
+                        event.nativeEvent.isComposing ||
+                        event.keyCode === 229
+                      )
+                        return;
+                      event.preventDefault();
+                      if (check.trim()) {
+                        setItem(
+                          updateWorkChecklist(item, [
+                            ...item.checklist,
+                            { text: check.trim(), done: false },
+                          ]),
+                        );
+                        setCheck("");
+                      }
+                    }}
+                  />
+                </div>
               </Field>
               {item.mailId && (
                 <Field>
@@ -975,6 +1063,7 @@ const reportPromptLimit = 2000;
 
 function WorkReport({
   items,
+  projects,
   writeMail,
   from,
   to,
@@ -983,6 +1072,7 @@ function WorkReport({
   projectSelection,
 }: {
   items: WorkItem[];
+  projects: WorkProject[];
   from: string;
   to: string;
   setFrom: (value: string) => void;
@@ -1054,15 +1144,71 @@ function WorkReport({
   const dateGroups = Array.from(itemsByDate).sort(([a], [b]) =>
     b.localeCompare(a),
   );
-  const workLines = (heading: string) =>
-    dateGroups.flatMap(([date, entries]) => [
-      heading + date,
-      ...entries.map(
-        (item, index) =>
-          `${index + 1}. ${[item.title, workStatus(item.status), item.project].filter(Boolean).join(" · ")}`,
-      ),
-      "",
-    ]);
+  const projectOrder = useMemo(
+    () =>
+      new Map(projects.map((project, index) => [project.name.trim(), index])),
+    [projects],
+  );
+  const projectTone = (name: string) => {
+    const index = projectOrder.get(name.trim());
+    return index === undefined ? "none" : String(index % 6);
+  };
+  const groupProjects = (entries: WorkItem[]) => {
+    const groups = new Map<string, WorkItem[]>();
+    for (const item of entries) {
+      const project = item.project?.trim() ?? "";
+      const group = groups.get(project);
+      if (group) group.push(item);
+      else groups.set(project, [item]);
+    }
+    return [...groups].sort(([left], [right]) => {
+      if (!left) return right ? 1 : 0;
+      if (!right) return -1;
+      const leftOrder = projectOrder.get(left);
+      const rightOrder = projectOrder.get(right);
+      if (leftOrder !== undefined && rightOrder !== undefined)
+        return leftOrder - rightOrder;
+      if (leftOrder !== undefined) return -1;
+      if (rightOrder !== undefined) return 1;
+      return left.localeCompare(right, undefined, { numeric: true });
+    });
+  };
+  const groupReportProjects = (entries: WorkItem[]) => {
+    let start = 1;
+    return groupProjects(entries).map(([project, items]) => {
+      const group = { project, items, start };
+      start += items.length;
+      return group;
+    });
+  };
+  const workLines = (format: "markdown" | "text") =>
+    dateGroups.flatMap(([date, entries]) => {
+      const lines = [format === "markdown" ? `## ${date}` : date];
+      let index = 0;
+      for (const [project, projectItems] of groupProjects(entries)) {
+        if (project)
+          lines.push(format === "markdown" ? `### ${project}` : `· ${project}`);
+        projectItems.forEach((item) => {
+          index += 1;
+          lines.push(
+            `${index}. ${[item.title, workStatus(item.status)].filter(Boolean).join(" · ")}`,
+          );
+          if (item.notes)
+            lines.push(
+              ...item.notes
+                .split("\n")
+                .filter(Boolean)
+                .map((line) =>
+                  format === "markdown" ? `   ${line}` : `  ${line}`,
+                ),
+            );
+          for (const entry of item.checklist)
+            lines.push(`${format === "markdown" ? "   " : "  "}${entry.text}`);
+        });
+      }
+      lines.push("");
+      return lines;
+    });
   const header = [
     t("Work date"),
     t("Work item"),
@@ -1083,7 +1229,7 @@ function WorkReport({
     "",
     aiEnabled ? report : "",
     "",
-    ...workLines("## "),
+    ...workLines("markdown"),
   ].join("\n");
   function range(a: Date, b: Date) {
     setFrom(workDate(a));
@@ -1126,28 +1272,25 @@ function WorkReport({
         toast.error(t("Set up a model to use mail AI."));
         return;
       }
-      const completed = filtered.filter((item) => item.status === "done");
       const body = JSON.stringify({
         period: [from, to],
         total,
-        linkedMailNotes: filtered
-          .filter((item) => item.mailId && item.notes)
-          .map((item) => ({
-            workItem: item.title,
-            notes: item.notes,
-          })),
-        completed: completed.map((item) => ({
+        items: filtered.map((item) => ({
+          date: item.date,
+          time: item.time,
+          endDate: item.endDate || "",
           title: item.title,
+          status: item.status,
+          statusLabel: workStatus(item.status),
           project: item.project,
+          priority: item.priority,
+          priorityLabel: workPriority(item.priority),
+          important: Boolean(item.important),
+          urgent: Boolean(item.urgent),
           notes: item.notes,
+          checklist: item.checklist,
+          linkedMailSubject: item.mailSubject || "",
         })),
-        open: filtered
-          .filter((item) => item.status !== "done")
-          .map((item) => ({
-            title: item.title,
-            status: item.status,
-            project: item.project,
-          })),
       });
       if (new TextEncoder().encode(body).length > 48_000) {
         toast.error(t("Choose a shorter reporting period."));
@@ -1439,7 +1582,7 @@ function WorkReport({
                               "",
                               report,
                               "",
-                              ...workLines(""),
+                              ...workLines("text"),
                             ].join("\n"),
                           ).catch(() =>
                             toast.error(t("Could not print work report.")),
@@ -1511,17 +1654,53 @@ function WorkReport({
                       weekday: "long",
                     })}
                   </h3>
-                  <ol>
-                    {entries.map((item) => (
-                      <li key={item.id}>
-                        <div>
-                          <strong>{item.title}</strong>
-                          <StatusLabel status={item.status} />
+                  <div className="wb-report-projects">
+                    {groupReportProjects(entries).map(
+                      ({ project, items: projectItems, start }) => (
+                        <div
+                          className="wb-report-project"
+                          key={project || "\0"}
+                        >
+                          {project && (
+                            <h4
+                              className="wb-report-project-title wb-task-project"
+                              data-project-tone={projectTone(project)}
+                            >
+                              <span className="workbench-project-dot" />
+                              <span>{project}</span>
+                            </h4>
+                          )}
+                          <ol start={start}>
+                            {projectItems.map((item) => (
+                              <li key={item.id}>
+                                <div className="wb-report-item-row">
+                                  <strong>{item.title}</strong>
+                                  <StatusLabel status={item.status} />
+                                </div>
+                                {item.notes && (
+                                  <p className="wb-report-item-notes">
+                                    {item.notes}
+                                  </p>
+                                )}
+                                {item.checklist.length > 0 && (
+                                  <ul className="wb-report-checklist">
+                                    {item.checklist.map((entry, index) => (
+                                      <li
+                                        key={index}
+                                        data-done={entry.done || undefined}
+                                      >
+                                        {entry.text}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </li>
+                            ))}
+                          </ol>
                         </div>
-                        <p>{item.notes || item.project}</p>
-                      </li>
-                    ))}
-                  </ol>
+                      ),
+                    )}
+                  </div>
                 </section>
               ))}
               {!filtered.length && (
@@ -1646,6 +1825,7 @@ export function Workbench({
   const [error, setError] = useState("");
   const mutation = useRef(false);
   const [busy, setBusy] = useState(false);
+  const [savingItem, setSavingItem] = useState(false);
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const [groupBy, setGroupBy] = useState("none");
@@ -1755,30 +1935,14 @@ export function Workbench({
         >
           {props.day.date.getDate()}
         </span>
-        <span className="workbench-day-items">
-          {entries.slice(0, 2).map((item) => (
-            <WorkItemContextMenu
-              key={item.id}
-              item={item}
-              disabled={busy || loading}
-              onOpen={setEditing}
-              onDelete={remove}
-            >
-              <span
-                className="workbench-day-event"
-                data-project-tone={projectTone(item.project)}
-                data-work-status={item.status}
-              >
-                <span className="workbench-project-dot" />
-                {item.time && <small>{item.time}</small>}
-                <span>{item.title}</span>
-              </span>
-            </WorkItemContextMenu>
-          ))}
-          {entries.length > 2 && (
-            <small className="workbench-day-more">+{entries.length - 2}</small>
-          )}
-        </span>
+        <WorkbenchCalendarEntries
+          entries={entries}
+          projectTone={projectTone}
+          busy={busy || savingItem}
+          loading={loading}
+          onOpen={setEditing}
+          onDelete={remove}
+        />
       </CalendarDayButton>
     );
   };
@@ -1812,10 +1976,11 @@ export function Workbench({
     if (group) group.push(item);
     else groups.set(label, [item]);
   }
-  async function save(item: WorkItem, after?: () => void) {
+  async function save(item: WorkItem, after?: () => void, quiet = false) {
     if (mutation.current || loading || !item.title.trim()) return;
     mutation.current = true;
-    setBusy(true);
+    if (quiet) setSavingItem(true);
+    else setBusy(true);
     try {
       const saved = await call<WorkItem>("save_work_item", {
         item: { ...item, title: item.title.trim() },
@@ -1830,7 +1995,8 @@ export function Workbench({
       setError(t("Could not save work item. Reload and try again."));
     } finally {
       mutation.current = false;
-      setBusy(false);
+      if (quiet) setSavingItem(false);
+      else setBusy(false);
     }
   }
   async function remove(item: WorkItem) {
@@ -1863,7 +2029,7 @@ export function Workbench({
   }
   function moveToQuadrant(item: WorkItem, important: boolean, urgent: boolean) {
     if (!!item.important === important && !!item.urgent === urgent) return;
-    void save({ ...item, important, urgent });
+    void save({ ...item, important, urgent }, undefined, true);
   }
   function workDropTarget(x: number, y: number, board: HTMLElement | null) {
     const hit = document.elementFromPoint?.(x, y);
@@ -1956,7 +2122,7 @@ export function Workbench({
         (value) => value === target.dataset.status,
       );
       if (status && status !== session.item.status)
-        void save({ ...session.item, status });
+        void save(updateWorkStatus(session.item, status), undefined, true);
     } else {
       const quadrant = workQuadrants[Number(target.dataset.quadrant)];
       if (quadrant)
@@ -2059,11 +2225,28 @@ export function Workbench({
       },
     };
   }
-  function taskRow(item: WorkItem, compact = false) {
+  function taskRow(
+    item: WorkItem,
+    compact = false,
+    agendaKind?: "all-day" | "timed",
+  ) {
+    const showProject = !compact && !agendaKind && Boolean(item.project);
+    const showChecklist = !compact && !agendaKind && item.checklist.length > 0;
+    const showContinuation = agendaKind === "all-day" && item.date !== date;
+    const showAgendaStatus = Boolean(agendaKind) && item.status !== "done";
+    const title = agendaKind ? (
+      <span className="wb-agenda-task-heading-text">{item.title}</span>
+    ) : (
+      <span>{item.title}</span>
+    );
     const row = (
       <div
         className={
-          compact ? "wb-task-row wb-task-compact wb-matrix-task" : "wb-task-row"
+          compact
+            ? "wb-task-row wb-task-compact wb-matrix-task"
+            : agendaKind
+              ? `wb-task-row wb-agenda-task wb-agenda-task-${agendaKind}`
+              : "wb-task-row"
         }
         key={item.id}
         title={
@@ -2076,9 +2259,13 @@ export function Workbench({
         <Checkbox
           aria-label={item.title}
           checked={item.status === "done"}
-          disabled={busy || loading}
+          disabled={busy || savingItem || loading}
           onCheckedChange={(checked) =>
-            void save({ ...item, status: checked ? "done" : "todo" })
+            void save(
+              updateWorkStatus(item, checked === true ? "done" : "todo"),
+              undefined,
+              true,
+            )
           }
         />
         <Button
@@ -2088,27 +2275,35 @@ export function Workbench({
           data-done={item.status === "done"}
           onClick={() => setEditing(item)}
         >
-          <span>{item.title}</span>
-          {!compact && (
+          {title}
+          {!compact && (showProject || showChecklist || showContinuation) && (
             <small>
-              <span
-                className="wb-task-project"
-                data-project-tone={projectTone(item.project)}
-              >
-                <span className="workbench-project-dot" />
-                <span>{item.project || t("No project")}</span>
-              </span>
-              {item.checklist.length > 0 && (
+              {showProject && (
+                <span
+                  className="wb-task-project"
+                  data-project-tone={projectTone(item.project)}
+                >
+                  <span className="workbench-project-dot" />
+                  <span>{item.project || t("No project")}</span>
+                </span>
+              )}
+              {showChecklist && (
                 <span>
                   <Check />
                   {item.checklist.filter((entry) => entry.done).length}/
                   {item.checklist.length}
                 </span>
               )}
+              {showContinuation && <span>{t("Continued")}</span>}
             </small>
           )}
         </Button>
         {item.priority === "high" && <Flag className="wb-priority" />}
+        {showAgendaStatus && (
+          <span className="wb-agenda-row-status">
+            <StatusLabel status={item.status} />
+          </span>
+        )}
         {compact && (
           <span className="wb-row-date">
             {item.time ||
@@ -2134,6 +2329,154 @@ export function Workbench({
       </WorkItemContextMenu>
     );
   }
+  function renderAgendaEntry(item: WorkItem, kind: "all-day" | "timed") {
+    return (
+      <div
+        className={`wb-agenda-entry wb-agenda-${kind}`}
+        data-done={item.status === "done" || undefined}
+        key={item.id}
+      >
+        <div className="wb-agenda-content">
+          {taskRow(item, false, kind)}
+          {item.checklist.length > 0 && (
+            <div className="wb-agenda-checklist" aria-label={t("Subtasks")}>
+              {item.checklist.map((entry, index) => (
+                <div
+                  className="wb-agenda-checklist-row"
+                  data-done={entry.done || undefined}
+                  key={index}
+                >
+                  <Checkbox
+                    aria-label={entry.text}
+                    checked={entry.done}
+                    disabled={busy || savingItem || loading}
+                    onCheckedChange={(done) =>
+                      void save(
+                        updateWorkChecklist(
+                          item,
+                          item.checklist.map((check, position) =>
+                            position === index
+                              ? { ...check, done: done === true }
+                              : check,
+                          ),
+                        ),
+                        undefined,
+                        true,
+                      )
+                    }
+                  />
+                  <span>{entry.text}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {item.status !== "done" && item.mailId && (
+            <Button
+              className="wb-mail-link"
+              variant="ghost"
+              size="sm"
+              onClick={() => openMail(item.mailId)}
+            >
+              <Mail />
+              {t("Open linked email")}
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
+  function renderAgendaProjects(
+    entries: WorkItem[],
+    kind: "all-day" | "timed",
+  ) {
+    const projectGroups = new Map<string, WorkItem[]>();
+    for (const item of entries) {
+      const group = projectGroups.get(item.project);
+      if (group) group.push(item);
+      else projectGroups.set(item.project, [item]);
+    }
+    const projectOrder = new Map(
+      projects.map((project, index) => [project.name, index]),
+    );
+    const compareProjects = (
+      [left]: [string, WorkItem[]],
+      [right]: [string, WorkItem[]],
+    ) => {
+      if (!left) return right ? 1 : 0;
+      if (!right) return -1;
+      const leftOrder = projectOrder.get(left);
+      const rightOrder = projectOrder.get(right);
+      if (leftOrder !== undefined && rightOrder !== undefined)
+        return leftOrder - rightOrder;
+      if (leftOrder !== undefined) return -1;
+      if (rightOrder !== undefined) return 1;
+      return left.localeCompare(right, undefined, { numeric: true });
+    };
+    return [...projectGroups].sort(compareProjects).map(([project, items]) => (
+      <div
+        className={`wb-agenda-project${
+          project ? "" : " wb-agenda-project-unassigned"
+        }`}
+        key={project || "\0"}
+      >
+        {project && (
+          <h4
+            className="wb-agenda-project-title wb-task-project"
+            data-project-tone={projectTone(project)}
+          >
+            <span className="workbench-project-dot" />
+            <span>{project}</span>
+          </h4>
+        )}
+        <div className="wb-agenda-project-items wb-agenda-project-items-indented">
+          {items.map((item) => renderAgendaEntry(item, kind))}
+        </div>
+      </div>
+    ));
+  }
+  function renderAgendaItems(entries: WorkItem[]) {
+    const allDay = entries.filter((item) => !item.time || item.date !== date);
+    const timeGroups = new Map<string, WorkItem[]>();
+    for (const item of entries) {
+      if (!item.time || item.date !== date) continue;
+      const group = timeGroups.get(item.time);
+      if (group) group.push(item);
+      else timeGroups.set(item.time, [item]);
+    }
+    const timedGroups = [...timeGroups].sort(([left], [right]) =>
+      left.localeCompare(right),
+    );
+    return (
+      <>
+        {allDay.length > 0 && (
+          <section className="wb-agenda-section" aria-label={t("All day")}>
+            <h3 className="wb-agenda-section-title">{t("All day")}</h3>
+            {renderAgendaProjects(allDay, "all-day")}
+          </section>
+        )}
+        {timedGroups.length > 0 && (
+          <section className="wb-agenda-section" aria-label={t("Schedule")}>
+            <h3 className="wb-agenda-section-title">{t("Schedule")}</h3>
+            <div className="wb-agenda-time-groups">
+              {timedGroups.map(([time, items]) => (
+                <div className="wb-agenda-time-group" key={time}>
+                  <h4 className="wb-agenda-time-title">{time}</h4>
+                  {renderAgendaProjects(
+                    [...items].sort((left, right) =>
+                      left.title.localeCompare(right.title, undefined, {
+                        numeric: true,
+                      }),
+                    ),
+                    "timed",
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </>
+    );
+  }
   const tableRows = (entries: WorkItem[]) =>
     entries.map((item) => ({
       id: item.id,
@@ -2141,9 +2484,13 @@ export function Workbench({
         <Checkbox
           aria-label={item.title}
           checked={item.status === "done"}
-          disabled={busy}
+          disabled={busy || savingItem}
           onCheckedChange={(checked) =>
-            void save({ ...item, status: checked ? "done" : "todo" })
+            void save(
+              updateWorkStatus(item, checked === true ? "done" : "todo"),
+              undefined,
+              true,
+            )
           }
         />
       ),
@@ -2285,10 +2632,11 @@ export function Workbench({
                     <ContextMenuRadioGroup
                       value={item.status}
                       onValueChange={(status) =>
-                        void save({
-                          ...item,
-                          status: status as WorkStatus,
-                        })
+                        void save(
+                          updateWorkStatus(item, status as WorkStatus),
+                          undefined,
+                          true,
+                        )
                       }
                     >
                       {workStatuses.map((status) => (
@@ -2312,10 +2660,14 @@ export function Workbench({
                     <ContextMenuRadioGroup
                       value={item.project || "__none__"}
                       onValueChange={(project) =>
-                        void save({
-                          ...item,
-                          project: project === "__none__" ? "" : project,
-                        })
+                        void save(
+                          {
+                            ...item,
+                            project: project === "__none__" ? "" : project,
+                          },
+                          undefined,
+                          true,
+                        )
                       }
                     >
                       <ContextMenuRadioItem
@@ -2376,10 +2728,14 @@ export function Workbench({
                     <ContextMenuRadioGroup
                       value={item.priority}
                       onValueChange={(priority) =>
-                        void save({
-                          ...item,
-                          priority: priority as WorkPriority,
-                        })
+                        void save(
+                          {
+                            ...item,
+                            priority: priority as WorkPriority,
+                          },
+                          undefined,
+                          true,
+                        )
                       }
                     >
                       {workPriorities.map((priority) => (
@@ -2413,11 +2769,15 @@ export function Workbench({
                       onValueChange={(quadrant) => {
                         const target = workQuadrants[Number(quadrant)];
                         if (!target) return;
-                        void save({
-                          ...item,
-                          important: target.important,
-                          urgent: target.urgent,
-                        });
+                        void save(
+                          {
+                            ...item,
+                            important: target.important,
+                            urgent: target.urgent,
+                          },
+                          undefined,
+                          true,
+                        );
                       }}
                     >
                       {workQuadrants.map(
@@ -2596,7 +2956,11 @@ export function Workbench({
                             value={item.status}
                             disabled={busy}
                             onChange={(status) =>
-                              void save({ ...item, status })
+                              void save(
+                                updateWorkStatus(item, status),
+                                undefined,
+                                true,
+                              )
                             }
                           />
                         </div>
@@ -3053,43 +3417,7 @@ export function Workbench({
                   </form>
                   <ScrollArea className="wb-agenda-scroll">
                     <div className="wb-agenda-entries">
-                      {daily
-                        .filter((item) => item.status !== "done")
-                        .map((item) => (
-                          <div className="wb-agenda-entry" key={item.id}>
-                            <div className="wb-agenda-meta">
-                              <span>
-                                {item.date === date
-                                  ? item.time || t("All day")
-                                  : t("Continued")}
-                              </span>
-                              <StatusLabel status={item.status} />
-                            </div>
-                            {taskRow(item)}
-                            {item.mailId && (
-                              <Button
-                                className="wb-mail-link"
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => openMail(item.mailId)}
-                              >
-                                <Mail />
-                                {t("Open linked email")}
-                              </Button>
-                            )}
-                          </div>
-                        ))}
-                      {daily.some((item) => item.status === "done") && (
-                        <div className="wb-done-group">
-                          <p className="text-xs text-muted-foreground">
-                            <Check />
-                            {t("Completed")} · {totals(daily).done}
-                          </p>
-                          {daily
-                            .filter((item) => item.status === "done")
-                            .map((item) => taskRow(item))}
-                        </div>
-                      )}
+                      {renderAgendaItems(daily)}
                       {!daily.length &&
                         (loading ? (
                           <div
@@ -3296,6 +3624,7 @@ export function Workbench({
           >
             <WorkReport
               items={visible}
+              projects={projects}
               writeMail={writeMail}
               from={reportFrom}
               to={reportTo}

@@ -8058,11 +8058,16 @@ body.site-body #root {
   outline-offset: 2px;
 }
 .workbench-day-items {
+  --workbench-day-row-height: 18px;
+  --workbench-day-row-gap: 4px;
   display: flex;
+  flex: 1;
   flex-direction: column;
   width: 100%;
   min-width: 0;
-  gap: 4px;
+  min-height: 0;
+  gap: var(--workbench-day-row-gap);
+  overflow: hidden;
   text-align: start;
 }
 .workbench-day-event {
@@ -8072,7 +8077,7 @@ body.site-body #root {
   min-width: 0;
   gap: 4px;
   font-size: 10px;
-  line-height: 19px;
+  line-height: var(--workbench-day-row-height);
   text-align: start;
 }
 .workbench-day-event > span:last-child {
@@ -8149,6 +8154,7 @@ body.site-body #root {
   padding-inline-start: 10px;
   color: var(--muted);
   font-size: 10px;
+  line-height: var(--workbench-day-row-height);
 }
 .wb-agenda {
   display: flex;
@@ -8192,19 +8198,178 @@ body.site-body #root {
 .wb-agenda-scroll > [data-slot="scroll-area-viewport"] > div {
   display: block !important;
 }
-.wb-agenda-entry {
-  border-bottom: 1px solid var(--border);
-  padding-block: 4px 17px;
-  margin-bottom: 15px;
+.wb-agenda-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
-.wb-agenda-meta {
+.wb-agenda-section + .wb-agenda-section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.wb-agenda-section-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.03em;
+}
+.wb-agenda-project {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.wb-agenda-project + .wb-agenda-project {
+  margin-top: 8px;
+}
+.wb-agenda-project-unassigned {
+  margin-top: 12px;
+}
+.wb-agenda-time-group .wb-agenda-project-unassigned {
+  margin-top: 0;
+}
+.wb-agenda-project-title {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 6px;
+  margin: 0 0 1px 6px;
+  color: var(--foreground);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.wb-agenda-project-title .workbench-project-dot {
+  width: 5px;
+  height: 5px;
+}
+.wb-agenda-project-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.wb-agenda-project-items-indented {
+  padding-inline-start: 20px;
+}
+.wb-agenda-entry {
+  display: grid;
+  align-items: start;
+  column-gap: 8px;
+  min-width: 0;
+  margin-inline: -4px;
+  padding: 2px 4px;
+  border-radius: var(--radius-sm);
+  transition: background-color 120ms ease-out;
+}
+.wb-agenda-entry:hover,
+.wb-agenda-entry:focus-within {
+  background: color-mix(in srgb, var(--secondary) 58%, transparent);
+}
+.wb-agenda-all-day {
+  grid-template-columns: minmax(0, 1fr);
+}
+.wb-agenda-timed {
+  grid-template-columns: minmax(0, 1fr);
+}
+.wb-agenda-time-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.wb-agenda-time-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.wb-agenda-time-group + .wb-agenda-time-group {
+  margin-top: 12px;
+}
+.wb-agenda-time-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  letter-spacing: 0.03em;
+}
+.wb-agenda-content {
+  min-width: 0;
+}
+.wb-agenda-entry .wb-task-row {
+  gap: 8px;
+  padding-block: 1px;
+}
+.wb-agenda-entry .wb-task-row > [data-slot="checkbox"] {
+  margin-top: 2px;
+}
+.wb-agenda-entry .wb-task-title {
+  gap: 2px;
+  line-height: 1.45;
+}
+.wb-agenda-task-heading-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wb-agenda-row-status {
+  flex-shrink: 0;
+  margin-top: 3px;
+  padding-inline-start: 4px;
+}
+.wb-agenda-row-status .wb-status {
+  gap: 4px;
+  font-size: 10px;
+}
+.wb-agenda-entry .wb-task-title small {
   gap: 8px;
   font-size: 10px;
+  line-height: 1.4;
+}
+.wb-agenda-entry .wb-priority {
+  margin-top: 3px;
+}
+.wb-agenda-entry[data-done="true"] {
+  opacity: 0.58;
+}
+.wb-agenda-entry .wb-task-title[data-done="true"] > span {
+  text-decoration: none;
+}
+.wb-agenda-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 1px 24px;
+  min-width: 0;
+}
+.wb-agenda-checklist-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 1px 0;
   color: var(--muted);
-  margin-bottom: 5px;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.wb-agenda-checklist-row > [data-slot="checkbox"] {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+.wb-agenda-checklist-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wb-agenda-checklist-row[data-done="true"] {
+  opacity: 0.58;
+}
+.wb-agenda-entry .wb-mail-link {
+  padding: 1px 0 0 24px;
 }
 .wb-status {
   display: inline-flex;
@@ -8499,19 +8664,6 @@ body.site-body #root {
   padding: 2px 0 0 22px;
   font-size: 10px;
   color: var(--muted);
-}
-.wb-done-group {
-  padding-block: 16px;
-}
-.wb-done-group > p {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-.wb-done-group > p svg {
-  width: 12px;
-  height: 12px;
 }
 .wb-empty {
   padding: 30px 4px;
@@ -9835,33 +9987,73 @@ body.site-body #root {
   font-weight: 600;
   margin-bottom: 16px;
 }
-.wb-report-date ol {
+.wb-report-projects {
+  display: flex;
+  flex-direction: column;
+}
+.wb-report-project + .wb-report-project {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.wb-report-project-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  color: var(--foreground);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.wb-report-project-title .workbench-project-dot {
+  width: 5px;
+  height: 5px;
+}
+.wb-report-project > ol {
   list-style: decimal;
   padding-left: 20px;
 }
-.wb-report-date li {
+.wb-report-project > ol > li {
   font-size: 12px;
-  padding: 0 0 14px 3px;
+  padding: 0 0 8px 3px;
   overflow-wrap: anywhere;
 }
-.wb-report-date li:last-child {
+.wb-report-project > ol > li:last-child {
   padding-bottom: 0;
 }
-.wb-report-date li > div {
+.wb-report-item-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
 }
-.wb-report-date li strong {
+.wb-report-item-row strong {
   font-weight: 500;
 }
-.wb-report-date li p {
+.wb-report-item-notes {
   font-size: 11px;
   line-height: 1.8;
   color: var(--muted);
   margin-top: 5px;
   white-space: pre-wrap;
+}
+.wb-report-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 5px;
+  padding-left: 16px;
+  list-style: none;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+.wb-report-checklist li {
+  overflow-wrap: anywhere;
+}
+.wb-report-checklist li[data-done="true"] {
+  opacity: 0.6;
 }
 .wb-report-summary {
   background: var(--item-selected-background);
@@ -10107,6 +10299,26 @@ body.site-body #root {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.wb-checklist-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-inline-start: 20px;
+}
+.wb-checklist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.wb-checklist {
+  min-height: 24px;
+}
+.wb-checklist [data-slot="button"] {
+  width: 24px;
+  height: 24px;
 }
 .wb-checklist > span {
   flex: 1;

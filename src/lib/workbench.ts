@@ -47,6 +47,31 @@ export function workDate(date: Date) {
   return format(date, "yyyy-MM-dd");
 }
 
+export function updateWorkStatus(item: WorkItem, status: WorkStatus): WorkItem {
+  if (!item.checklist.length) return { ...item, status };
+  return {
+    ...item,
+    status,
+    checklist: item.checklist.map((entry) => ({
+      ...entry,
+      done: status === "done",
+    })),
+  };
+}
+
+export function updateWorkChecklist(
+  item: WorkItem,
+  checklist: WorkItem["checklist"],
+): WorkItem {
+  if (!checklist.length) return { ...item, checklist };
+  const status = checklist.every((entry) => entry.done)
+    ? "done"
+    : item.status === "done"
+      ? "todo"
+      : item.status;
+  return { ...item, checklist, status };
+}
+
 export function newWorkItem(date: string): WorkItem {
   return {
     id: crypto.randomUUID(),

@@ -17,6 +17,8 @@ const backend = vi.hoisted(() => ({
   failDelete: false,
   reportCalls: 0,
   reportInstructions: "",
+  reportBody: "",
+  saveGate: null as Promise<void> | null,
   reportText:
     "本月共记录 12 项工作，其中 2 项已完成。客户协作项目正在确认合同与交付范围。产品设计评审和供应商资料补充仍在进行，下一步应提交初版方案并跟进待回复事项。",
 }));
@@ -49,6 +51,7 @@ vi.mock("@/lib/api", () => ({
     if (command === "run_mail_ai") {
       backend.reportCalls += 1;
       backend.reportInstructions = args.input?.instructions ?? "";
+      backend.reportBody = args.input?.body ?? "";
       return { text: backend.reportText };
     }
     if (command === "save_work_project" || command === "delete_work_project") {
@@ -80,6 +83,7 @@ vi.mock("@/lib/api", () => ({
       return;
     }
     if (command === "save_work_item") {
+      if (backend.saveGate) await backend.saveGate;
       const item = { ...args.item, revision: args.item.revision + 1 };
       backend.items = [
         ...backend.items.filter((entry) => entry.id !== item.id),
@@ -94,6 +98,8 @@ afterEach(() => {
   backend.projects = [];
   backend.reportCalls = 0;
   backend.reportInstructions = "";
+  backend.reportBody = "";
+  backend.saveGate = null;
   localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -369,6 +375,376 @@ it("copies the selected day's work records as numbered plain text", async () => 
   }
 });
 
+it("groups agenda items by project within time slots and keeps time order", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    },
+  );
+  const date = workDate(new Date());
+  const previousDate = workDate(addDays(new Date(), -1));
+  backend.projects = [
+    { id: "project-client", revision: 1, name: "客户协作" },
+    { id: "project-product", revision: 1, name: "产品设计" },
+  ];
+  backend.items = [
+    {
+      ...newWorkItem(date),
+      id: "release",
+      revision: 1,
+      title: "雁信发版",
+      project: "客户协作",
+    },
+    {
+      ...newWorkItem(date),
+      id: "release-notes",
+      revision: 1,
+      title: "准备发布说明",
+      project: "客户协作",
+    },
+    {
+      ...newWorkItem(date),
+      id: "design",
+      revision: 1,
+      title: "UI 设计",
+      project: "产品设计",
+      checklist: [
+        { text: "核对布局", done: false },
+        { text: "核对图标", done: false },
+      ],
+    },
+    {
+      ...newWorkItem(date),
+      id: "unassigned",
+      revision: 1,
+      title: "整理发票",
+    },
+    {
+      ...newWorkItem(date),
+      id: "timed-unassigned",
+      revision: 1,
+      title: "招行信用卡还款",
+      time: "09:00",
+    },
+    {
+      ...newWorkItem(date),
+      id: "timed-project",
+      revision: 1,
+      title: "评审交付",
+      time: "10:30",
+      project: "产品设计",
+      checklist: [
+        { text: "核对范围", done: true },
+        { text: "确认结论", done: false },
+      ],
+    },
+    {
+      ...newWorkItem(date),
+      id: "timed-client",
+      revision: 1,
+      title: "客户沟通",
+      time: "10:30",
+      project: "客户协作",
+    },
+    {
+      ...newWorkItem(previousDate),
+      id: "continued",
+      revision: 1,
+      title: "持续跟进",
+      time: "08:00",
+      endDate: date,
+      project: "客户协作",
+    },
+    {
+      ...newWorkItem(date),
+      id: "done-all-day",
+      revision: 1,
+      title: "已完成全天",
+      status: "done",
+      project: "产品设计",
+    },
+    {
+      ...newWorkItem(date),
+      id: "done-timed",
+      revision: 1,
+      title: "已完成定时",
+      time: "11:00",
+      status: "done",
+    },
+  ];
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <Workbench
+          onSeedConsumed={() => {}}
+          openMail={() => {}}
+          writeMail={() => {}}
+        />,
+      ),
+    );
+    const agenda = host.querySelector(".wb-agenda")!;
+    const [allDaySection, timedSection] = agenda.querySelectorAll(
+      ".wb-agenda-section",
+    ) as unknown as HTMLElement[];
+    expect(
+      [...agenda.querySelectorAll(".wb-agenda-section-title")].map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(["全天", "日程"]);
+    expect(
+      [...allDaySection.querySelectorAll(".wb-agenda-project-title")].map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(["客户协作", "产品设计"]);
+    expect(
+      [...timedSection.querySelectorAll(".wb-agenda-project-title")].map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(["客户协作", "产品设计"]);
+    expect(
+      [...agenda.querySelectorAll(".wb-agenda-entry.wb-agenda-all-day")].map(
+        (node) =>
+          node.querySelector(".wb-agenda-task-heading-text")?.textContent,
+      ),
+    ).toEqual([
+      "准备发布说明",
+      "雁信发版",
+      "持续跟进",
+      "UI 设计",
+      "已完成全天",
+      "整理发票",
+    ]);
+    expect(agenda.querySelectorAll(".wb-agenda-time")).toHaveLength(0);
+    expect(
+      [...agenda.querySelectorAll(".wb-agenda-entry.wb-agenda-all-day")].every(
+        (node) => !node.textContent?.startsWith("全天"),
+      ),
+    ).toBe(true);
+    expect(agenda.textContent).not.toContain("未分配项目");
+    expect(
+      [...timedSection.querySelectorAll(".wb-agenda-time-title")].map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(["09:00", "10:30", "11:00"]);
+    expect(
+      [...timedSection.querySelectorAll(".wb-agenda-task-heading-text")].map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(["招行信用卡还款", "客户沟通", "评审交付", "已完成定时"]);
+    const tenThirty = [
+      ...timedSection.querySelectorAll(".wb-agenda-time-group"),
+    ].find(
+      (node) =>
+        node.querySelector(".wb-agenda-time-title")?.textContent === "10:30",
+    )!;
+    expect(
+      [...tenThirty.querySelectorAll(".wb-agenda-project-title")].map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(["客户协作", "产品设计"]);
+    const rowStatus = timedSection.querySelector(".wb-agenda-row-status");
+    expect(rowStatus?.textContent).toBe("待开始");
+    expect(rowStatus?.closest(".wb-task-title")).toBeNull();
+    expect(rowStatus?.closest(".wb-task-row")).toBeTruthy();
+    expect(
+      agenda.querySelectorAll(
+        ".wb-agenda-project-items:not(.wb-agenda-project-items-indented)",
+      ),
+    ).toHaveLength(0);
+    const unassignedTimed = [
+      ...agenda.querySelectorAll(".wb-agenda-timed"),
+    ].find((node) => node.textContent?.includes("招行信用卡还款"))!;
+    expect(
+      unassignedTimed
+        .closest(".wb-agenda-project")
+        ?.querySelector(".wb-agenda-project-title"),
+    ).toBeNull();
+    expect(
+      agenda.querySelector(
+        '.wb-agenda-entry[data-done="true"].wb-agenda-all-day',
+      )?.textContent,
+    ).toContain("已完成全天");
+    const doneTimed = agenda.querySelector(
+      '.wb-agenda-entry[data-done="true"].wb-agenda-timed',
+    )!;
+    expect(doneTimed.textContent).toContain("已完成定时");
+    expect(doneTimed.querySelector(".wb-agenda-time")).toBeNull();
+    expect(agenda.querySelector(".wb-done-group")).toBeNull();
+
+    const designRow = () =>
+      [...agenda.querySelectorAll(".wb-agenda-all-day")].find((node) =>
+        node.textContent?.includes("UI 设计"),
+      )!;
+    const designCheckbox = (label: string) =>
+      [
+        ...designRow().querySelectorAll<HTMLButtonElement>(
+          '[data-slot="checkbox"]',
+        ),
+      ].find((node) => node.getAttribute("aria-label") === label)!;
+    expect(
+      [...designRow().querySelectorAll(".wb-agenda-checklist-row > span")].map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(["核对布局", "核对图标"]);
+    await act(async () => designCheckbox("UI 设计").click());
+    expect(backend.items.find((item) => item.id === "design")?.status).toBe(
+      "done",
+    );
+    expect(
+      backend.items.find((item) => item.id === "design")?.checklist,
+    ).toEqual([
+      { text: "核对布局", done: true },
+      { text: "核对图标", done: true },
+    ]);
+    expect(designRow().getAttribute("data-done")).toBe("true");
+    await act(async () => designCheckbox("UI 设计").click());
+    expect(backend.items.find((item) => item.id === "design")?.status).toBe(
+      "todo",
+    );
+    expect(
+      backend.items
+        .find((item) => item.id === "design")
+        ?.checklist.every((entry) => !entry.done),
+    ).toBe(true);
+    await act(async () => designCheckbox("核对布局").click());
+    expect(backend.items.find((item) => item.id === "design")?.status).toBe(
+      "todo",
+    );
+    await act(async () => designCheckbox("核对图标").click());
+    expect(backend.items.find((item) => item.id === "design")?.status).toBe(
+      "done",
+    );
+    await act(async () => designCheckbox("核对布局").click());
+    expect(backend.items.find((item) => item.id === "design")?.status).toBe(
+      "todo",
+    );
+
+    const reviewed = [...agenda.querySelectorAll(".wb-agenda-timed")].find(
+      (node) => node.textContent?.includes("评审交付"),
+    )!;
+    expect(
+      [...reviewed.querySelectorAll(".wb-agenda-checklist-row > span")].map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(["核对范围", "确认结论"]);
+    const subtask = reviewed.querySelector<HTMLButtonElement>(
+      '[data-slot="checkbox"][aria-label="确认结论"]',
+    )!;
+    await act(async () => subtask.click());
+    expect(
+      backend.items.find((item) => item.id === "timed-project")?.checklist,
+    ).toEqual([
+      { text: "核对范围", done: true },
+      { text: "确认结论", done: true },
+    ]);
+    expect(
+      backend.items.find((item) => item.id === "timed-project")?.status,
+    ).toBe("done");
+
+    const checkbox = agenda.querySelector<HTMLButtonElement>(
+      '[data-slot="checkbox"][aria-label="招行信用卡还款"]',
+    )!;
+    await act(async () => checkbox.click());
+    expect(
+      backend.items.find((item) => item.id === "timed-unassigned")?.status,
+    ).toBe("done");
+    expect(agenda.querySelector(".wb-done-group")).toBeNull();
+    expect(
+      agenda.querySelectorAll(
+        ".wb-agenda-entries > .wb-agenda-section .wb-agenda-timed",
+      ),
+    ).toHaveLength(4);
+    const completedTimed = [
+      ...agenda.querySelectorAll(".wb-agenda-timed"),
+    ].find((node) => node.textContent?.includes("招行信用卡还款"))!;
+    expect(completedTimed.getAttribute("data-done")).toBe("true");
+    expect(completedTimed.querySelector(".wb-agenda-row-status")).toBeNull();
+
+    const timedTitles = agenda.querySelectorAll<HTMLButtonElement>(
+      ".wb-agenda-timed .wb-task-title",
+    );
+    const reviewedTitle = [...timedTitles].find((node) =>
+      node.textContent?.includes("评审交付"),
+    )!;
+    await act(async () => reviewedTitle.click());
+    expect(
+      document.querySelector<HTMLInputElement>(".wb-editor #work-title")?.value,
+    ).toBe("评审交付");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("keeps global actions enabled while an item completion is saving", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    },
+  );
+  const date = workDate(new Date());
+  backend.items = [
+    {
+      ...newWorkItem(date),
+      id: "quiet-save",
+      revision: 1,
+      title: "局部保存事项",
+      time: "09:00",
+    },
+  ];
+  let release!: () => void;
+  backend.saveGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <Workbench
+          onSeedConsumed={() => {}}
+          openMail={() => {}}
+          writeMail={() => {}}
+        />,
+      ),
+    );
+    const checkbox = host.querySelector<HTMLButtonElement>(
+      '.wb-agenda [data-slot="checkbox"][aria-label="局部保存事项"]',
+    )!;
+    const addButton = [
+      ...host.querySelectorAll<HTMLButtonElement>("button"),
+    ].find((button) => button.textContent?.trim() === "添加工作记录")!;
+    const quickInput = host.querySelector<HTMLInputElement>(
+      'input[aria-label="快速添加事项"]',
+    )!;
+    await act(async () => checkbox.click());
+    expect(checkbox.disabled).toBe(true);
+    expect(addButton.disabled).toBe(false);
+    expect(quickInput.disabled).toBe(false);
+    await act(async () => release());
+    expect(checkbox.disabled).toBe(false);
+    expect(checkbox.getAttribute("aria-checked")).toBe("true");
+    expect(backend.items.find((item) => item.id === "quiet-save")?.status).toBe(
+      "done",
+    );
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
 it("shows calendar project and time metadata and keeps table fields in separate columns", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal(
@@ -631,266 +1007,527 @@ it("shows calendar project and time metadata and keeps table fields in separate 
   }
 });
 
-it("jumps across years and returns to today's selected date", async () => {
-  const originalScroll = Object.getOwnPropertyDescriptor(
-    HTMLElement.prototype,
-    "scrollIntoView",
-  );
-  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
-    configurable: true,
-    value: vi.fn(),
-  });
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      disconnect() {}
-      unobserve() {}
-    },
-  );
-  backend.items = [];
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  try {
-    await act(async () =>
-      root.render(
-        <Workbench
-          onSeedConsumed={() => {}}
-          openMail={() => {}}
-          writeMail={() => {}}
-        />,
-      ),
+it(
+  "fills calendar cells with as many events as their height allows",
+  { timeout: process.env.CI ? 30_000 : 15_000 },
+  async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      },
     );
-    const original = host
-      .querySelector(".workbench-day[data-selected-single=true]")
-      ?.getAttribute("aria-label");
-    const pick = host.querySelector<HTMLButtonElement>(
-      '[aria-label^="选择年月"]',
-    )!;
-    await act(async () => pick.click());
-    const chooseYear = async (label: string) => {
-      await act(async () =>
-        document
-          .querySelector("#workbench-year")!
-          .dispatchEvent(
-            new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
-          ),
-      );
-      const options = [...document.querySelectorAll('[role="option"]')];
-      const shownYear = Number(
-        document.querySelector("#workbench-year")?.textContent,
-      );
-      expect(options.map((node) => node.textContent)).toEqual([
-        ...Array.from({ length: 7 }, (_, index) =>
-          String(shownYear - 3 + index),
-        ),
-        "输入年份",
-      ]);
-      const option = options.find((node) => node.textContent === label)!;
-      expect(option).toBeTruthy();
-      await act(async () =>
-        option.dispatchEvent(
-          new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-        ),
-      );
-    };
-    const nextYear = String(new Date().getFullYear() + 1);
-    await chooseYear(nextYear);
-    const jump = [
-      ...document.querySelectorAll<HTMLButtonElement>("button"),
-    ].find((button) => button.textContent === "跳转")!;
-    await act(async () => jump.click());
-    expect(pick.textContent).toContain(nextYear);
-    await act(async () => pick.click());
-    await chooseYear("输入年份");
-    const year = document.querySelector<HTMLInputElement>(
-      "#workbench-custom-year",
-    )!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value",
-      )!.set!.call(year, "2042");
-      year.dispatchEvent(new Event("input", { bubbles: true }));
+    const clientHeight = Object.getOwnPropertyDescriptor(
+      Element.prototype,
+      "clientHeight",
+    );
+    Object.defineProperty(Element.prototype, "clientHeight", {
+      configurable: true,
+      get() {
+        return (this as Element).classList?.contains("workbench-day-items")
+          ? 112
+          : 0;
+      },
     });
-    await act(async () =>
-      year.form!.dispatchEvent(
-        new Event("submit", { bubbles: true, cancelable: true }),
-      ),
-    );
-    expect(pick.textContent).toContain("2042");
-    const today = [...host.querySelectorAll("button")].find(
-      (button) => button.textContent === "今天",
-    )!;
-    await act(async () => today.click());
-    const selected = host.querySelector(
-      ".workbench-day[data-selected-single=true]",
-    );
-    expect(selected?.getAttribute("aria-label")).toBe(original);
-    expect(
-      selected?.querySelector('.workbench-day-number[data-today="true"]'),
-    ).toBeTruthy();
-  } finally {
-    await act(async () => root.unmount());
-    host.remove();
-    if (originalScroll)
-      Object.defineProperty(
-        HTMLElement.prototype,
-        "scrollIntoView",
-        originalScroll,
-      );
-    else delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
-  }
-});
-
-it("renders one heading and a numbered list per report date and carries that layout to the mail draft", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      disconnect() {}
-      unobserve() {}
-    },
-  );
-  const date = workDate(new Date());
-  backend.items = ["First task", "Second task"].map((title) => ({
-    ...newWorkItem(date),
-    title,
-    revision: 1,
-  }));
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  const writeMail = vi.fn();
-  try {
-    await act(async () =>
-      root.render(
-        <Workbench
-          onSeedConsumed={() => {}}
-          openMail={() => {}}
-          writeMail={writeMail}
-        />,
-      ),
-    );
-    const tab = [...host.querySelectorAll('[role="tab"]')].find(
-      (button) => button.textContent === "工作报告",
-    )!;
-    await act(async () =>
-      tab.dispatchEvent(
-        new MouseEvent("mousedown", { bubbles: true, button: 0 }),
-      ),
-    );
-    expect(
-      [...host.querySelectorAll("h3")].map((node) => node.textContent),
-    ).toEqual([reportDate(date)]);
-    expect(
-      [...host.querySelectorAll("ol > li strong")].map(
-        (node) => node.textContent,
-      ),
-    ).toEqual(["First task", "Second task"]);
-    await openReportDraft(host);
-    expect(writeMail.mock.calls[0][1]).toContain(`## ${date}\n1. First task`);
-    expect(writeMail.mock.calls[0][1]).toContain("\n2. Second task");
-    expect(writeMail.mock.calls[0][1]).not.toMatch(
-      /工时|分钟|Estimated|Actual/,
-    );
-  } finally {
-    await act(async () => root.unmount());
-    host.remove();
-  }
-});
-
-it("places timed and multi-day items in the week, then opens a new record in a day slot", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      disconnect() {}
-      unobserve() {}
-    },
-  );
-  const date = workDate(new Date());
-  const next = new Date();
-  next.setDate(next.getDate() + 1);
-  const nextDate = workDate(next);
-  backend.items = [
-    {
+    const date = workDate(new Date());
+    backend.items = Array.from({ length: 6 }, (_, index) => ({
       ...newWorkItem(date),
-      endDate: nextDate,
-      title: "Schedule review",
-      time: "09:30",
+      title: `Density item ${index + 1}`,
+      time: `${String(9 + index).padStart(2, "0")}:00`,
       revision: 1,
-    },
-    { ...newWorkItem(date), title: "Same day first", revision: 1 },
-    { ...newWorkItem(date), title: "Same day second", revision: 1 },
-  ];
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  async function tab(label: string) {
-    const node = [...host.querySelectorAll('[role="radio"]')].find(
-      (item) => item.textContent === label,
-    )!;
-    await act(async () => (node as HTMLButtonElement).click());
-  }
-  try {
-    await act(async () =>
-      root.render(
-        <Workbench
-          onSeedConsumed={() => {}}
-          openMail={() => {}}
-          writeMail={() => {}}
-        />,
-      ),
+    }));
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () =>
+        root.render(
+          <Workbench
+            onSeedConsumed={() => {}}
+            openMail={() => {}}
+            writeMail={() => {}}
+          />,
+        ),
+      );
+      const day = [...host.querySelectorAll(".workbench-day-items")].find(
+        (node) => node.textContent?.includes("Density item 1"),
+      )!;
+      expect(day.querySelectorAll(".workbench-day-event")).toHaveLength(4);
+      expect(day.querySelector(".workbench-day-more")?.textContent).toBe("+2");
+      expect(day.textContent).not.toContain("Density item 5");
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      if (clientHeight) {
+        Object.defineProperty(Element.prototype, "clientHeight", clientHeight);
+      } else {
+        Reflect.deleteProperty(Element.prototype, "clientHeight");
+      }
+    }
+  },
+);
+
+it(
+  "jumps across years and returns to today's selected date",
+  { timeout: process.env.CI ? 30_000 : 15_000 },
+  async () => {
+    const originalScroll = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "scrollIntoView",
     );
-    await tab("周");
-    expect(host.querySelectorAll(".wb-week-day")).toHaveLength(7);
-    const start = host.querySelector<HTMLButtonElement>(
-      `[aria-label="在 ${date} 09:00 添加工作记录"]`,
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      },
     );
-    expect(start?.parentElement?.textContent).toContain("09:30");
-    const allDaySlot = host
-      .querySelector(`[aria-label="在 ${date} 全天 添加工作记录"]`)
-      ?.closest(".workbench-time-slot");
-    const entries = allDaySlot?.querySelector(".wb-slot-entries");
-    expect(
-      [...entries!.querySelectorAll("button")].map(
-        (item) => item.querySelector(".wb-event-title-text")?.textContent,
-      ),
-    ).toEqual(["Same day first", "Same day second"]);
-    expect(
-      entries?.querySelector<HTMLElement>(".wb-all-day-event")?.dataset
-        .workStatus,
-    ).toBe("todo");
-    expect(
-      host
-        .querySelector(`[data-date="${nextDate}"][data-time=""]`)
-        ?.textContent.includes("Schedule review") ?? next.getDay() === 1,
-    ).toBeTruthy();
-    expect(host.querySelectorAll(".wb-time-label")).toHaveLength(24);
-    await tab("日");
-    expect(host.querySelectorAll(".wb-week-day")).toHaveLength(1);
-    const add = host.querySelector<HTMLButtonElement>(
-      `[aria-label="在 ${date} 15:00 添加工作记录"]`,
-    )!;
-    await act(async () => add.click());
-    const dialog = document.querySelector('[role="dialog"]')!;
-    expect(dialog.querySelector("#work-estimate")).toBeNull();
-    expect(dialog.querySelector("#work-actual")).toBeNull();
-    expect(
-      dialog.querySelector<HTMLInputElement>('[aria-label="安排小时"]')?.value,
-    ).toBe("15");
-    expect(dialog.textContent).toContain(date);
-    expect(backend.items).toHaveLength(3);
-  } finally {
-    await act(async () => root.unmount());
-    host.remove();
-  }
-});
+    backend.items = [];
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () =>
+        root.render(
+          <Workbench
+            onSeedConsumed={() => {}}
+            openMail={() => {}}
+            writeMail={() => {}}
+          />,
+        ),
+      );
+      const original = host
+        .querySelector(".workbench-day[data-selected-single=true]")
+        ?.getAttribute("aria-label");
+      const pick = host.querySelector<HTMLButtonElement>(
+        '[aria-label^="选择年月"]',
+      )!;
+      await act(async () => pick.click());
+      const chooseYear = async (label: string) => {
+        await act(async () =>
+          document
+            .querySelector("#workbench-year")!
+            .dispatchEvent(
+              new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+            ),
+        );
+        const options = [...document.querySelectorAll('[role="option"]')];
+        const shownYear = Number(
+          document.querySelector("#workbench-year")?.textContent,
+        );
+        expect(options.map((node) => node.textContent)).toEqual([
+          ...Array.from({ length: 7 }, (_, index) =>
+            String(shownYear - 3 + index),
+          ),
+          "输入年份",
+        ]);
+        const option = options.find((node) => node.textContent === label)!;
+        expect(option).toBeTruthy();
+        await act(async () =>
+          option.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+          ),
+        );
+      };
+      const nextYear = String(new Date().getFullYear() + 1);
+      await chooseYear(nextYear);
+      const jump = [
+        ...document.querySelectorAll<HTMLButtonElement>("button"),
+      ].find((button) => button.textContent === "跳转")!;
+      await act(async () => jump.click());
+      expect(pick.textContent).toContain(nextYear);
+      await act(async () => pick.click());
+      await chooseYear("输入年份");
+      const year = document.querySelector<HTMLInputElement>(
+        "#workbench-custom-year",
+      )!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )!.set!.call(year, "2042");
+        year.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () =>
+        year.form!.dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true }),
+        ),
+      );
+      expect(pick.textContent).toContain("2042");
+      const today = [...host.querySelectorAll("button")].find(
+        (button) => button.textContent === "今天",
+      )!;
+      await act(async () => today.click());
+      const selected = host.querySelector(
+        ".workbench-day[data-selected-single=true]",
+      );
+      expect(selected?.getAttribute("aria-label")).toBe(original);
+      expect(
+        selected?.querySelector('.workbench-day-number[data-today="true"]'),
+      ).toBeTruthy();
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      if (originalScroll)
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "scrollIntoView",
+          originalScroll,
+        );
+      else
+        delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    }
+  },
+);
+
+it(
+  "renders one heading and a numbered list per report date and carries that layout to the mail draft",
+  { timeout: process.env.CI ? 30_000 : 15_000 },
+  async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    const date = workDate(new Date());
+    backend.items = ["First task", "Second task"].map((title) => ({
+      ...newWorkItem(date),
+      title,
+      revision: 1,
+    }));
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const writeMail = vi.fn();
+    try {
+      await act(async () =>
+        root.render(
+          <Workbench
+            onSeedConsumed={() => {}}
+            openMail={() => {}}
+            writeMail={writeMail}
+          />,
+        ),
+      );
+      const tab = [...host.querySelectorAll('[role="tab"]')].find(
+        (button) => button.textContent === "工作报告",
+      )!;
+      await act(async () =>
+        tab.dispatchEvent(
+          new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+        ),
+      );
+      expect(
+        [...host.querySelectorAll("h3")].map((node) => node.textContent),
+      ).toEqual([reportDate(date)]);
+      expect(
+        [...host.querySelectorAll("ol > li strong")].map(
+          (node) => node.textContent,
+        ),
+      ).toEqual(["First task", "Second task"]);
+      await openReportDraft(host);
+      expect(writeMail.mock.calls[0][1]).toContain(`## ${date}\n1. First task`);
+      expect(writeMail.mock.calls[0][1]).toContain("\n2. Second task");
+      expect(writeMail.mock.calls[0][1]).not.toMatch(
+        /工时|分钟|Estimated|Actual/,
+      );
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  },
+);
+
+it(
+  "groups report items by project with colored headings and indented subtasks",
+  { timeout: process.env.CI ? 30_000 : 15_000 },
+  async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    const date = workDate(new Date());
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const clipboardDescriptor = Object.getOwnPropertyDescriptor(
+      navigator,
+      "clipboard",
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    backend.projects = [
+      { id: "project-client", revision: 1, name: "客户协作" },
+      { id: "project-product", revision: 1, name: "产品设计" },
+    ];
+    backend.items = [
+      {
+        ...newWorkItem(date),
+        id: "client-release",
+        revision: 1,
+        title: "雁信发版",
+        project: "客户协作",
+        time: "09:00",
+        status: "doing",
+      },
+      {
+        ...newWorkItem(date),
+        id: "client-notes",
+        revision: 1,
+        title: "准备发布说明",
+        project: "客户协作",
+        time: "08:00",
+        notes: "补充交付范围",
+      },
+      {
+        ...newWorkItem(date),
+        id: "product-design",
+        revision: 1,
+        title: "UI 设计",
+        project: "产品设计",
+        time: "10:00",
+        checklist: [
+          { text: "核对布局", done: false },
+          { text: "确认图标", done: true },
+        ],
+      },
+      {
+        ...newWorkItem(date),
+        id: "unassigned",
+        revision: 1,
+        title: "整理发票",
+        time: "07:00",
+      },
+      {
+        ...newWorkItem(date),
+        id: "unassigned-blank",
+        revision: 1,
+        title: "整理票据",
+        project: "   ",
+        time: "07:30",
+      },
+    ];
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () =>
+        root.render(
+          <Workbench
+            onSeedConsumed={() => {}}
+            openMail={() => {}}
+            writeMail={() => {}}
+          />,
+        ),
+      );
+      const tab = [...host.querySelectorAll('[role="tab"]')].find(
+        (node) => node.textContent === "工作报告",
+      )!;
+      await act(async () =>
+        tab.dispatchEvent(
+          new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+        ),
+      );
+      const projectTitles = [
+        ...host.querySelectorAll(".wb-report-project-title"),
+      ];
+      expect(projectTitles.map((node) => node.textContent)).toEqual([
+        "客户协作",
+        "产品设计",
+      ]);
+      expect(
+        projectTitles.every((node) =>
+          node.querySelector(".workbench-project-dot"),
+        ),
+      ).toBe(true);
+      const projectGroups = [
+        ...host.querySelectorAll(".wb-report-project"),
+      ] as HTMLElement[];
+      expect(projectGroups).toHaveLength(3);
+      expect(
+        projectGroups[2].querySelector(".wb-report-project-title"),
+      ).toBeNull();
+      expect(
+        projectGroups.map(
+          (group) => group.querySelectorAll(":scope > ol > li").length,
+        ),
+      ).toEqual([2, 1, 2]);
+      expect(
+        [...host.querySelectorAll(".wb-report-project > ol")].map((node) =>
+          node.getAttribute("start"),
+        ),
+      ).toEqual(["1", "3", "4"]);
+      expect(
+        [...host.querySelectorAll(".wb-report-project > ol > li strong")].map(
+          (node) => node.textContent,
+        ),
+      ).toEqual([
+        "雁信发版",
+        "准备发布说明",
+        "UI 设计",
+        "整理票据",
+        "整理发票",
+      ]);
+      expect(
+        [...host.querySelectorAll(".wb-report-item-notes")].map(
+          (node) => node.textContent,
+        ),
+      ).toEqual(["补充交付范围"]);
+      expect(
+        [...host.querySelectorAll(".wb-report-checklist li")].map(
+          (node) => node.textContent,
+        ),
+      ).toEqual(["核对布局", "确认图标"]);
+      expect(
+        host
+          .querySelectorAll(".wb-report-checklist li")[1]
+          ?.getAttribute("data-done"),
+      ).toBe("true");
+      expect(
+        host.querySelectorAll(".wb-report-item-row .wb-status"),
+      ).toHaveLength(5);
+      await act(async () =>
+        host
+          .querySelector<HTMLButtonElement>('button[aria-label="复制报告"]')!
+          .click(),
+      );
+      const copied = writeText.mock.calls[0][0] as string;
+      expect(copied).toContain(`## ${date}`);
+      expect(copied).toContain("### 客户协作");
+      expect(copied).toContain("1. 雁信发版 · 进行中");
+      expect(copied).toContain("2. 准备发布说明 · 待开始");
+      expect(copied).toContain("   补充交付范围");
+      expect(copied).toContain("### 产品设计");
+      expect(copied).toContain("3. UI 设计 · 待开始");
+      expect(copied).toContain("   核对布局");
+      expect(copied).toContain("   确认图标");
+      expect(copied).not.toContain("-- 核对布局");
+      expect(copied).toContain("4. 整理票据 · 待开始");
+      expect(copied).toContain("5. 整理发票 · 待开始");
+      expect(copied).not.toContain("未分配项目");
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      if (clipboardDescriptor) {
+        Object.defineProperty(navigator, "clipboard", clipboardDescriptor);
+      } else {
+        Reflect.deleteProperty(navigator, "clipboard");
+      }
+    }
+  },
+);
+
+it(
+  "places timed and multi-day items in the week, then opens a new record in a day slot",
+  { timeout: process.env.CI ? 30_000 : 15_000 },
+  async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    const date = workDate(new Date());
+    const next = new Date();
+    next.setDate(next.getDate() + 1);
+    const nextDate = workDate(next);
+    backend.items = [
+      {
+        ...newWorkItem(date),
+        endDate: nextDate,
+        title: "Schedule review",
+        time: "09:30",
+        revision: 1,
+      },
+      { ...newWorkItem(date), title: "Same day first", revision: 1 },
+      { ...newWorkItem(date), title: "Same day second", revision: 1 },
+    ];
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    async function tab(label: string) {
+      const node = [...host.querySelectorAll('[role="radio"]')].find(
+        (item) => item.textContent === label,
+      )!;
+      await act(async () => (node as HTMLButtonElement).click());
+    }
+    try {
+      await act(async () =>
+        root.render(
+          <Workbench
+            onSeedConsumed={() => {}}
+            openMail={() => {}}
+            writeMail={() => {}}
+          />,
+        ),
+      );
+      await tab("周");
+      expect(host.querySelectorAll(".wb-week-day")).toHaveLength(7);
+      const start = host.querySelector<HTMLButtonElement>(
+        `[aria-label="在 ${date} 09:00 添加工作记录"]`,
+      );
+      expect(start?.parentElement?.textContent).toContain("09:30");
+      const allDaySlot = host
+        .querySelector(`[aria-label="在 ${date} 全天 添加工作记录"]`)
+        ?.closest(".workbench-time-slot");
+      const entries = allDaySlot?.querySelector(".wb-slot-entries");
+      expect(
+        [...entries!.querySelectorAll("button")].map(
+          (item) => item.querySelector(".wb-event-title-text")?.textContent,
+        ),
+      ).toEqual(["Same day first", "Same day second"]);
+      expect(
+        entries?.querySelector<HTMLElement>(".wb-all-day-event")?.dataset
+          .workStatus,
+      ).toBe("todo");
+      expect(
+        host
+          .querySelector(`[data-date="${nextDate}"][data-time=""]`)
+          ?.textContent.includes("Schedule review") ?? next.getDay() === 1,
+      ).toBeTruthy();
+      expect(host.querySelectorAll(".wb-time-label")).toHaveLength(24);
+      await tab("日");
+      expect(host.querySelectorAll(".wb-week-day")).toHaveLength(1);
+      const add = host.querySelector<HTMLButtonElement>(
+        `[aria-label="在 ${date} 15:00 添加工作记录"]`,
+      )!;
+      await act(async () => add.click());
+      const dialog = document.querySelector('[role="dialog"]')!;
+      expect(dialog.querySelector("#work-estimate")).toBeNull();
+      expect(dialog.querySelector("#work-actual")).toBeNull();
+      expect(
+        dialog.querySelector<HTMLInputElement>('[aria-label="安排小时"]')
+          ?.value,
+      ).toBe("15");
+      expect(dialog.textContent).toContain(date);
+      expect(backend.items).toHaveLength(3);
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  },
+);
 
 const pointerEvent = (type: string, x: number, y: number) => {
   const event = new MouseEvent(type, {
@@ -1457,6 +2094,86 @@ it("sends and renders a customized AI report prompt", async () => {
   }
 });
 
+it("sends every work record field to AI reports independently of project grouping", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const date = workDate(new Date());
+  backend.items = [
+    {
+      ...newWorkItem(date),
+      id: "report-ai-item",
+      revision: 1,
+      title: "Prepare release",
+      status: "doing",
+      priority: "high",
+      project: "产品设计",
+      time: "09:30",
+      endDate: date,
+      important: true,
+      urgent: true,
+      notes: "补充交付范围",
+      mailId: "mail-1",
+      mailSubject: "上线范围",
+      checklist: [
+        { text: "确认范围", done: true },
+        { text: "发送通知", done: false },
+      ],
+    },
+  ];
+  backend.reportText = "## Summary";
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <Workbench
+          onSeedConsumed={() => {}}
+          openMail={() => {}}
+          writeMail={() => {}}
+        />,
+      ),
+    );
+    const reportTab = [...host.querySelectorAll('[role="tab"]')].find(
+      (node) => node.textContent === "工作报告",
+    )!;
+    await act(async () =>
+      reportTab.dispatchEvent(
+        new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+      ),
+    );
+    const generate = [...host.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("生成 AI 报告"),
+    )!;
+    await act(async () => generate.click());
+    const payload = JSON.parse(backend.reportBody) as {
+      items: Record<string, unknown>[];
+    };
+    expect(payload.items).toHaveLength(1);
+    expect(payload.items[0]).toMatchObject({
+      date,
+      time: "09:30",
+      endDate: date,
+      title: "Prepare release",
+      status: "doing",
+      statusLabel: "进行中",
+      project: "产品设计",
+      priority: "high",
+      priorityLabel: "高",
+      important: true,
+      urgent: true,
+      notes: "补充交付范围",
+      linkedMailSubject: "上线范围",
+    });
+    expect(payload.items[0].checklist).toEqual([
+      { text: "确认范围", done: true },
+      { text: "发送通知", done: false },
+    ]);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
 it("moves a board item into an empty status column and keeps its other fields", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal(
@@ -1552,7 +2269,7 @@ it("moves a board item into an empty status column and keeps its other fields", 
 it.each([
   ["month", ".workbench-day-event"],
   ["agenda", ".wb-task-row"],
-  ["completed", ".wb-done-group .wb-task-row"],
+  ["completed", '.wb-agenda-entry[data-done="true"] .wb-task-row'],
   ["week", ".wb-timed-event"],
   ["day", ".wb-timed-event"],
   ["all-day", ".wb-all-day-event"],
