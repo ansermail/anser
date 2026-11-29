@@ -83,6 +83,7 @@ mod macos {
             error: extern "C" fn(*const c_char),
         );
         fn anser_notification_show(title: *const c_char, body: *const c_char, token: *const c_char);
+        fn anser_notifications_request_permission();
     }
     extern "C" fn clicked(token: *const c_char) {
         if token.is_null() {
@@ -119,9 +120,13 @@ mod macos {
         }
         Ok(())
     }
+
+    pub fn request_permission() {
+        unsafe { anser_notifications_request_permission() };
+    }
 }
 #[cfg(target_os = "macos")]
-pub use macos::{setup, show};
+pub use macos::{request_permission, setup, show};
 
 // Protocol activations carry only the same opaque, expiring token used by the
 // macOS bridge. Never accept a mail id, server UID, file path or arbitrary URL.

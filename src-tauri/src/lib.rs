@@ -2492,6 +2492,7 @@ pub fn run() {
             notification_open::queue_arguments(app.handle(), &startup_args);
             #[cfg(target_os = "macos")]
             notification_open::setup(app.handle());
+            work_items::start_reminders(store.clone(), app.handle().clone());
             realtime::start(store.clone(), app.handle().clone(), realtime);
             operations::start(store.clone(), app.handle().clone());
             directory_operations::start(store.clone(), app.handle().clone());

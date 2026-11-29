@@ -32,6 +32,21 @@ void anser_notifications_initialize(AnserNotificationCallback onClick,
     delegate = [AnserNotificationDelegate new];
     UNUserNotificationCenter.currentNotificationCenter.delegate = delegate;
 }
+static void request_permission(UNUserNotificationCenter *center, void (^onGranted)(void)) {
+    [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
+                          completionHandler:^(BOOL granted, NSError *error) {
+        if (!granted || error) {
+            if (failed) failed(error ? error.localizedDescription.UTF8String : "系统通知权限未开启");
+            return;
+        }
+        if (onGranted) onGranted();
+    }];
+}
+void anser_notifications_request_permission(void) {
+    @autoreleasepool {
+        request_permission(UNUserNotificationCenter.currentNotificationCenter, nil);
+    }
+}
 void anser_notification_show(const char *title, const char *body, const char *token) {
     @autoreleasepool {
         UNMutableNotificationContent *content = [UNMutableNotificationContent new];
@@ -41,17 +56,12 @@ void anser_notification_show(const char *title, const char *body, const char *to
         NSString *mailToken = [NSString stringWithUTF8String:token];
         if (mailToken.length) content.userInfo = @{@"anserMailToken": mailToken};
         UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
-        [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
-                              completionHandler:^(BOOL granted, NSError *error) {
-            if (!granted || error) {
-                if (failed) failed(error ? error.localizedDescription.UTF8String : "系统通知权限未开启");
-                return;
-            }
+        request_permission(center, ^{
             UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:
                 (mailToken.length ? mailToken : NSUUID.UUID.UUIDString) content:content trigger:nil];
             [center addNotificationRequest:request withCompletionHandler:^(NSError *error) {
                 if (error && failed) failed(error.localizedDescription.UTF8String);
             }];
-        }];
+        });
     }
 }

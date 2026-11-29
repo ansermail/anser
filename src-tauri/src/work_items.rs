@@ -3,7 +3,7 @@ use crate::{
     store::Store,
     AppState,
 };
-use chrono::{NaiveDate, NaiveTime};
+use chrono::{DateTime, Local, NaiveDate, NaiveTime, TimeDelta, TimeZone, Utc};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +18,8 @@ pub struct WorkItem {
     project: String,
     date: String,
     time: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reminder_minutes: Option<u16>,
     #[serde(default)]
     end_date: String,
     #[serde(default)]
@@ -49,6 +51,14 @@ pub(crate) fn initialize(db: &rusqlite::Connection) -> Result<()> {
     )
     .map_err(err)?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS work_projects(id TEXT PRIMARY KEY, revision INTEGER NOT NULL, name TEXT NOT NULL UNIQUE)").map_err(err)?;
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS work_item_reminders(
+            item_id TEXT PRIMARY KEY, armed_at INTEGER NOT NULL, delivered INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS work_item_reminders_pending
+            ON work_item_reminders(item_id) WHERE delivered=0;",
+    )
+    .map_err(err)?;
     let names: Vec<String> = db.prepare("SELECT DISTINCT json_extract(data,'$.project') FROM work_items WHERE json_valid(data) AND COALESCE(json_extract(data,'$.project'),'') != ''")
         .map_err(err)?.query_map([], |row| row.get(0)).map_err(err)?.collect::<std::result::Result<_, _>>().map_err(err)?;
     for name in names {
@@ -235,6 +245,9 @@ fn validate(item: &WorkItem) -> Result<()> {
             .any(|check| check.text.trim().is_empty() || check.text.len() > 800)
         || !matches!(item.status.as_str(), "todo" | "doing" | "waiting" | "done")
         || !matches!(item.priority.as_str(), "low" | "normal" | "high")
+        || item.reminder_minutes.is_some_and(|minutes| {
+            item.time.is_empty() || !matches!(minutes, 0 | 1 | 5 | 10 | 15 | 30 | 60)
+        })
         || !NaiveDate::parse_from_str(&item.date, "%Y-%m-%d")
             .is_ok_and(|d| d.to_string() == item.date)
         || (!item.end_date.is_empty()
@@ -264,31 +277,75 @@ fn list(store: &Store) -> Result<Vec<WorkItem>> {
 }
 
 #[tauri::command]
-pub async fn save_work_item(state: tauri::State<'_, AppState>, item: WorkItem) -> Result<WorkItem> {
+pub async fn save_work_item(
+    state: tauri::State<'_, AppState>,
+    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))] app: tauri::AppHandle,
+    item: WorkItem,
+) -> Result<WorkItem> {
     let store = state.store.clone();
-    tauri::async_runtime::spawn_blocking(move || save(&store, item))
-        .await
-        .map_err(err)?
+    let (item, newly_enabled) =
+        tauri::async_runtime::spawn_blocking(move || save_at(&store, item, Utc::now()))
+            .await
+            .map_err(err)??;
+    #[cfg(target_os = "macos")]
+    if newly_enabled {
+        let _ = app.run_on_main_thread(crate::notification_open::request_permission);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = newly_enabled;
+    Ok(item)
 }
 
-fn save(store: &Store, mut item: WorkItem) -> Result<WorkItem> {
+fn save_at(store: &Store, mut item: WorkItem, now: DateTime<Utc>) -> Result<(WorkItem, bool)> {
     validate(&item)?;
     let mut db = store.db()?;
     let tx = db
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(err)?;
-    let existing: Option<u64> = tx
+    let existing: Option<(u64, String)> = tx
         .query_row(
-            "SELECT revision FROM work_items WHERE id=?1",
+            "SELECT revision,data FROM work_items WHERE id=?1",
             [&item.id],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()
         .map_err(err)?;
-    if existing.unwrap_or(0) != item.revision {
+    if existing.as_ref().map_or(0, |(revision, _)| *revision) != item.revision {
         return Err("事项已改动，请重新加载".into());
     }
-    if existing.is_none() {
+    let previous: Option<WorkItem> = existing
+        .map(|(_, data)| serde_json::from_str(&data).map_err(err))
+        .transpose()?;
+    let previously_enabled = previous
+        .as_ref()
+        .is_some_and(|old| old.reminder_minutes.is_some());
+    if item.reminder_minutes.is_none() {
+        if previously_enabled {
+            tx.execute(
+                "DELETE FROM work_item_reminders WHERE item_id=?1",
+                [&item.id],
+            )
+            .map_err(err)?;
+        }
+    } else if previous.as_ref().is_none_or(|old| {
+        old.date != item.date
+            || old.time != item.time
+            || old.reminder_minutes != item.reminder_minutes
+    }) {
+        tx.execute(
+            "INSERT INTO work_item_reminders(item_id,armed_at) VALUES (?1,?2)
+             ON CONFLICT(item_id) DO UPDATE SET armed_at=excluded.armed_at,delivered=0",
+            params![item.id, now.timestamp_millis()],
+        )
+        .map_err(err)?;
+    } else if previous.as_ref().is_some_and(|old| old.status == "done") && item.status != "done" {
+        tx.execute(
+            "UPDATE work_item_reminders SET armed_at=?2 WHERE item_id=?1 AND delivered=0",
+            params![item.id, now.timestamp_millis()],
+        )
+        .map_err(err)?;
+    }
+    if previous.is_none() {
         let count: u32 = tx
             .query_row("SELECT COUNT(*) FROM work_items", [], |row| row.get(0))
             .map_err(err)?;
@@ -309,7 +366,8 @@ fn save(store: &Store, mut item: WorkItem) -> Result<WorkItem> {
     tx.execute("INSERT INTO work_items (id,revision,work_date,data) VALUES (?1,?2,?3,?4) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,work_date=excluded.work_date,data=excluded.data", params![item.id, item.revision, item.date, data]).map_err(err)?;
     item.mail_subject = mail_subject(&tx, &item.mail_id)?;
     tx.commit().map_err(err)?;
-    Ok(item)
+    let newly_enabled = item.reminder_minutes.is_some() && !previously_enabled;
+    Ok((item, newly_enabled))
 }
 
 #[tauri::command]
@@ -319,27 +377,226 @@ pub async fn delete_work_item(
     revision: u64,
 ) -> Result<()> {
     let store = state.store.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        if store
-            .db()?
+    tauri::async_runtime::spawn_blocking(move || delete(&store, &id, revision))
+        .await
+        .map_err(err)?
+}
+
+fn delete(store: &Store, id: &str, revision: u64) -> Result<()> {
+    let mut db = store.db()?;
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(err)?;
+    if tx
+        .execute(
+            "DELETE FROM work_items WHERE id=?1 AND revision=?2",
+            params![id, revision],
+        )
+        .map_err(err)?
+        != 1
+    {
+        return Err("事项已改动，请重新加载".into());
+    }
+    tx.execute("DELETE FROM work_item_reminders WHERE item_id=?1", [id])
+        .map_err(err)?;
+    tx.commit().map_err(err)
+}
+
+fn reminder_due(item: &WorkItem, timezone: &impl TimeZone) -> Option<DateTime<Utc>> {
+    let date = NaiveDate::parse_from_str(&item.date, "%Y-%m-%d").ok()?;
+    let time = NaiveTime::parse_from_str(&item.time, "%H:%M").ok()?;
+    let minutes = TimeDelta::minutes(i64::from(item.reminder_minutes?));
+    let start = timezone
+        .from_local_datetime(&date.and_time(time))
+        .earliest()?;
+    start.to_utc().checked_sub_signed(minutes)
+}
+
+fn claim_due_reminders(store: &Store, now: DateTime<Utc>) -> Result<Vec<WorkItem>> {
+    let mut db = store.db()?;
+    let local_date = now.with_timezone(&Local).date_naive();
+    let earliest = now - TimeDelta::minutes(2);
+    let candidates = {
+        let mut query = db
+            .prepare(
+                "SELECT w.data,r.armed_at
+             FROM work_item_reminders r JOIN work_items w ON w.id=r.item_id
+             WHERE r.delivered=0 AND w.work_date BETWEEN ?1 AND ?2
+             AND json_extract(w.data,'$.status')!='done'",
+            )
+            .map_err(err)?;
+        let rows = query
+            .query_map(
+                params![
+                    (local_date - chrono::Days::new(1)).to_string(),
+                    (local_date + chrono::Days::new(1)).to_string()
+                ],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
+            )
+            .map_err(err)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(err)?
+    };
+    let mut due_items = Vec::new();
+    for (data, armed_at) in candidates {
+        let item: WorkItem = serde_json::from_str(&data).map_err(err)?;
+        let Some(due) = reminder_due(&item, &Local) else {
+            continue;
+        };
+        if due <= now && due > earliest && due.timestamp_millis() >= armed_at {
+            due_items.push((item, armed_at));
+        }
+    }
+    let mut claimed = Vec::new();
+    if due_items.is_empty() {
+        return Ok(claimed);
+    }
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(err)?;
+    for (item, armed_at) in due_items {
+        // The editor may have saved, completed or deleted the item after the read above.
+        if tx
             .execute(
-                "DELETE FROM work_items WHERE id=?1 AND revision=?2",
-                params![id, revision],
+                "UPDATE work_item_reminders SET delivered=1
+             WHERE item_id=?1 AND delivered=0 AND armed_at=?2
+             AND EXISTS(SELECT 1 FROM work_items WHERE id=?1 AND revision=?3)",
+                params![item.id, armed_at, item.revision],
             )
             .map_err(err)?
-            != 1
+            == 1
         {
-            return Err("事项已改动，请重新加载".into());
+            claimed.push(item);
         }
-        Ok(())
-    })
-    .await
-    .map_err(err)?
+    }
+    tx.commit().map_err(err)?;
+    Ok(claimed)
+}
+
+pub(crate) fn start_reminders(store: Store, app: tauri::AppHandle) {
+    std::thread::spawn(move || loop {
+        match claim_due_reminders(&store, Utc::now()) {
+            Ok(items) if !items.is_empty() => {
+                let language = store
+                    .interface_language()
+                    .unwrap_or_else(|_| crate::interface_language::default_language().into());
+                let title = crate::interface_language::text(&language, "Anser · Work reminder");
+                for item in items {
+                    let body = format!("{} · {}", item.time, item.title);
+                    if let Err(error) = crate::notifications::show(&app, title, &body) {
+                        let _ = store.log(&format!("工作台系统通知失败：{error}"));
+                    }
+                }
+            }
+            Ok(_) => {}
+            Err(error) => {
+                let _ = store.log(&format!("检查工作台提醒失败：{error}"));
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_secs(5));
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn save(store: &Store, item: WorkItem) -> Result<WorkItem> {
+        save_at(store, item, Utc::now()).map(|(item, _)| item)
+    }
+
+    fn reminder_item(minutes: u16) -> WorkItem {
+        serde_json::from_value(serde_json::json!({
+            "id": uuid::Uuid::new_v4().to_string(), "revision": 0, "title": "Review",
+            "status": "todo", "priority": "normal", "project": "",
+            "date": "2026-11-29", "time": "00:00", "reminderMinutes": minutes,
+            "checklist": [], "mailId": "", "notes": ""
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn reminders_cross_midnight_and_are_claimed_once_across_restarts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::new(tmp.path().to_owned()).unwrap();
+        let item = reminder_item(15);
+        let due = reminder_due(&item, &Local).unwrap();
+        assert_eq!(
+            due.with_timezone(&Local)
+                .format("%Y-%m-%d %H:%M")
+                .to_string(),
+            "2026-11-28 23:45"
+        );
+        let (mut saved, enabled) = save_at(&store, item, due - TimeDelta::minutes(10)).unwrap();
+        assert!(enabled);
+        assert!(claim_due_reminders(&store, due - TimeDelta::seconds(1))
+            .unwrap()
+            .is_empty());
+        assert_eq!(claim_due_reminders(&store, due).unwrap()[0].id, saved.id);
+        saved.title = "Updated after notification".into();
+        assert!(
+            !save_at(&store, saved, due + TimeDelta::seconds(1))
+                .unwrap()
+                .1
+        );
+        drop(store);
+        let store = Store::new(tmp.path().to_owned()).unwrap();
+        assert!(claim_due_reminders(&store, due + TimeDelta::seconds(2))
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn reminders_follow_rescheduling_completion_and_deletion() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::new(tmp.path().to_owned()).unwrap();
+        let item = reminder_item(0);
+        let original_due = reminder_due(&item, &Local).unwrap();
+        let now = original_due - TimeDelta::minutes(25);
+        let (mut item, _) = save_at(&store, item, now).unwrap();
+        item.time = "00:30".into();
+        let due = reminder_due(&item, &Local).unwrap();
+        let (mut item, _) = save_at(&store, item, now).unwrap();
+        assert!(claim_due_reminders(&store, original_due)
+            .unwrap()
+            .is_empty());
+        item.status = "done".into();
+        let (mut item, _) = save_at(&store, item, now).unwrap();
+        assert!(claim_due_reminders(&store, due).unwrap().is_empty());
+        item.status = "todo".into();
+        let (item, _) = save_at(&store, item, due + TimeDelta::seconds(1)).unwrap();
+        assert!(claim_due_reminders(&store, due + TimeDelta::seconds(2))
+            .unwrap()
+            .is_empty());
+        assert!(delete(&store, &item.id, item.revision - 1).is_err());
+        delete(&store, &item.id, item.revision).unwrap();
+        let count: i64 = store
+            .db()
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM work_item_reminders", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn reminders_skip_old_schedule_and_can_be_disabled() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::new(tmp.path().to_owned()).unwrap();
+        let item = reminder_item(5);
+        let due = reminder_due(&item, &Local).unwrap();
+        let (mut item, _) = save_at(&store, item, due - TimeDelta::minutes(1)).unwrap();
+        assert!(claim_due_reminders(&store, due + TimeDelta::minutes(3))
+            .unwrap()
+            .is_empty());
+        item.reminder_minutes = None;
+        item.time.clear();
+        let (mut item, _) = save_at(&store, item, due - TimeDelta::seconds(1)).unwrap();
+        assert!(claim_due_reminders(&store, due).unwrap().is_empty());
+        item.reminder_minutes = Some(0);
+        assert!(validate(&item).is_err());
+    }
 
     #[test]
     fn removes_legacy_effort_fields_without_changing_work_records() {

@@ -23,6 +23,7 @@ const backend = vi.hoisted(() => ({
     "本月共记录 12 项工作，其中 2 项已完成。客户协作项目正在确认合同与交付范围。产品设计评审和供应商资料补充仍在进行，下一步应提交初版方案并跟进待回复事项。",
 }));
 vi.mock("@/lib/api", () => ({
+  native: false,
   call: async (
     command: string,
     args: {
@@ -375,7 +376,7 @@ it("copies the selected day's work records as numbered plain text", async () => 
   }
 });
 
-it("groups agenda items by project within time slots and keeps time order", async () => {
+it("groups the agenda timeline by hour and keeps precise times and projects in order", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal(
     "ResizeObserver",
@@ -429,6 +430,20 @@ it("groups agenda items by project within time slots and keeps time order", asyn
       revision: 1,
       title: "招行信用卡还款",
       time: "09:00",
+    },
+    {
+      ...newWorkItem(date),
+      id: "timed-followup",
+      revision: 1,
+      title: "整理评审反馈",
+      time: "10:45",
+    },
+    {
+      ...newWorkItem(date),
+      id: "timed-midnight",
+      revision: 1,
+      title: "午夜提醒",
+      time: "00:00",
     },
     {
       ...newWorkItem(date),
@@ -529,21 +544,34 @@ it("groups agenda items by project within time slots and keeps time order", asyn
     ).toBe(true);
     expect(agenda.textContent).not.toContain("未分配项目");
     expect(
-      [...timedSection.querySelectorAll(".wb-agenda-time-title")].map(
-        (node) => node.textContent,
+      [...timedSection.querySelectorAll(".wb-timeline-entry > h4 > time")].map(
+        (node) => node.getAttribute("datetime"),
       ),
-    ).toEqual(["09:00", "10:30", "11:00"]);
+    ).toEqual(["00:00", "09:00", "10:00", "11:00"]);
     expect(
       [...timedSection.querySelectorAll(".wb-agenda-task-heading-text")].map(
         (node) => node.textContent,
       ),
-    ).toEqual(["招行信用卡还款", "客户沟通", "评审交付", "已完成定时"]);
-    const tenThirty = [
-      ...timedSection.querySelectorAll(".wb-agenda-time-group"),
-    ].find(
-      (node) =>
-        node.querySelector(".wb-agenda-time-title")?.textContent === "10:30",
-    )!;
+    ).toEqual([
+      "午夜提醒",
+      "招行信用卡还款",
+      "客户沟通",
+      "评审交付",
+      "整理评审反馈",
+      "已完成定时",
+    ]);
+    const tenOClock = [
+      ...timedSection.querySelectorAll(".wb-agenda-hour"),
+    ].find((node) => node.querySelector("h4 > time")?.textContent === "10:00")!;
+    const [tenThirty, tenFortyFive] = tenOClock.querySelectorAll(
+      ".wb-agenda-time-group",
+    );
+    expect(tenThirty.querySelector(".wb-agenda-time-title")?.textContent).toBe(
+      "10:30",
+    );
+    expect(
+      tenFortyFive.querySelector(".wb-agenda-time-title")?.textContent,
+    ).toBe("10:45");
     expect(
       [...tenThirty.querySelectorAll(".wb-agenda-project-title")].map(
         (node) => node.textContent,
@@ -660,7 +688,7 @@ it("groups agenda items by project within time slots and keeps time order", asyn
       agenda.querySelectorAll(
         ".wb-agenda-entries > .wb-agenda-section .wb-agenda-timed",
       ),
-    ).toHaveLength(4);
+    ).toHaveLength(6);
     const completedTimed = [
       ...agenda.querySelectorAll(".wb-agenda-timed"),
     ].find((node) => node.textContent?.includes("招行信用卡还款"))!;
@@ -1353,6 +1381,7 @@ it(
         "客户协作",
         "产品设计",
       ]);
+      expect(host.querySelector(".wb-report-sidebar nav")).toBeNull();
       expect(
         projectTitles.every((node) =>
           node.querySelector(".workbench-project-dot"),
@@ -2406,6 +2435,14 @@ it.each([
 it("enables a specific work time from the switch or all-day button and saves midnight or an empty time", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   backend.items = [];
+  const originalScrollIntoView = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    "scrollIntoView",
+  );
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+    configurable: true,
+    value: vi.fn(),
+  });
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -2447,11 +2484,17 @@ it("enables a specific work time from the switch or all-day button and saves mid
     expect(specificTime.getAttribute("aria-checked")).toBe("false");
     expect(allDay()?.textContent).toBe("全天");
     expect(spinboxes()).toHaveLength(0);
+    const reminder = () =>
+      editor.querySelector<HTMLButtonElement>(
+        '.wb-reminder-field [role="switch"]',
+      );
+    expect(reminder()).toBeNull();
 
     await act(async () => specificTime.click());
     expect(specificTime.getAttribute("aria-checked")).toBe("true");
     expect(allDay()).toBeNull();
     expect(spinboxes().map((input) => input.value)).toEqual(["09", "00"]);
+    expect(reminder()?.getAttribute("aria-checked")).toBe("false");
 
     await act(async () => specificTime.click());
     expect(specificTime.getAttribute("aria-checked")).toBe("false");
@@ -2484,8 +2527,27 @@ it("enables a specific work time from the switch or all-day button and saves mid
       editor.querySelector<HTMLInputElement>("#work-title")!,
       "Midnight work",
     );
+    await act(async () => reminder()!.click());
+    const lead = editor.querySelector<HTMLButtonElement>(
+      '[aria-label="提醒时间"]',
+    )!;
+    expect(lead.textContent).toContain("准时提醒");
+    await act(async () =>
+      lead.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+      ),
+    );
+    const option = [...document.querySelectorAll('[role="option"]')].find(
+      (node) => node.textContent === "提前 15 分钟",
+    )!;
+    await act(async () =>
+      option.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      ),
+    );
     await submit(editor);
     expect(backend.items[0].time).toBe("00:00");
+    expect(backend.items[0].reminderMinutes).toBe(15);
     expect(host.querySelector(".workbench-day")).toBe(day);
 
     await act(async () =>
@@ -2495,11 +2557,22 @@ it("enables a specific work time from the switch or all-day button and saves mid
     const reopenedSwitch =
       reopened.querySelector<HTMLButtonElement>('[role="switch"]')!;
     expect(reopenedSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(
+      reopened.querySelector('[aria-label="提醒时间"]')?.textContent,
+    ).toContain("提前 15 分钟");
     await act(async () => reopenedSwitch.click());
     await submit(reopened);
     expect(backend.items[0].time).toBe("");
+    expect(backend.items[0].reminderMinutes).toBeUndefined();
   } finally {
     await act(async () => root.unmount());
     host.remove();
+    if (originalScrollIntoView)
+      Object.defineProperty(
+        HTMLElement.prototype,
+        "scrollIntoView",
+        originalScrollIntoView,
+      );
+    else delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
   }
 });

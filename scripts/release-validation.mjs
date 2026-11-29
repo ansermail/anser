@@ -109,6 +109,10 @@ export function inspectSourceValidations(client, sha) {
   return selectValidationRuns(runs.workflow_runs, requiredValidations(), sha);
 }
 
+export function writeValidationOutput(output, validations) {
+  fs.appendFileSync(output, `validation=${JSON.stringify(validations)}\n`);
+}
+
 async function main() {
   const mode = process.argv[2];
   assert.ok(
@@ -127,12 +131,7 @@ async function main() {
     assert.ok(process.env.GITHUB_OUTPUT, "Missing workflow output file");
     const { releaseClient } = await import("./release-draft.mjs");
     const validations = inspectSourceValidations(releaseClient(), sha);
-    fs.appendFileSync(process.env.GITHUB_OUTPUT, "build_required=true\n");
-    for (const validation of validations)
-      fs.appendFileSync(
-        process.env.GITHUB_OUTPUT,
-        `validation=${JSON.stringify(validation)}\n`,
-      );
+    writeValidationOutput(process.env.GITHUB_OUTPUT, validations);
     console.log(
       `Reusing successful Checks and Windows validation for ${sha}: ${validations.map(({ runId }) => runId).join(", ")}`,
     );

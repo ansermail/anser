@@ -24,6 +24,7 @@ import {
 import {
   CalendarDays,
   ArrowUpRight,
+  Bell,
   Circle,
   CircleDashed,
   CircleDot,
@@ -57,7 +58,7 @@ import {
   Zap,
 } from "lucide-react";
 import { toast } from "sonner";
-import { call } from "@/lib/api";
+import { call, isDemo, native } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { printWorkReport } from "@/lib/mail-print";
 import { calendarLocale, dateLocale, interfaceLanguage, t } from "@/lib/i18n";
@@ -465,7 +466,13 @@ function DatePicker({
           disabled={disabled}
         >
           <CalendarDays />
-          {date || t("No end date")}
+          {date ? (
+            <time className="wb-date-value" dateTime={date}>
+              {date}
+            </time>
+          ) : (
+            t("No end date")
+          )}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0">
@@ -634,6 +641,8 @@ function WorkEditor({
   openMail: (id: string) => void;
 }) {
   const timeId = useId();
+  const reminderId = useId();
+  const reminderMinutes = item.reminderMinutes;
   const [check, setCheck] = useState("");
   const [showEndDate, setShowEndDate] = useState(Boolean(item.endDate));
   const update = (fields: Partial<WorkItem>) => setItem({ ...item, ...fields });
@@ -738,7 +747,11 @@ function WorkEditor({
                       checked={Boolean(item.time)}
                       disabled={busy}
                       onCheckedChange={(specificTime) =>
-                        update({ time: specificTime ? "09:00" : "" })
+                        update(
+                          specificTime
+                            ? { time: "09:00" }
+                            : { time: "", reminderMinutes: undefined },
+                        )
                       }
                     />
                   </div>
@@ -789,6 +802,53 @@ function WorkEditor({
                   </div>
                 </Field>
               </div>
+              {item.time && (
+                <Field className="wb-reminder-field">
+                  <div className="wb-editor-field-heading">
+                    <FieldLabel htmlFor={reminderId}>
+                      <Bell aria-hidden="true" />
+                      {t("Time reminder")}
+                    </FieldLabel>
+                    <Switch
+                      id={reminderId}
+                      checked={reminderMinutes !== undefined}
+                      disabled={busy}
+                      onCheckedChange={(enabled) =>
+                        update({ reminderMinutes: enabled ? 0 : undefined })
+                      }
+                    />
+                  </div>
+                  {reminderMinutes !== undefined && (
+                    <>
+                      <SelectField
+                        aria-label={t("Remind me")}
+                        value={reminderMinutes}
+                        disabled={busy}
+                        onValueChange={(value) =>
+                          update({ reminderMinutes: Number(value) })
+                        }
+                      >
+                        <SelectOption value={0}>{t("On time")}</SelectOption>
+                        <SelectOption value={1}>
+                          {t("1 minute before")}
+                        </SelectOption>
+                        {[5, 10, 15, 30, 60].map((minutes) => (
+                          <SelectOption key={minutes} value={minutes}>
+                            {t("{value0} minutes before", { value0: minutes })}
+                          </SelectOption>
+                        ))}
+                      </SelectField>
+                      <FieldDescription>
+                        {native && !isDemo()
+                          ? t(
+                              "Keep Anser running and allow system notifications.",
+                            )
+                          : t("Demo mode does not send system notifications")}
+                      </FieldDescription>
+                    </>
+                  )}
+                </Field>
+              )}
               {showEndDate || item.endDate ? (
                 <Field className="wb-end-date-field">
                   <FieldLabel>{t("End date")}</FieldLabel>
@@ -1094,6 +1154,7 @@ function WorkReport({
   const [promptOpen, setPromptOpen] = useState(false);
   const [promptDraft, setPromptDraft] = useState(reportPrompt);
   const request = useRef("");
+  const reportViewport = useRef<HTMLDivElement>(null);
   const filtered = useMemo(
     () =>
       items
@@ -1104,6 +1165,10 @@ function WorkReport({
         ),
     [items, from, to],
   );
+  useLayoutEffect(() => {
+    const viewport = reportViewport.current;
+    if (viewport) viewport.scrollTop = 0;
+  }, [filtered]);
   useEffect(() => {
     setReport("");
     setProcessing(false);
@@ -1135,15 +1200,6 @@ function WorkReport({
     workStatus(item.status),
     item.project,
   ]);
-  const itemsByDate = new Map<string, WorkItem[]>();
-  for (const item of filtered) {
-    const day = itemsByDate.get(item.date);
-    if (day) day.push(item);
-    else itemsByDate.set(item.date, [item]);
-  }
-  const dateGroups = Array.from(itemsByDate).sort(([a], [b]) =>
-    b.localeCompare(a),
-  );
   const projectOrder = useMemo(
     () =>
       new Map(projects.map((project, index) => [project.name.trim(), index])),
@@ -1153,45 +1209,63 @@ function WorkReport({
     const index = projectOrder.get(name.trim());
     return index === undefined ? "none" : String(index % 6);
   };
-  const groupProjects = (entries: WorkItem[]) => {
-    const groups = new Map<string, WorkItem[]>();
-    for (const item of entries) {
-      const project = item.project?.trim() ?? "";
-      const group = groups.get(project);
-      if (group) group.push(item);
-      else groups.set(project, [item]);
+  const locale = dateLocale();
+  const includeYear = from.slice(0, 4) !== to.slice(0, 4);
+  const sections = useMemo(() => {
+    const itemsByDate = new Map<string, WorkItem[]>();
+    for (const item of filtered) {
+      const day = itemsByDate.get(item.date);
+      if (day) day.push(item);
+      else itemsByDate.set(item.date, [item]);
     }
-    return [...groups].sort(([left], [right]) => {
-      if (!left) return right ? 1 : 0;
-      if (!right) return -1;
-      const leftOrder = projectOrder.get(left);
-      const rightOrder = projectOrder.get(right);
-      if (leftOrder !== undefined && rightOrder !== undefined)
-        return leftOrder - rightOrder;
-      if (leftOrder !== undefined) return -1;
-      if (rightOrder !== undefined) return 1;
-      return left.localeCompare(right, undefined, { numeric: true });
+    const formatDate = new Intl.DateTimeFormat(locale, {
+      month: "long",
+      day: "numeric",
+      ...(includeYear ? { year: "numeric" } : {}),
     });
-  };
-  const groupReportProjects = (entries: WorkItem[]) => {
-    let start = 1;
-    return groupProjects(entries).map(([project, items]) => {
-      const group = { project, items, start };
-      start += items.length;
-      return group;
+    const formatWeekday = new Intl.DateTimeFormat(locale, { weekday: "long" });
+    return [...itemsByDate].map(([date, entries]) => {
+      const projects = new Map<string, WorkItem[]>();
+      for (const item of entries) {
+        const project = item.project?.trim() ?? "";
+        const group = projects.get(project);
+        if (group) group.push(item);
+        else projects.set(project, [item]);
+      }
+      const orderedProjects = [...projects].sort(([left], [right]) => {
+        if (!left) return right ? 1 : 0;
+        if (!right) return -1;
+        const leftOrder = projectOrder.get(left) ?? Infinity;
+        const rightOrder = projectOrder.get(right) ?? Infinity;
+        return leftOrder === rightOrder
+          ? left.localeCompare(right, undefined, { numeric: true })
+          : leftOrder - rightOrder;
+      });
+      const day = parseISO(date);
+      let start = 1;
+      const groups = orderedProjects.map(([project, items]) => {
+        const group = { project, items, start };
+        start += items.length;
+        return group;
+      });
+      return {
+        date,
+        label: formatDate.format(day),
+        weekday: formatWeekday.format(day),
+        groups,
+      };
     });
-  };
+  }, [filtered, projectOrder, locale, includeYear]);
+  const hasSummary = aiEnabled && Boolean(report);
   const workLines = (format: "markdown" | "text") =>
-    dateGroups.flatMap(([date, entries]) => {
+    sections.flatMap(({ date, groups }) => {
       const lines = [format === "markdown" ? `## ${date}` : date];
-      let index = 0;
-      for (const [project, projectItems] of groupProjects(entries)) {
+      for (const { project, items: projectItems, start } of groups) {
         if (project)
           lines.push(format === "markdown" ? `### ${project}` : `· ${project}`);
-        projectItems.forEach((item) => {
-          index += 1;
+        projectItems.forEach((item, index) => {
           lines.push(
-            `${index}. ${[item.title, workStatus(item.status)].filter(Boolean).join(" · ")}`,
+            `${start + index}. ${[item.title, workStatus(item.status)].filter(Boolean).join(" · ")}`,
           );
           if (item.notes)
             lines.push(
@@ -1355,159 +1429,165 @@ function WorkReport({
   return (
     <>
       <div className="wb-report-layout">
-        <Card className="wb-report-options">
-          <CardHeader>
-            <CardTitle>{t("Report range")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <FieldGroup>
-              <Field>
-                <div className="wb-report-range-label">
-                  <FieldLabel>{t("Date range")}</FieldLabel>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("Custom report period")}
-                      >
-                        <CalendarDays />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent
-                      align="end"
-                      className="wb-report-range-popover w-80 max-w-[calc(100vw-2rem)] p-4"
-                    >
-                      <PopoverHeader>
-                        <PopoverTitle>{t("Custom report period")}</PopoverTitle>
-                      </PopoverHeader>
-                      <FieldGroup className="wb-report-range-fields">
-                        <Field>
-                          <FieldLabel>{t("Start date")}</FieldLabel>
-                          <DatePicker
-                            date={from}
-                            maxDate={to}
-                            label={t("Start date")}
-                            onChange={setFrom}
-                          />
-                        </Field>
-                        <Field>
-                          <FieldLabel>{t("End date")}</FieldLabel>
-                          <DatePicker
-                            date={to}
-                            minDate={from}
-                            label={t("End date")}
-                            onChange={setTo}
-                          />
-                        </Field>
-                      </FieldGroup>
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        {t("The end date must be on or after the start date.")}
-                      </p>
-                    </PopoverContent>
-                  </Popover>
-                </div>
-                <ToggleGroup
-                  type="single"
-                  value={period}
-                  aria-label={t("Report range")}
-                  onValueChange={(value) => {
-                    if (value === "today") range(today, today);
-                    if (value === "week")
-                      range(
-                        startOfWeek(today, { weekStartsOn: 1 }),
-                        endOfWeek(today, { weekStartsOn: 1 }),
-                      );
-                    if (value === "month")
-                      range(startOfMonth(today), endOfMonth(today));
-                  }}
-                >
-                  <ToggleGroupItem value="today">{t("Today")}</ToggleGroupItem>
-                  <ToggleGroupItem value="week">
-                    {t("This week")}
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="month">
-                    {t("This month")}
-                  </ToggleGroupItem>
-                </ToggleGroup>
-              </Field>
-              <Field>
-                <FieldLabel>{t("Work project")}</FieldLabel>
-                {projectSelection}
-              </Field>
-              {aiEnabled && (
+        <ScrollArea className="wb-report-sidebar">
+          <Card className="wb-report-options">
+            <CardHeader>
+              <CardTitle>{t("Report range")}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <FieldGroup>
                 <Field>
-                  <FieldLabel>{t("AI report prompt")}</FieldLabel>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="wb-report-prompt-trigger"
-                    onClick={() => {
-                      setPromptDraft(reportPrompt);
-                      setPromptOpen(true);
+                  <div className="wb-report-range-label">
+                    <FieldLabel>{t("Date range")}</FieldLabel>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t("Custom report period")}
+                        >
+                          <CalendarDays />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        align="end"
+                        className="wb-report-range-popover w-80 max-w-[calc(100vw-2rem)] p-4"
+                      >
+                        <PopoverHeader>
+                          <PopoverTitle>
+                            {t("Custom report period")}
+                          </PopoverTitle>
+                        </PopoverHeader>
+                        <FieldGroup className="wb-report-range-fields">
+                          <Field>
+                            <FieldLabel>{t("Start date")}</FieldLabel>
+                            <DatePicker
+                              date={from}
+                              maxDate={to}
+                              label={t("Start date")}
+                              onChange={setFrom}
+                            />
+                          </Field>
+                          <Field>
+                            <FieldLabel>{t("End date")}</FieldLabel>
+                            <DatePicker
+                              date={to}
+                              minDate={from}
+                              label={t("End date")}
+                              onChange={setTo}
+                            />
+                          </Field>
+                        </FieldGroup>
+                      </PopoverContent>
+                    </Popover>
+                  </div>
+                  <ToggleGroup
+                    type="single"
+                    value={period}
+                    aria-label={t("Report range")}
+                    onValueChange={(value) => {
+                      if (value === "today") range(today, today);
+                      if (value === "week")
+                        range(
+                          startOfWeek(today, { weekStartsOn: 1 }),
+                          endOfWeek(today, { weekStartsOn: 1 }),
+                        );
+                      if (value === "month")
+                        range(startOfMonth(today), endOfMonth(today));
                     }}
                   >
-                    <Settings2 />
-                    <span>{t("Custom prompt")}</span>
-                    {reportPrompt && (
-                      <Badge variant="secondary">{t("Customized")}</Badge>
-                    )}
-                  </Button>
+                    <ToggleGroupItem value="today">
+                      {t("Today")}
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="week">
+                      {t("This week")}
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="month">
+                      {t("This month")}
+                    </ToggleGroupItem>
+                  </ToggleGroup>
                 </Field>
-              )}
-            </FieldGroup>
-            <div className="wb-report-numbers tabular-nums">
-              <span>
-                {t("Work records")}
-                <strong>{filtered.length}</strong>
-              </span>
-              <span>
-                {t("Completed")}
-                <strong>{total.done}</strong>
-              </span>
-            </div>
-            {aiEnabled && (
-              <>
-                <Button
-                  variant="outline"
-                  aria-busy={processing || undefined}
-                  disabled={processing || !filtered.length || from > to}
-                  onClick={() => void generate()}
-                >
-                  <ButtonLabel
-                    reserve={[t("Generating report…"), t("Generate AI report")]}
-                    reserveIcon
-                    icon={
-                      processing ? (
-                        <LoaderCircle className="animate-spin" />
-                      ) : (
-                        <Sparkles />
-                      )
-                    }
-                  >
-                    {processing
-                      ? t("Generating report…")
-                      : t("Generate AI report")}
-                  </ButtonLabel>
-                </Button>
-                {processing && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      cancelMailAi(request.current);
-                      request.current = "";
-                      setProcessing(false);
-                    }}
-                  >
-                    {t("Cancel")}
-                  </Button>
+                <Field>
+                  <FieldLabel>{t("Work project")}</FieldLabel>
+                  {projectSelection}
+                </Field>
+                {aiEnabled && (
+                  <Field>
+                    <FieldLabel>{t("AI report prompt")}</FieldLabel>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="wb-report-prompt-trigger"
+                      onClick={() => {
+                        setPromptDraft(reportPrompt);
+                        setPromptOpen(true);
+                      }}
+                    >
+                      <Settings2 />
+                      <span>{t("Custom prompt")}</span>
+                      {reportPrompt && (
+                        <Badge variant="secondary">{t("Customized")}</Badge>
+                      )}
+                    </Button>
+                  </Field>
                 )}
-              </>
-            )}
-          </CardContent>
-        </Card>
+              </FieldGroup>
+              <div className="wb-report-numbers tabular-nums">
+                <span>
+                  {t("Work records")}
+                  <strong>{filtered.length}</strong>
+                </span>
+                <span>
+                  {t("Completed")}
+                  <strong>{total.done}</strong>
+                </span>
+              </div>
+              {aiEnabled && (
+                <>
+                  <Button
+                    variant="outline"
+                    aria-busy={processing || undefined}
+                    disabled={processing || !filtered.length || from > to}
+                    onClick={() => void generate()}
+                  >
+                    <ButtonLabel
+                      reserve={[
+                        t("Generating report…"),
+                        t("Generate AI report"),
+                      ]}
+                      reserveIcon
+                      icon={
+                        processing ? (
+                          <LoaderCircle className="animate-spin" />
+                        ) : (
+                          <Sparkles />
+                        )
+                      }
+                    >
+                      {processing
+                        ? t("Generating report…")
+                        : t("Generate AI report")}
+                    </ButtonLabel>
+                  </Button>
+                  {processing && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        cancelMailAi(request.current);
+                        request.current = "";
+                        setProcessing(false);
+                      }}
+                    >
+                      {t("Cancel")}
+                    </Button>
+                  )}
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </ScrollArea>
         <Card className="wb-report-paper">
           <CardHeader>
             <div className="wb-report-heading">
@@ -1605,9 +1685,11 @@ function WorkReport({
           <ScrollArea
             className="wb-report-scroll"
             data-empty={!filtered.length || undefined}
+            viewportRef={reportViewport}
+            viewportProps={{ tabIndex: 0 }}
           >
             <CardContent>
-              {aiEnabled && report && (
+              {hasSummary && (
                 <section className="wb-report-summary">
                   <h3>
                     <Sparkles />
@@ -1642,21 +1724,19 @@ function WorkReport({
                   />
                 </section>
               )}
-              {dateGroups.map(([date, entries]) => (
-                <section className="wb-report-date" key={date}>
-                  <h3>
-                    {parseISO(date).toLocaleDateString(dateLocale(), {
-                      month: "long",
-                      day: "numeric",
-                    })}{" "}
-                    ·{" "}
-                    {parseISO(date).toLocaleDateString(dateLocale(), {
-                      weekday: "long",
-                    })}
-                  </h3>
-                  <div className="wb-report-projects">
-                    {groupReportProjects(entries).map(
-                      ({ project, items: projectItems, start }) => (
+              <div className="wb-report-timeline wb-timeline">
+                {sections.map(({ date, label, weekday, groups }) => (
+                  <section
+                    className="wb-report-date wb-timeline-entry"
+                    key={date}
+                  >
+                    <h3>
+                      <time dateTime={date}>{label}</time>
+                      {" · "}
+                      <span>{weekday}</span>
+                    </h3>
+                    <div className="wb-report-projects">
+                      {groups.map(({ project, items: projectItems, start }) => (
                         <div
                           className="wb-report-project"
                           key={project || "\0"}
@@ -1674,7 +1754,14 @@ function WorkReport({
                             {projectItems.map((item) => (
                               <li key={item.id}>
                                 <div className="wb-report-item-row">
-                                  <strong>{item.title}</strong>
+                                  <span className="wb-report-item-title">
+                                    {item.time && (
+                                      <time dateTime={item.time}>
+                                        {item.time}
+                                      </time>
+                                    )}
+                                    <strong>{item.title}</strong>
+                                  </span>
                                   <StatusLabel status={item.status} />
                                 </div>
                                 {item.notes && (
@@ -1698,11 +1785,11 @@ function WorkReport({
                             ))}
                           </ol>
                         </div>
-                      ),
-                    )}
-                  </div>
-                </section>
-              ))}
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
               {!filtered.length && (
                 <Empty className="wb-structured-empty">
                   <EmptyHeader>
@@ -2412,6 +2499,7 @@ export function Workbench({
       if (rightOrder !== undefined) return 1;
       return left.localeCompare(right, undefined, { numeric: true });
     };
+    const ProjectTitle = kind === "timed" ? "h5" : "h4";
     return [...projectGroups].sort(compareProjects).map(([project, items]) => (
       <div
         className={`wb-agenda-project${
@@ -2420,13 +2508,13 @@ export function Workbench({
         key={project || "\0"}
       >
         {project && (
-          <h4
+          <ProjectTitle
             className="wb-agenda-project-title wb-task-project"
             data-project-tone={projectTone(project)}
           >
             <span className="workbench-project-dot" />
             <span>{project}</span>
-          </h4>
+          </ProjectTitle>
         )}
         <div className="wb-agenda-project-items wb-agenda-project-items-indented">
           {items.map((item) => renderAgendaEntry(item, kind))}
@@ -2434,18 +2522,24 @@ export function Workbench({
       </div>
     ));
   }
-  function renderAgendaItems(entries: WorkItem[]) {
-    const allDay = entries.filter((item) => !item.time || item.date !== date);
-    const timeGroups = new Map<string, WorkItem[]>();
-    for (const item of entries) {
-      if (!item.time || item.date !== date) continue;
-      const group = timeGroups.get(item.time);
-      if (group) group.push(item);
-      else timeGroups.set(item.time, [item]);
+  function renderAgendaItems() {
+    const allDay: WorkItem[] = [];
+    const hourGroups = new Map<string, Map<string, WorkItem[]>>();
+    for (const item of daily) {
+      if (!item.time || item.date !== date) {
+        allDay.push(item);
+        continue;
+      }
+      const hour = `${item.time.slice(0, 2)}:00`;
+      let slots = hourGroups.get(hour);
+      if (!slots) {
+        slots = new Map();
+        hourGroups.set(hour, slots);
+      }
+      const slot = slots.get(item.time);
+      if (slot) slot.push(item);
+      else slots.set(item.time, [item]);
     }
-    const timedGroups = [...timeGroups].sort(([left], [right]) =>
-      left.localeCompare(right),
-    );
     return (
       <>
         {allDay.length > 0 && (
@@ -2454,21 +2548,32 @@ export function Workbench({
             {renderAgendaProjects(allDay, "all-day")}
           </section>
         )}
-        {timedGroups.length > 0 && (
+        {hourGroups.size > 0 && (
           <section className="wb-agenda-section" aria-label={t("Schedule")}>
             <h3 className="wb-agenda-section-title">{t("Schedule")}</h3>
-            <div className="wb-agenda-time-groups">
-              {timedGroups.map(([time, items]) => (
-                <div className="wb-agenda-time-group" key={time}>
-                  <h4 className="wb-agenda-time-title">{time}</h4>
-                  {renderAgendaProjects(
-                    [...items].sort((left, right) =>
-                      left.title.localeCompare(right.title, undefined, {
-                        numeric: true,
-                      }),
-                    ),
-                    "timed",
-                  )}
+            <div className="wb-agenda-timeline wb-timeline">
+              {[...hourGroups].map(([hour, slots]) => (
+                <div className="wb-agenda-hour wb-timeline-entry" key={hour}>
+                  <h4 className="wb-agenda-hour-title">
+                    <time dateTime={hour}>{hour}</time>
+                  </h4>
+                  {[...slots].map(([time, items]) => (
+                    <div className="wb-agenda-time-group" key={time}>
+                      {time !== hour && (
+                        <time className="wb-agenda-time-title" dateTime={time}>
+                          {time}
+                        </time>
+                      )}
+                      {renderAgendaProjects(
+                        items.sort((left, right) =>
+                          left.title.localeCompare(right.title, undefined, {
+                            numeric: true,
+                          }),
+                        ),
+                        "timed",
+                      )}
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>
@@ -2548,7 +2653,7 @@ export function Workbench({
       ) : null,
       workDate: (
         <span
-          className="block truncate"
+          className="wb-date-value block truncate"
           title={[item.date, item.endDate, item.time]
             .filter(Boolean)
             .join(" · ")}
@@ -3417,7 +3522,7 @@ export function Workbench({
                   </form>
                   <ScrollArea className="wb-agenda-scroll">
                     <div className="wb-agenda-entries">
-                      {renderAgendaItems(daily)}
+                      {renderAgendaItems()}
                       {!daily.length &&
                         (loading ? (
                           <div

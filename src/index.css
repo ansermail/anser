@@ -3866,6 +3866,7 @@ kbd {
 }
 :root[data-platform="windows"] {
   --window-titlebar-height: 0px;
+  --wb-number-font: Consolas, "Cascadia Mono", "Courier New", monospace;
 }
 
 :root[data-platform="windows"] .desktop-titlebar {
@@ -7657,6 +7658,37 @@ body.site-body #root {
   min-width: 0;
   font-size: 12px;
 }
+.workbench
+  :where(
+    .workbench-month-navigation > button[data-slot="popover-trigger"],
+    .workbench-day-number,
+    .workbench-day-event small,
+    .workbench-day-more,
+    .wb-year-calendar .rdp-day button,
+    .wb-agenda [data-slot="card-title"],
+    .wb-agenda-hour-title,
+    .wb-agenda-time-title,
+    .wb-week-day button,
+    .wb-time-label,
+    .wb-timed-event .wb-event-time,
+    .wb-row-date,
+    .wb-board-meta,
+    .wb-report-numbers strong,
+    .wb-report-heading [data-slot="card-description"],
+    .wb-report-date h3 > time,
+    .wb-report-item-title time
+  ),
+.wb-date-value,
+.wb-time-controls [data-slot="input-group-control"] {
+  font-family: var(
+    --wb-number-font,
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace
+  );
+  font-variant-numeric: tabular-nums;
+}
 .workbench > [role="alert"] {
   margin: 0 24px 12px;
   width: auto;
@@ -7776,8 +7808,6 @@ body.site-body #root {
   flex-shrink: 0;
   font-size: 20px;
   font-weight: 600;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-variant-numeric: tabular-nums;
   padding-inline-start: 0;
 }
 .workbench-month-navigation[data-mode="year"]
@@ -8089,7 +8119,6 @@ body.site-body #root {
   flex-shrink: 0;
   color: var(--muted);
   font-size: 9px;
-  font-variant-numeric: tabular-nums;
 }
 .workbench-project-dot {
   width: 6px;
@@ -8168,8 +8197,6 @@ body.site-body #root {
 .wb-agenda [data-slot="card-title"] {
   font-size: 23px;
   font-weight: 600;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-variant-numeric: tabular-nums;
 }
 .wb-agenda .wb-agenda-body {
   display: flex;
@@ -8260,8 +8287,9 @@ body.site-body #root {
   align-items: start;
   column-gap: 8px;
   min-width: 0;
-  margin-inline: -4px;
-  padding: 2px 4px;
+  margin-inline-start: -4px;
+  padding-block: 2px;
+  padding-inline-start: 4px;
   border-radius: var(--radius-sm);
   transition: background-color 120ms ease-out;
 }
@@ -8275,11 +8303,24 @@ body.site-body #root {
 .wb-agenda-timed {
   grid-template-columns: minmax(0, 1fr);
 }
-.wb-agenda-time-groups {
+.wb-agenda-timeline {
+  --wb-timeline-inset: 18px;
+  --wb-timeline-node-top: 4px;
+}
+.wb-agenda-hour {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+  gap: 4px;
+}
+.wb-agenda-hour + .wb-agenda-hour {
+  margin-top: 14px;
+}
+.wb-agenda-hour-title {
+  margin: 0;
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
 }
 .wb-agenda-time-group {
   display: flex;
@@ -8288,14 +8329,13 @@ body.site-body #root {
   min-width: 0;
 }
 .wb-agenda-time-group + .wb-agenda-time-group {
-  margin-top: 12px;
+  margin-top: 4px;
 }
 .wb-agenda-time-title {
   margin: 0;
   color: var(--muted);
   font-size: 10px;
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
   line-height: 1.4;
   letter-spacing: 0.03em;
 }
@@ -9047,7 +9087,6 @@ body.site-body #root {
   padding: 8px 4px;
   text-align: center;
   font-size: 11px;
-  font-variant-numeric: tabular-nums;
   color: var(--wb-secondary-text);
   border-bottom: 1px solid var(--border);
 }
@@ -9801,10 +9840,22 @@ body.site-body #root {
   padding-top: 10px;
   overflow: hidden;
 }
+.wb-report-sidebar {
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.wb-report-sidebar > [data-slot="scroll-area-viewport"] > div {
+  display: block !important;
+}
+.workbench .wb-report-options [data-slot="card-header"] {
+  padding: 14px 16px;
+}
 .workbench .wb-report-options [data-slot="card-content"] {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 14px;
+  padding: 0 16px 16px;
 }
 .wb-report-options [data-slot="toggle-group"] {
   width: 100%;
@@ -9820,10 +9871,10 @@ body.site-body #root {
   max-width: none;
 }
 .wb-report-options [data-slot="field-group"] {
-  gap: 24px;
+  gap: 12px;
 }
-.wb-report-options [data-slot="field-description"] {
-  line-height: 1.55;
+.wb-report-options [data-slot="field"] {
+  gap: 6px;
 }
 .wb-report-range-label {
   display: flex;
@@ -9973,19 +10024,47 @@ body.site-body #root {
 .workbench .wb-report-paper [data-slot="card-content"] {
   padding: 24px 32px;
 }
-.wb-report-date {
-  padding-bottom: 23px;
-  margin-bottom: 23px;
-  border-bottom: 1px solid var(--border);
+.wb-timeline {
+  position: relative;
+  min-width: 0;
 }
-.wb-report-date:last-child {
-  border: 0;
-  margin-bottom: 0;
+.wb-timeline:not(:empty)::before {
+  position: absolute;
+  inset-block: calc(var(--wb-timeline-node-top, 7px) + 4px) 0;
+  inset-inline-start: 4px;
+  border-inline-start: 1px solid var(--border);
+  content: "";
+}
+.wb-timeline-entry {
+  position: relative;
+  padding-inline-start: var(--wb-timeline-inset, 23px);
+}
+.wb-timeline-entry::before {
+  position: absolute;
+  inset-block-start: var(--wb-timeline-node-top, 7px);
+  inset-inline-start: 0;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--primary);
+  border-radius: 50%;
+  background: var(--card);
+  content: "";
+}
+.wb-report-date + .wb-report-date {
+  margin-top: 30px;
 }
 .wb-report-date h3 {
-  font-size: 12px;
+  width: fit-content;
+  font-size: 17px;
   font-weight: 600;
   margin-bottom: 16px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.wb-report-date h3 > span {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 400;
 }
 .wb-report-projects {
   display: flex;
@@ -10027,6 +10106,18 @@ body.site-body #root {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
+}
+.wb-report-item-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.wb-report-item-title time {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 .wb-report-item-row strong {
   font-weight: 500;
@@ -10332,6 +10423,14 @@ body.site-body #root {
   justify-content: space-between;
   column-gap: 8px;
 }
+.wb-editor .wb-reminder-field {
+  gap: 8px;
+}
+.wb-reminder-field label svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted-foreground);
+}
 .wb-editor .wb-project-manage-link,
 .wb-editor .wb-end-date-add {
   width: fit-content;
@@ -10396,6 +10495,10 @@ body.site-body #root {
     grid-template-columns: 210px minmax(0, 1fr);
     gap: 16px;
   }
+  .workbench .wb-report-paper [data-slot="card-content"],
+  .workbench .wb-report-paper [data-slot="card-header"] {
+    padding: 20px;
+  }
   .workbench-board {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -10457,21 +10560,23 @@ body.site-body #root {
   .wb-agenda {
     height: 450px;
   }
-  .wb-report-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
+}
+@container workbench (max-width: 540px) {
   .wb-report-content {
     overflow-y: auto;
   }
   .wb-report-layout {
+    grid-template-columns: minmax(0, 1fr);
     height: auto;
+  }
+  .wb-report-sidebar {
+    height: auto;
+  }
+  .wb-report-sidebar > [data-slot="scroll-area-viewport"] {
+    max-height: min(480px, 62vh);
   }
   .workbench .wb-report-paper {
     height: min(640px, 70vh);
-  }
-  .workbench .wb-report-paper [data-slot="card-content"],
-  .workbench .wb-report-paper [data-slot="card-header"] {
-    padding: 20px;
   }
 }
 

@@ -17,6 +17,7 @@ export type WorkItem = {
   project: string;
   date: string;
   time: string;
+  reminderMinutes?: number;
   endDate?: string;
   important?: boolean;
   urgent?: boolean;

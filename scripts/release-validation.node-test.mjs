@@ -8,6 +8,7 @@ import {
   inspectSourceValidations,
   requiredValidations,
   selectValidationRuns,
+  writeValidationOutput,
 } from "./release-validation.mjs";
 
 const sha = "a".repeat(40);
@@ -153,7 +154,14 @@ test("record mode binds validation evidence to the tag before building", (t) => 
   const marker = path.join(root, "anser-source-validations.json");
   const output = path.join(root, "github-output");
   const records = selectValidationRuns(runs(), requiredValidations(), sha);
-  fs.writeFileSync(marker, JSON.stringify(records));
+  const checkOutput = path.join(root, "check-output");
+  writeValidationOutput(checkOutput, records);
+  const lines = fs.readFileSync(checkOutput, "utf8").trimEnd().split("\n");
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^validation=/);
+  const validation = lines[0].slice("validation=".length);
+  assert.deepEqual(JSON.parse(validation), records);
+  fs.writeFileSync(marker, validation);
   assert.ok(
     !source.includes(
       "needs.check.outputs.build_required == 'true' &&\n    needs.validations",
