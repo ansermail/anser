@@ -97,6 +97,10 @@ pub enum MailboxDatum<'a> {
         mailbox: &'a str,
         values: Vec<&'a str>,
     },
+    /// RFC 8471 IMAP ID extension response.
+    Id {
+        values: Vec<(&'a str, &'a str)>,
+    },
 }
 
 #[derive(Debug, Eq, PartialEq, Hash)]

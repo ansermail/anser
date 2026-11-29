@@ -225,6 +225,7 @@ import { MailTranslationSettings } from "./components/mail-translation-settings"
 import { NetworkProxySettings } from "./components/network-proxy-settings";
 import { ReadingCacheSettings } from "./components/reading-cache-settings";
 import { DeleteArchiveDialog } from "./components/delete-archive-dialog";
+import { RemoveAccountDialog } from "./components/remove-account-dialog";
 import {
   replyRecipients,
   parseAddresses,
@@ -312,6 +313,7 @@ export default function App({
   useLanguage();
   const updates = useAppUpdate();
   const { askConfirmation, confirmationDialog } = useConfirmation();
+  const [removingAccount, setRemovingAccount] = useState<Account | null>(null);
   const sidebarScrollFade = useScrollFade("vertical");
   const accountTextFade = useScrollFade("horizontal");
   const mailListScrollFade = useScrollFade("vertical");
@@ -3509,29 +3511,9 @@ export default function App({
                                     <DropdownMenuSeparator />
                                     <DropdownMenuItem
                                       variant="destructive"
-                                      onClick={async () => {
-                                        if (
-                                          await askConfirmation({
-                                            title: t("Remove account?"),
-                                            description: t(
-                                              "Removing {value0} stops mail checks. Full local archives remain; unarchived list entries are removed.",
-                                              { value0: a.email },
-                                            ),
-                                            action: t("Remove account"),
-                                            destructive: true,
-                                          })
-                                        )
-                                          void call("account_action", {
-                                            id: a.id,
-                                            remove: true,
-                                          })
-                                            .then(refresh)
-                                            .catch((e) =>
-                                              toast.error(String(e)),
-                                            );
-                                      }}
+                                      onClick={() => setRemovingAccount(a)}
                                     >
-                                      {t("Remove account, keep archives")}
+                                      {t("Remove account…")}
                                     </DropdownMenuItem>
                                   </DropdownMenuGroup>
                                 </DropdownMenuContent>
@@ -5580,6 +5562,13 @@ export default function App({
         </DialogContent>
       </Dialog>
       {confirmationDialog}
+      <RemoveAccountDialog
+        account={removingAccount}
+        onRemoved={() => {
+          setRemovingAccount(null);
+          void refresh();
+        }}
+      />
       <UpdateDialog updates={updates} blocked={!!draft} />
       {accountDrag &&
         typeof document !== "undefined" &&

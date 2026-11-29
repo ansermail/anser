@@ -64,4 +64,5 @@ strip = "none"
 strip = "none"
 
 [patch.crates-io]
+imap = { path = "vendor/imap" }
 imap-proto = { path = "vendor/imap-proto" }

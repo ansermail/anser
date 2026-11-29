@@ -32,6 +32,99 @@ mod tests {
         store.delete_local_archives(account, stop, count, &token)
     }
     #[test]
+    fn remove_account_defaults_to_keeping_full_archives() {
+        let (_temp, store, a) = seeded();
+        let result = store
+            .remove_account_with_archives(&a.id, false, 0, "")
+            .unwrap();
+        assert_eq!(result.deleted, 0);
+        assert!(store.account(&a.id).is_err());
+        assert_eq!(store.archive_deletion_preview("").unwrap().count, 1);
+        assert!(archive::read_raw(&store.root, &archive::digest(&raw())).is_ok());
+    }
+
+    #[test]
+    fn remove_account_can_delete_reviewed_archives_without_touching_shared_files() {
+        let (_temp, store, a) = seeded();
+        let mut b = a.clone();
+        b.id = "second".into();
+        b.email = "b@example.com".into();
+        store.save_account(&b).unwrap();
+        store.ingest(&b, "INBOX", "8:1", &raw(), false).unwrap();
+        let preview = store.archive_deletion_preview(&a.id).unwrap();
+        let hash = archive::digest(&raw());
+        let result = store
+            .remove_account_with_archives(&a.id, true, preview.count, &preview.review_token)
+            .unwrap();
+        assert_eq!(result.deleted, 1);
+        assert!(store.account(&a.id).is_err());
+        assert!(archive::read_raw(&store.root, &hash).is_ok());
+        assert_eq!(store.archive_deletion_preview(&b.id).unwrap().count, 1);
+        let second = store.archive_deletion_preview(&b.id).unwrap();
+        store
+            .remove_account_with_archives(&b.id, true, second.count, &second.review_token)
+            .unwrap();
+        assert!(archive::read_raw(&store.root, &hash).is_err());
+        assert_eq!(store.archive_deletion_preview("").unwrap().count, 0);
+    }
+
+    #[test]
+    fn remove_account_rejects_changed_scope_and_keeps_account_and_archives() {
+        let (_temp, store, a) = seeded();
+        let preview = store.archive_deletion_preview(&a.id).unwrap();
+        store
+            .db()
+            .unwrap()
+            .execute(
+                "UPDATE messages SET data=json_set(data,'$.size',json_extract(data,'$.size')+100)",
+                [],
+            )
+            .unwrap();
+        assert!(store
+            .remove_account_with_archives(&a.id, true, preview.count, &preview.review_token,)
+            .is_err());
+        assert!(store.account(&a.id).is_ok());
+        assert_eq!(store.archive_deletion_preview(&a.id).unwrap().count, 1);
+        assert!(archive::read_raw(&store.root, &archive::digest(&raw())).is_ok());
+    }
+
+    #[test]
+    fn remove_account_and_archive_deletion_roll_back_together() {
+        let (_temp, store, a) = seeded();
+        let preview = store.archive_deletion_preview(&a.id).unwrap();
+        let hash = archive::digest(&raw());
+        store
+            .db()
+            .unwrap()
+            .execute_batch(
+                "CREATE TRIGGER fail_account_remove BEFORE DELETE ON accounts BEGIN SELECT RAISE(ABORT,'test account removal failure'); END;",
+            )
+            .unwrap();
+        assert!(store
+            .remove_account_with_archives(&a.id, true, preview.count, &preview.review_token,)
+            .is_err());
+        assert!(store.account(&a.id).is_ok());
+        assert_eq!(store.archive_deletion_preview(&a.id).unwrap().count, 1);
+        assert!(archive::read_raw(&store.root, &hash).is_ok());
+        assert!(!store.root.join(".archive-deletion").exists());
+    }
+
+    #[test]
+    fn remove_account_with_no_archives_still_removes_the_account() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = account();
+        store.save_account(&a).unwrap();
+        let preview = store.archive_deletion_preview(&a.id).unwrap();
+        assert_eq!(preview.count, 0);
+        let result = store
+            .remove_account_with_archives(&a.id, true, preview.count, &preview.review_token)
+            .unwrap();
+        assert_eq!(result.deleted, 0);
+        assert!(store.account(&a.id).is_err());
+    }
+
+    #[test]
     fn changed_remote_availability_invalidates_review_even_with_same_count() {
         let (_temp, store, a) = seeded();
         let preview = store.archive_deletion_preview(&a.id).unwrap();
@@ -161,6 +254,15 @@ pub struct DeletionResult {
     pub freed_bytes: u64,
     pub cleanup_pending: bool,
 }
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountRemovalResult {
+    pub deleted: usize,
+    pub offline_removed: usize,
+    pub freed_bytes: u64,
+    pub cleanup_pending: bool,
+}
+
 fn valid_hash(hash: &str) -> bool {
     hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit())
 }
@@ -207,11 +309,45 @@ fn targets(db: &Connection, account: &str) -> Result<Vec<(Mail, bool)>> {
 fn review_token(mails: &[(Mail, bool)]) -> String {
     let mut scope: Vec<_> = mails
         .iter()
-        .map(|(m, online)| (&m.id, &m.hash, *online))
+        .map(|(m, online)| (&m.id, &m.hash, m.size, *online))
         .collect();
     scope.sort();
     crate::archive::digest(&serde_json::to_vec(&scope).expect("serializable archive scope"))
 }
+fn preview_in(db: &Connection, account: &str) -> Result<DeletionPreview> {
+    let mails = targets(db, account)?;
+    let mut account_names = std::collections::BTreeMap::new();
+    for account in crate::Store::accounts_in(db)? {
+        account_names.insert(account.id, account.name);
+    }
+    let mut scopes = BTreeMap::new();
+    let mut bytes = 0;
+    let mut offline_only = 0;
+    for (mail, online) in &mails {
+        bytes += mail.size;
+        offline_only += usize::from(!online);
+        let scope = scopes
+            .entry(mail.account_id.clone())
+            .or_insert_with(|| ArchiveScope {
+                account_id: mail.account_id.clone(),
+                name: account_names
+                    .get(&mail.account_id)
+                    .cloned()
+                    .unwrap_or_else(|| "已移除账号".into()),
+                email: mail.account_email.clone(),
+                count: 0,
+            });
+        scope.count += 1;
+    }
+    Ok(DeletionPreview {
+        count: mails.len(),
+        bytes,
+        offline_only,
+        review_token: review_token(&mails),
+        accounts: scopes.into_values().collect(),
+    })
+}
+
 impl Store {
     /// Permanently remove every mail in a local filing folder. The folder is a
     /// user-facing collection, so deleting it also removes records from local
@@ -347,33 +483,68 @@ impl Store {
     }
     pub fn archive_deletion_preview(&self, account: &str) -> Result<DeletionPreview> {
         let db = self.db()?;
-        let mails = targets(&db, account)?;
-        let accounts = self.accounts()?;
-        let mut scopes = BTreeMap::<String, ArchiveScope>::new();
-        let mut bytes = 0;
-        let mut offline_only = 0;
-        for (mail, online) in &mails {
-            bytes += mail.size;
-            offline_only += usize::from(!online);
-            let current = accounts.iter().find(|a| a.id == mail.account_id);
-            let scope = scopes
-                .entry(mail.account_id.clone())
-                .or_insert_with(|| ArchiveScope {
-                    account_id: mail.account_id.clone(),
-                    name: current
-                        .map(|a| a.name.clone())
-                        .unwrap_or_else(|| "已移除账号".into()),
-                    email: mail.account_email.clone(),
-                    count: 0,
-                });
-            scope.count += 1;
+        preview_in(&db, account)
+    }
+    /// Remove an account and optionally its reviewed local archives while the
+    /// archive write lock prevents background saves from repopulating the scope.
+    /// Server messages are never deleted.
+    pub fn remove_account_with_archives(
+        &self,
+        account: &str,
+        delete_archives: bool,
+        expected_count: usize,
+        expected_token: &str,
+    ) -> Result<AccountRemovalResult> {
+        if account.is_empty() {
+            return Err("账号不存在".into());
         }
-        Ok(DeletionPreview {
-            count: mails.len(),
-            bytes,
-            offline_only,
-            review_token: review_token(&mails),
-            accounts: scopes.into_values().collect(),
+        if !delete_archives {
+            self.remove_account(account)?;
+            return Ok(AccountRemovalResult {
+                deleted: 0,
+                offline_removed: 0,
+                freed_bytes: 0,
+                cleanup_pending: false,
+            });
+        }
+        let _archive = self.archive_gate.write().map_err(err)?;
+        let preview = {
+            let db = self.db()?;
+            preview_in(&db, account)?
+        };
+        if preview.count != expected_count || preview.review_token != expected_token {
+            return Err("存档范围已变化，请重新查看删除范围后确认".into());
+        }
+        let result = if preview.count == 0 {
+            let mut db = self.db()?;
+            let tx = db
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(err)?;
+            Store::remove_account_in(&tx, account, true)?;
+            tx.commit().map_err(err)?;
+            DeletionResult {
+                deleted: 0,
+                offline_removed: 0,
+                freed_bytes: 0,
+                cleanup_pending: false,
+            }
+        } else {
+            if let Err(error) = crate::read_cache::remove_account(self, account) {
+                let _ = self.log(&format!("移除账号前的阅读缓存清理未完成：{error}"));
+            }
+            self.delete_local_archives_unlocked(
+                account,
+                false,
+                expected_count,
+                expected_token,
+                Some(account),
+            )?
+        };
+        Ok(AccountRemovalResult {
+            deleted: result.deleted,
+            offline_removed: result.offline_removed,
+            freed_bytes: result.freed_bytes,
+            cleanup_pending: result.cleanup_pending,
         })
     }
     pub fn delete_local_archives(
@@ -385,6 +556,22 @@ impl Store {
     ) -> Result<DeletionResult> {
         let _archive = self.archive_gate.write().map_err(err)?;
         self.recover_archive_deletion()?;
+        self.delete_local_archives_unlocked(
+            account,
+            stop_saving,
+            expected_count,
+            expected_token,
+            None,
+        )
+    }
+    fn delete_local_archives_unlocked(
+        &self,
+        account: &str,
+        stop_saving: bool,
+        expected_count: usize,
+        expected_token: &str,
+        remove_account: Option<&str>,
+    ) -> Result<DeletionResult> {
         let tier_reader = crate::archive_tier::Reader::load(&self.root)?;
         let mut db = self.db()?;
         let tx = db
@@ -475,6 +662,9 @@ impl Store {
                 ],
             )
             .map_err(err)?;
+            if let Some(id) = remove_account {
+                Store::remove_account_in(&tx, id, true)?;
+            }
             tx.commit().map_err(err)?;
             Ok(bytes)
         })();

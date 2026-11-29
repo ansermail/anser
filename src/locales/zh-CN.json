@@ -1882,6 +1882,7 @@
   "{value0} (awaiting complete-message verification)": "{value0}（等待完整邮件核对）",
   "The end date must be on or after the start date.": "结束日期不能早于开始日期。",
   "Enter server ports from 1 to 65535.": "请输入 1 到 65535 之间的服务器端口。",
+  "Encryption must match the server port.": "加密方式与服务器端口不匹配：TLS 使用 993/465（POP3 为 995），STARTTLS 使用 143/587（POP3 为 110）。",
   "Interface language and translation language are set separately.": "界面语言与邮件翻译语言可分别设置。",
   "Default storage": "默认保存方式",
   "Edit settings": "编辑设置",
@@ -2103,5 +2104,14 @@
   "AI features": "AI 功能",
   "Use AI for translation, summaries, writing assistance and work reports.": "允许使用 AI 翻译、摘要、写信助手与工作报告。",
   "Could not save the AI preference.": "无法保存 AI 偏好。",
-  "AI features are turned off.": "AI 功能已关闭。"
+  "AI features are turned off.": "AI 功能已关闭。",
+  "Remove account…": "移除账号…",
+  "Also delete this account's local archives": "同时删除该账号的本地存档",
+  "Server messages are not deleted. {value0} messages without an available server source will be permanently removed.": "不会删除服务器邮件。{value0} 封没有可用服务器来源的邮件将永久移除。",
+  "I confirm removal and deletion of the reviewed local archives": "我确认移除账号并删除已核对的本地存档",
+  "I confirm removal of this account": "我确认移除此账号",
+  "Removing…": "正在移除…",
+  "Removed {value0} and deleted {value1} local archives": "已移除 {value0}，并删除 {value1} 份本地存档",
+  "Removed {value0}; local archives were kept": "已移除 {value0}，本地存档已保留",
+  "{value0} local archives · {value1}": "{value0} 份本地存档 · {value1}"
 }

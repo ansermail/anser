@@ -98,6 +98,50 @@ export function makeAccount(provider = "custom"): Account {
     error: null,
   };
 }
+export function tlsForServerPort(
+  kind: "incoming" | "smtp",
+  port: number,
+  current: "tls" | "starttls",
+): "tls" | "starttls" {
+  if (kind === "incoming") {
+    if (port === 993 || port === 995) return "tls";
+    if (port === 143 || port === 110) return "starttls";
+  } else {
+    if (port === 465) return "tls";
+    if (port === 587) return "starttls";
+  }
+  return current;
+}
+
+export function portForServerEncryption(
+  kind: "incoming" | "smtp",
+  tls: "tls" | "starttls",
+  currentPort: number,
+): number {
+  if (kind === "smtp") {
+    return currentPort === 465 || currentPort === 587
+      ? tls === "tls"
+        ? 465
+        : 587
+      : currentPort;
+  }
+  if (currentPort === 993 || currentPort === 143) {
+    return tls === "tls" ? 993 : 143;
+  }
+  if (currentPort === 995 || currentPort === 110) {
+    return tls === "tls" ? 995 : 110;
+  }
+  return currentPort;
+}
+
+export function serverEncryptionMatchesPort(
+  kind: "incoming" | "smtp",
+  port: number,
+  tls: "tls" | "starttls",
+): boolean {
+  return tlsForServerPort(kind, port, tls) === tls;
+}
+
 export function senderName(sender: string) {
   return (
     sender

@@ -977,14 +977,27 @@ pub(crate) fn is_sync_stopped(store: &Store, account: &Account, result: &Result<
     })
 }
 #[tauri::command]
-async fn account_action(state: tauri::State<'_, AppState>, id: String, remove: bool) -> Result<()> {
+async fn account_action(
+    state: tauri::State<'_, AppState>,
+    id: String,
+    remove: bool,
+    delete_archives: Option<bool>,
+    expected_count: Option<usize>,
+    expected_token: Option<String>,
+) -> Result<archive_deletion::AccountRemovalResult> {
     let store = state.store.clone();
     let gate = state.gate.clone();
     let send_gate = state.send_gate.clone();
     let realtime = state.realtime.clone();
     tauri::async_runtime::spawn_blocking(move || {
         if !remove {
-            return set_account_enabled(&store, &realtime, &id).map(|_| ());
+            set_account_enabled(&store, &realtime, &id)?;
+            return Ok(archive_deletion::AccountRemovalResult {
+                deleted: 0,
+                offline_removed: 0,
+                freed_bytes: 0,
+                cleanup_pending: false,
+            });
         }
         let _guard = gate.try_lock().map_err(|_| "正在处理邮件，请稍后重试")?;
         let inbox_gate = sync_control::folder_gate(&store.root, &id, "INBOX")?;
@@ -994,14 +1007,37 @@ async fn account_action(state: tauri::State<'_, AppState>, id: String, remove: b
         let _sending = send_gate
             .try_lock()
             .map_err(|_| "正在发送邮件，请稍后修改账号")?;
+        let delete_archives = delete_archives.unwrap_or(false);
+        let expected_count = expected_count.unwrap_or(0);
+        let expected_token = expected_token.unwrap_or_default();
+        if delete_archives && expected_token.is_empty() {
+            return Err("删除存档前请重新查看范围并确认".into());
+        }
+        // Preview the filesystem scope before removing credentials. A missing
+        // external archive disk or corrupt hash must leave the account intact.
+        if delete_archives {
+            let preview = store.archive_deletion_preview(&id)?;
+            if preview.count != expected_count || preview.review_token != expected_token {
+                return Err("存档范围已变化，请重新查看删除范围后确认".into());
+            }
+            if preview.count > 0 {
+                crate::archive_tier::Reader::load(&store.root)?;
+            }
+        }
         let previous = auth::remove(&id)?;
-        if let Err(error) = store.remove_account(&id) {
+        let result = store.remove_account_with_archives(
+            &id,
+            delete_archives,
+            expected_count,
+            &expected_token,
+        );
+        if let Err(error) = result {
             auth::restore(&id, previous)
                 .map_err(|_| "移除账号失败，凭据恢复也失败；原账号保留，请重新连接")?;
             return Err(error);
         }
         realtime.restart_account(&id);
-        Ok(())
+        result
     })
     .await
     .map_err(err)?

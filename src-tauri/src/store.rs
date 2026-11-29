@@ -230,6 +230,14 @@ impl Store {
         rows.map(|r| serde_json::from_str(&r.map_err(err)?).map_err(err))
             .collect()
     }
+    pub(crate) fn accounts_in(db: &Connection) -> Result<Vec<Account>> {
+        let mut q = db
+            .prepare("SELECT data FROM accounts ORDER BY position, rowid")
+            .map_err(err)?;
+        let rows = q.query_map([], |r| r.get::<_, String>(0)).map_err(err)?;
+        rows.map(|r| serde_json::from_str(&r.map_err(err)?).map_err(err))
+            .collect()
+    }
     pub fn account(&self, id: &str) -> Result<Account> {
         crate::remote::ReceiveLookup::new(self)?.account(id)
     }
@@ -438,30 +446,42 @@ impl Store {
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(err)?;
-        tx.execute(
+        Self::remove_account_in(&tx, id, false)?;
+        tx.commit().map_err(err)?;
+        self.log("已移除账号，所有本地存档均已保留")
+    }
+    pub(crate) fn remove_account_in(
+        db: &Connection,
+        id: &str,
+        archives_deleted: bool,
+    ) -> Result<()> {
+        db.execute(
             "DELETE FROM messages WHERE account_id=?1 AND json_extract(data,'$.savedLocally')=0",
             [id],
         )
         .map_err(err)?;
-        tx.execute("DELETE FROM folder_health WHERE account_id=?1", [id])
+        db.execute("DELETE FROM folder_health WHERE account_id=?1", [id])
             .map_err(err)?;
-        tx.execute("DELETE FROM folder_mappings WHERE account_id=?1", [id])
+        db.execute("DELETE FROM folder_mappings WHERE account_id=?1", [id])
             .map_err(err)?;
-        tx.execute("DELETE FROM remote_folders WHERE account_id=?1", [id])
+        db.execute("DELETE FROM remote_folders WHERE account_id=?1", [id])
             .map_err(err)?;
-        tx.execute("DELETE FROM folder_retention WHERE account_id=?1", [id])
+        db.execute("DELETE FROM folder_retention WHERE account_id=?1", [id])
             .map_err(err)?;
-        tx.execute("DELETE FROM sync_failures WHERE account_id=?1", [id])
+        db.execute("DELETE FROM sync_failures WHERE account_id=?1", [id])
             .map_err(err)?;
-        tx.execute("UPDATE archive_jobs SET status='cancelled',revision=revision+1,error='账号已移除，本地存档保留' WHERE json_extract(data,'$.accountId')=?1 AND status!='completed'",[id]).map_err(err)?;
-        crate::rule_runs::cancel_account_in(&tx, id)?;
-        tx.execute("UPDATE eml_import_jobs SET status='cancelled',revision=revision+1,error='accountRemoved' WHERE account_id=?1 AND status IN ('prepared','queued','running')",[id]).map_err(err)?;
-        tx.execute("UPDATE eml_import_items SET path='',fingerprint='' WHERE job_id IN (SELECT id FROM eml_import_jobs WHERE account_id=?1)",[id]).map_err(err)?;
-        tx.execute("UPDATE server_operations SET status='blocked',revision=revision+1,error='账号已移除，本地存档保留' WHERE account_id=?1 AND status NOT IN ('completed','dismissed')", [id]).map_err(err)?;
-        tx.execute("DELETE FROM accounts WHERE id=?1", [id])
+        db.execute(
+            "UPDATE archive_jobs SET status='cancelled',revision=revision+1,error=CASE WHEN ?2 THEN '账号已移除，本地存档已按确认范围清理' ELSE '账号已移除，本地存档保留' END WHERE json_extract(data,'$.accountId')=?1 AND status!='completed'",
+            rusqlite::params![id, archives_deleted],
+        )
+        .map_err(err)?;
+        crate::rule_runs::cancel_account_in(db, id)?;
+        db.execute("UPDATE eml_import_jobs SET status='cancelled',revision=revision+1,error='accountRemoved' WHERE account_id=?1 AND status IN ('prepared','queued','running')",[id]).map_err(err)?;
+        db.execute("UPDATE eml_import_items SET path='',fingerprint='' WHERE job_id IN (SELECT id FROM eml_import_jobs WHERE account_id=?1)",[id]).map_err(err)?;
+        db.execute("UPDATE server_operations SET status='blocked',revision=revision+1,error='账号已移除' WHERE account_id=?1 AND status NOT IN ('completed','dismissed')", [id]).map_err(err)?;
+        db.execute("DELETE FROM accounts WHERE id=?1", [id])
             .map_err(err)?;
-        tx.commit().map_err(err)?;
-        self.log("已移除账号，所有本地存档均已保留")
+        Ok(())
     }
     pub fn rules(&self) -> Result<Vec<Rule>> {
         let db = self.db()?;

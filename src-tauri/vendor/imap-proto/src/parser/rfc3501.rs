@@ -286,6 +286,27 @@ named!(mailbox_data_status<Response>, do_parse!(
     }))
 ));
 
+// RFC 8471: ID response = "*" SP "ID" SP "(" string *(" " string) ")"
+// Server values may be atoms or quoted strings; NIL is accepted as an empty value.
+named!(id_value<&str>, alt!(
+    map!(nil, |_| "") |
+    astring_utf8
+));
+
+named!(mailbox_data_id<Response>, do_parse!(
+    tag_no_case!("ID ") >>
+    values: alt!(
+        map!(tag!("NIL"), |_| Vec::new()) |
+        parenthesized_list!(do_parse!(
+            key: id_value >>
+            tag!(" ") >>
+            value: id_value >>
+            (key, value)
+        ))
+    ) >>
+    (Response::MailboxData(MailboxDatum::Id { values }))
+));
+
 named!(mailbox_data_recent<Response>, do_parse!(
     num: number >>
     tag_no_case!(" RECENT") >>
@@ -299,7 +320,8 @@ named!(mailbox_data<Response>, alt!(
     mailbox_data_lsub |
     mailbox_data_status |
     mailbox_data_recent |
-    mailbox_data_search
+    mailbox_data_search |
+    mailbox_data_id
 ));
 
 // An address structure is a parenthesized list that describes an
@@ -546,6 +568,29 @@ mod tests {
         match parse_response(b"* 2222222222222222222222222222222222222222222C\r\n") {
             Err(_) => {},
             _ => panic!("error required for integer overflow"),
+        }
+    }
+
+    #[test]
+    fn test_imap_id_response() {
+        let response = b"* ID (\"name\" \"Coremail Imap\" \"vendor\" \"Mailtech\" \"TransID\" \"fixture\")\r\n";
+        match parse_response(response).unwrap() {
+            (rest, Response::MailboxData(MailboxDatum::Id { values })) => {
+                assert!(rest.is_empty());
+                assert_eq!(values, vec![
+                    ("name", "Coremail Imap"),
+                    ("vendor", "Mailtech"),
+                    ("TransID", "fixture"),
+                ]);
+            }
+            other => panic!("unexpected response {:?}", other),
+        }
+        match parse_response(b"* ID NIL\r\n").unwrap() {
+            (rest, Response::MailboxData(MailboxDatum::Id { values })) => {
+                assert!(rest.is_empty());
+                assert!(values.is_empty());
+            }
+            other => panic!("unexpected response {:?}", other),
         }
     }
 

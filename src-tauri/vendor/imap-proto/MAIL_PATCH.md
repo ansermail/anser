@@ -25,3 +25,13 @@ This avoids the newer Rust non-local macro future-compatibility warning without
 allowing or disabling the lint. Explicit borrowed lifetimes were added to return
 types, and the unused PrivateShared payload was removed without changing parser
 stages. Run both imap-proto's own tests and the application's protocol regressions.
+
+
+## RFC 8471 ID response compatibility
+
+NetEase Coremail answers the ID command with an untagged `* ID (...)` response.
+Upstream only recognized RFC 5464 METADATA responses and rejected the complete
+ID exchange before its tagged completion. Parse the ID field list as key/value
+strings (including `NIL` as an empty value) and expose it as
+`MailboxDatum::Id`. Literal lengths, tagged completions and other response
+framing remain strict.

@@ -1882,6 +1882,7 @@
   "{value0} (awaiting complete-message verification)": "{value0} (awaiting complete-message verification)",
   "The end date must be on or after the start date.": "The end date must be on or after the start date.",
   "Enter server ports from 1 to 65535.": "Enter server ports from 1 to 65535.",
+  "Encryption must match the server port.": "Encryption must match the server port: TLS uses 993/465 (POP3: 995); STARTTLS uses 143/587 (POP3: 110).",
   "Interface language and translation language are set separately.": "Interface language and translation language are set separately.",
   "Default storage": "Default storage",
   "Edit settings": "Edit settings",
@@ -2103,5 +2104,14 @@
   "AI features": "AI features",
   "Use AI for translation, summaries, writing assistance and work reports.": "Use AI for translation, summaries, writing assistance and work reports.",
   "Could not save the AI preference.": "Could not save the AI preference.",
-  "AI features are turned off.": "AI features are turned off."
+  "AI features are turned off.": "AI features are turned off.",
+  "Remove account…": "Remove account…",
+  "Also delete this account's local archives": "Also delete this account's local archives",
+  "Server messages are not deleted. {value0} messages without an available server source will be permanently removed.": "Server messages are not deleted. {value0} messages without an available server source will be permanently removed.",
+  "I confirm removal and deletion of the reviewed local archives": "I confirm removal and deletion of the reviewed local archives",
+  "I confirm removal of this account": "I confirm removal of this account",
+  "Removing…": "Removing…",
+  "Removed {value0} and deleted {value1} local archives": "Removed {value0} and deleted {value1} local archives",
+  "Removed {value0}; local archives were kept": "Removed {value0}; local archives were kept",
+  "{value0} local archives · {value1}": "{value0} local archives · {value1}"
 }

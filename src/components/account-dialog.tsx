@@ -27,7 +27,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { call, native, isDemo } from "@/lib/api";
 import { Channel } from "@tauri-apps/api/core";
-import { makeAccount, providers } from "@/lib/providers";
+import {
+  makeAccount,
+  portForServerEncryption,
+  providers,
+  tlsForServerPort,
+  serverEncryptionMatchesPort,
+} from "@/lib/providers";
 import type { Account } from "@/lib/types";
 import { toast } from "sonner";
 import { AccountEmailField } from "./account-email-field";
@@ -86,6 +92,18 @@ export function AccountDialog({
     ) {
       setAdvanced(true);
       setError(t("Enter server ports from 1 to 65535."));
+      return;
+    }
+    if (
+      !serverEncryptionMatchesPort(
+        "incoming",
+        account.incomingPort,
+        account.incomingTls,
+      ) ||
+      !serverEncryptionMatchesPort("smtp", account.smtpPort, account.smtpTls)
+    ) {
+      setAdvanced(true);
+      setError(t("Encryption must match the server port."));
       return;
     }
     setBusy(true);
@@ -635,7 +653,13 @@ function ServerFields({
           max={65535}
           required
           value={account[port] || ""}
-          onChange={(e) => update({ [port]: Number(e.target.value) })}
+          onChange={(e) => {
+            const nextPort = Number(e.target.value);
+            update({
+              [port]: nextPort,
+              [tls]: tlsForServerPort(kind, nextPort, account[tls]),
+            });
+          }}
         />
       </div>
       <div className="field">
@@ -643,7 +667,16 @@ function ServerFields({
         <SelectField
           id={encryptionId}
           value={account[tls]}
-          onValueChange={(value) => update({ [tls]: value })}
+          onValueChange={(value) =>
+            update({
+              [tls]: value,
+              [port]: portForServerEncryption(
+                kind,
+                value as Account[typeof tls],
+                account[port],
+              ),
+            })
+          }
         >
           <SelectOption value="tls">TLS</SelectOption>
           <SelectOption value="starttls">STARTTLS</SelectOption>

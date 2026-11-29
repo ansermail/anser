@@ -68,15 +68,37 @@ impl Account {
         if !["password", "oauth"].contains(&self.auth.as_str()) {
             return Err("认证方式无效".into());
         }
-        for (host, port, tls) in [
-            (&self.incoming_host, self.incoming_port, &self.incoming_tls),
-            (&self.smtp_host, self.smtp_port, &self.smtp_tls),
+        for (kind, host, port, tls) in [
+            (
+                if self.protocol == "imap" {
+                    Some((993, 143))
+                } else {
+                    Some((995, 110))
+                },
+                &self.incoming_host,
+                self.incoming_port,
+                &self.incoming_tls,
+            ),
+            (
+                Some((465, 587)),
+                &self.smtp_host,
+                self.smtp_port,
+                &self.smtp_tls,
+            ),
         ] {
             if host.is_empty() || host.contains(['\r', '\n', '/', ' ', '\t']) || port == 0 {
                 return Err("请检查服务器地址与端口".into());
             }
             if !["tls", "starttls"].contains(&tls.as_str()) {
                 return Err("请选择 TLS 或 STARTTLS 加密".into());
+            }
+            let (implicit_tls_port, explicit_tls_port) = kind.unwrap_or((0, 0));
+            if (implicit_tls_port == port && tls != "tls")
+                || (explicit_tls_port == port && tls != "starttls")
+            {
+                return Err(
+                    "加密方式与服务器端口不匹配：TLS 使用 993/465（POP3 为 995），STARTTLS 使用 143/587（POP3 为 110）".into(),
+                );
             }
         }
         if self.username.is_empty()
@@ -532,4 +554,82 @@ pub enum FolderRole {
     All,
     Flagged,
     Important,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn account() -> Account {
+        Account {
+            id: "fixture".into(),
+            name: "Fixture".into(),
+            email: "fixture@example.com".into(),
+            provider: "custom".into(),
+            protocol: "imap".into(),
+            incoming_host: "imap.example.com".into(),
+            incoming_port: 993,
+            incoming_tls: "tls".into(),
+            smtp_host: "smtp.example.com".into(),
+            smtp_port: 465,
+            smtp_tls: "tls".into(),
+            username: "fixture@example.com".into(),
+            smtp_username: String::new(),
+            auth: "password".into(),
+            oauth_client_id: String::new(),
+            enabled: true,
+            save_locally: true,
+            server_retention_days: None,
+            last_sync: None,
+            error: None,
+        }
+    }
+
+    #[test]
+    fn standard_ports_require_the_matching_encryption_mode() {
+        let valid = account();
+        assert!(valid.validate().is_ok());
+
+        let mut invalid = valid.clone();
+        invalid.incoming_tls = "starttls".into();
+        assert!(invalid
+            .validate()
+            .unwrap_err()
+            .contains("加密方式与服务器端口不匹配"));
+
+        let mut valid_starttls = invalid;
+        valid_starttls.incoming_port = 143;
+        assert!(valid_starttls.validate().is_ok());
+
+        let mut invalid_smtp = valid.clone();
+        invalid_smtp.smtp_tls = "starttls".into();
+        assert!(invalid_smtp
+            .validate()
+            .unwrap_err()
+            .contains("加密方式与服务器端口不匹配"));
+        invalid_smtp.smtp_port = 587;
+        assert!(invalid_smtp.validate().is_ok());
+    }
+
+    #[test]
+    fn pop3_standard_ports_and_custom_server_ports_remain_supported() {
+        let mut pop = account();
+        pop.protocol = "pop3".into();
+        pop.incoming_port = 995;
+        assert!(pop.validate().is_ok());
+        pop.incoming_tls = "starttls".into();
+        assert!(pop
+            .validate()
+            .unwrap_err()
+            .contains("加密方式与服务器端口不匹配"));
+        pop.incoming_port = 110;
+        assert!(pop.validate().is_ok());
+
+        let mut custom = account();
+        custom.incoming_port = 1143;
+        custom.incoming_tls = "starttls".into();
+        custom.smtp_port = 2525;
+        custom.smtp_tls = "starttls".into();
+        assert!(custom.validate().is_ok());
+    }
 }

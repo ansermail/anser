@@ -825,9 +825,52 @@ export async function call<T = void>(
         break;
       }
       case "account_action":
-        if (args.remove)
-          demo.accounts = demo.accounts.filter((a) => a.id !== args.id);
-        else {
+        if (args.remove) {
+          const accountId = String(args.id);
+          const deleteArchives = args.deleteArchives === true;
+          if (deleteArchives) {
+            const mails = demo.messages.filter(
+              (m) => m.accountId === accountId && m.savedLocally !== false,
+            );
+            const token = JSON.stringify(
+              mails
+                .map((m) => [
+                  m.id,
+                  m.hash,
+                  !demo!.accounts.some((a) => a.id === m.accountId) ||
+                    m.sourceFolder === "Sent",
+                ])
+                .sort(),
+            );
+            if (
+              mails.length !== args.expectedCount ||
+              token !== args.expectedToken
+            )
+              throw new Error(
+                t(
+                  "Archive scope changed. Review it again before confirming deletion.",
+                ),
+              );
+            const deleted = mails.length;
+            demo.messages = demo.messages.filter(
+              (m) => m.accountId !== accountId,
+            );
+            result = {
+              deleted,
+              offlineRemoved: deleted,
+              freedBytes: 0,
+              cleanupPending: false,
+            };
+          } else {
+            result = {
+              deleted: 0,
+              offlineRemoved: 0,
+              freedBytes: 0,
+              cleanupPending: false,
+            };
+          }
+          demo.accounts = demo.accounts.filter((a) => a.id !== accountId);
+        } else {
           const a = demo.accounts.find((a) => a.id === args.id);
           if (a) a.enabled = !a.enabled;
         }

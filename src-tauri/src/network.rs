@@ -24,6 +24,15 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
+fn imap_error(error: imap::error::Error) -> String {
+    match error {
+        imap::error::Error::Parse(imap::error::ParseError::Unexpected(_)) => {
+            "IMAP 服务器返回了与当前命令不匹配的回执，连接已丢弃；请重试，若仍失败请检查代理或服务器兼容性".into()
+        }
+        other => other.to_string(),
+    }
+}
+
 fn socket(host: &str, port: u16) -> Result<TcpStream> {
     let route = crate::proxy::route(host, port)
         .map_err(|e| format!("建立代理路由失败（{host}:{port}）：{e}"))?;
@@ -175,7 +184,7 @@ fn imap_session_using<T: std::io::Read + Write>(
                     token: s.access_token.clone(),
                 },
             )
-            .map_err(|(e, _)| format!("IMAP 授权失败：{e}"))
+            .map_err(|(e, _)| format!("IMAP 授权失败：{}", imap_error(e)))
     } else {
         client.login(&a.username, &s.password).map_err(|(e, _)| {
             let exmail = a.provider == "exmail"
@@ -186,19 +195,30 @@ fn imap_session_using<T: std::io::Read + Write>(
                     "IMAP 登录失败：{e}（请确认已开启 IMAP/SMTP 服务并使用客户端专用密码/授权码；海外企业邮可尝试 hwimap.exmail.qq.com / hwsmtp.exmail.qq.com）"
                 )
             } else {
-                format!("IMAP 登录失败：{e}")
+                format!("IMAP 登录失败：{}", imap_error(e))
             }
         })
     }?;
-    if a.provider == "netease" || a.provider == "neteaseWork" {
-        let _ = session.run_command_and_check_ok(concat!(
-            "ID (\"name\" \"Anser\" \"version\" \"",
-            env!("CARGO_PKG_VERSION"),
-            "\")"
-        ));
+    if (a.provider == "netease" || a.provider == "neteaseWork")
+        && session
+            .capabilities()
+            .map_err(|error| format!("查询 IMAP ID 能力失败：{}", imap_error(error)))?
+            .iter()
+            .any(|cap| matches!(cap, imap_proto::types::Capability::Atom(name) if name.eq_ignore_ascii_case("ID")))
+    {
+        session
+            .run_command_and_check_ok(concat!(
+                "ID (\"name\" \"Anser\" \"version\" \"",
+                env!("CARGO_PKG_VERSION"),
+                "\")"
+            ))
+            .map_err(|error| {
+                format!("网易邮箱 IMAP 客户端识别失败：{}", imap_error(error))
+            })?;
     }
     Ok(session)
 }
+
 fn imap_session(a: &Account, s: &Secret) -> Result<imap::Session<TlsStream<TcpStream>>> {
     imap_session_using(a, s, None, |stream| stream)
 }
@@ -2477,6 +2497,61 @@ mod tests {
         fn flush(&mut self) -> std::io::Result<()> {
             Ok(())
         }
+    }
+
+    #[test]
+    fn netease_id_response_keeps_the_session_ready_for_mailbox_access() {
+        let commands = Arc::new(Mutex::new(Vec::new()));
+        let stream = ImapTranscript {
+            responses: Cursor::new(
+                b"a1 OK Login\r\n* CAPABILITY IMAP4rev1 ID\r\na1 OK Caps\r\n* ID (\"name\" \"Coremail Imap\" \"vendor\" \"Mailtech\")\r\na2 OK ID completed\r\n* 16 EXISTS\r\n* OK [UIDVALIDITY 7] UIDs valid\r\na3 OK [READ-ONLY] Opened\r\n"
+                    .to_vec(),
+            ),
+            commands: commands.clone(),
+        };
+        let mut session = {
+            let mut client = imap::Client::new(stream);
+            client.read_greeting().unwrap();
+            client.login("fixture", "fixture-only").unwrap()
+        };
+        session
+            .run_command_and_check_ok("ID (\"name\" \"Anser\" \"version\" \"0.1.50\")")
+            .unwrap();
+        let response = session
+            .run_command_and_read_response("EXAMINE \"INBOX\"")
+            .unwrap();
+        assert!(String::from_utf8_lossy(&response).contains("16 EXISTS"));
+        let written = String::from_utf8_lossy(&commands.lock().unwrap()).into_owned();
+        assert!(written.contains("a2 ID "));
+        assert!(written.contains("a3 EXAMINE "));
+        assert!(!written.contains("a4 "));
+    }
+
+    #[test]
+    fn unexpected_tagged_completion_returns_an_error_without_reusing_the_stream() {
+        let commands = Arc::new(Mutex::new(Vec::new()));
+        let stream = ImapTranscript {
+            responses: Cursor::new(
+                b"a1 OK Login\r\n* CAPABILITY IMAP4rev1\r\na1 OK Caps\r\na3 NO Unexpected prior completion\r\na4 OK Must not be consumed\r\n"
+                    .to_vec(),
+            ),
+            commands: commands.clone(),
+        };
+        let mut client = imap::Client::new(stream);
+        client.read_greeting().unwrap();
+        let mut session = client.login("fixture", "fixture-only").unwrap();
+        let error = session.run_command_and_check_ok("NOOP").unwrap_err();
+        assert!(matches!(
+            error,
+            imap::error::Error::Parse(imap::error::ParseError::Unexpected(_))
+        ));
+        assert_eq!(
+            imap_error(error),
+            "IMAP 服务器返回了与当前命令不匹配的回执，连接已丢弃；请重试，若仍失败请检查代理或服务器兼容性"
+        );
+        let written = String::from_utf8_lossy(&commands.lock().unwrap()).into_owned();
+        assert_eq!(written.matches(" NOOP\r\n").count(), 1);
+        assert!(!written.contains("a4"));
     }
 
     fn flag_round(
