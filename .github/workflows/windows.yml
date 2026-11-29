@@ -1,7 +1,7 @@
 name: Windows validation
 on:
   push:
-    branches: [main, codex/windows-support]
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -48,7 +48,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          key: windows-x64
+          shared-key: release-rust-x86_64-pc-windows-msvc
+          key: validation
           cache-on-failure: true
       - run: pnpm install --frozen-lockfile
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check

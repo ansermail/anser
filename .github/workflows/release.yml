@@ -10,44 +10,50 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       build_required: ${{ steps.release.outputs.build_required }}
+      validation: ${{ steps.validations.outputs.validation }}
     steps:
       - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-          cache: pnpm
-      - id: release
-        name: Skip versions already published
+      - name: Reuse successful validations for this exact source
+        id: validations
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-validation.mjs check
+      - name: Skip versions already published
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node scripts/release-draft.mjs check
-      - uses: dtolnay/rust-toolchain@1.91.1
-        with:
-          components: rustfmt
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-      - run: pnpm install --frozen-lockfile
-      - run: node scripts/release-assets.mjs verify
-      - run: pnpm format:check && cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-      - name: Frontend tests
-        run: pnpm test:ci
-      - name: Desktop script tests
-        run: pnpm test:desktop
-      - name: Production frontend build
-        run: pnpm build
-      - name: Rust tests
-        run: pnpm test:rust
-      - name: IMAP parser tests
-        run: cargo test --manifest-path src-tauri/vendor/imap-proto/Cargo.toml
-  build:
+  validations:
     needs: check
     if: needs.check.outputs.build_required == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      validated_source: ${{ steps.record.outputs.validated_source }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Bind reusable validations to every release build
+        id: record
+        env:
+          VALIDATION_RECORDS: ${{ toJSON(needs.check.outputs.validation) }}
+        run: |
+          node -e "const fs = require('node:fs'); const path = require('node:path'); fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'anser-source-validations.json'), JSON.stringify(JSON.parse(process.env.VALIDATION_RECORDS)))"
+          node scripts/release-validation.mjs record
+  build:
+    needs: validations
+    if: needs.validations.outputs.validated_source == github.sha
     runs-on: macos-15
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -65,8 +71,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          key: release-${{ matrix.target }}
-      - run: pnpm install --frozen-lockfile
+          shared-key: release-rust-${{ matrix.target }}
+          cache-on-failure: true
       - name: Require updater signing key
         env:
           SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -86,7 +92,7 @@ jobs:
           ANSER_CODESIGN_P12_PASSWORD: ${{ secrets.ANSER_CODESIGN_P12_PASSWORD }}
         run: node scripts/mac-ci-signing.mjs import
       - name: Build signed update and first-install DMG
-        uses: tauri-apps/tauri-action@944946e3e4cac6603d1fe8f514171e9ecd3c78aa # v1
+        uses: tauri-apps/tauri-action@944946e3e4cac6603d1fe8f514171e9ecd3c78aa
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
@@ -118,8 +124,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   build-windows:
-    needs: check
-    if: needs.check.outputs.build_required == 'true'
+    needs: validations
+    if: needs.validations.outputs.validated_source == github.sha
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -135,11 +141,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          key: release-windows-x64
+          shared-key: release-rust-x86_64-pc-windows-msvc
           cache-on-failure: true
-      - run: pnpm install --frozen-lockfile
-      - name: Windows native regression tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Require signing and desktop OAuth configuration
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

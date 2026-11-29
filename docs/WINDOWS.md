@@ -45,7 +45,9 @@ node scripts/windows-build.mjs
 - **源码换行与 CI 脚本**：仓库源文件统一使用 LF（由 `.gitattributes` 固定），避免 Windows checkout 的自动 CRLF 转换引起全项目格式检查误报；Windows CI 脚本统一使用 PowerShell 7（`pwsh`）读取 UTF-8，不依赖 Windows PowerShell 5 的本地代码页。
 - **Windows CI 与托盘验收**：Windows CI 须实测 GUI 子系统、主/外部窗口无原生菜单、点击三类自定义顶栏按钮、最小化隐藏及真实托盘点击恢复。托盘验收同时兼容 UI Automation 与 MSAA：部分 Windows Server runner 仅暴露任务栏 Pane、不暴露图标子节点，不能将定位失败判为托盘未创建；须通过 MSAA 读取真实图标名称与边界后实际点击并检查主窗口恢复，不以直接调用窗口恢复代替。编译、安装包、启动冒烟与真实桌面验收分别记录。
 
-Windows validation 执行格式、前端与脚本测试、生产构建、Rust 与 IMAP 测试，然后安装 NSIS 包。原生冒烟检查 WebView2 首屏、外部虚构 EML 正文、正文外链实际点击、通知协议注册及默认关联未被改写；完成后卸载隔离测试应用。它不连接真实邮箱。
+Windows validation 执行格式、前端与脚本测试、生产构建、Rust 与 IMAP 测试，然后安装 NSIS 包。原生冒烟检查 WebView2 首屏、外部虚构 EML 正文、正文外链实际点击、通知协议注册及默认关联未被改写；完成后卸载隔离测试应用。它不连接真实邮箱。自动触发仅覆盖 `main` 与 Pull Request，不再监听已废弃的 `codex/windows-support` 分支。
+
+Release desktop 在推送版本标签前要求同一提交 SHA 的 Checks 与 Windows validation 全部成功，通过 `scripts/release-validation.mjs` 精确匹配工作流文件、名称、提交和最新运行结果；验证缺失、排队或失败即阻断。门禁通过后 macOS 两架构与 Windows x64 并行构建，不再重复执行前端、Rust 与 IMAP 全量回归。Windows 验证和正式发布共享按平台区分的 Rust 构建缓存；验证缓存使用独立后缀，避免两种构建互相覆盖。正式 Windows 安装包仍执行安装与原生冒烟，正式包和验证包分别记录。
 
 Release desktop 将 macOS 两架构与 Windows x64 一并收齐后才生成草稿。新版本共九项资源：两组 Mac DMG/更新归档/签名，Windows NSIS EXE/签名，以及包含三平台的 `latest.json`。Homebrew 仍仅同步两份 Mac DMG。
 
