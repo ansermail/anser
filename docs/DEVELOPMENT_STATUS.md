@@ -6,8 +6,8 @@
 
 - **代码完成**。新增中英双语 Bug 反馈与功能和优化建议表单。提报人二选一，提交后自动添加 `bug` 或 `enhancement` 标签；普通提报者从表单入口进入。Bug 表单要求填写平台、系统和应用版本、功能、复现步骤、实际与预期结果、复现频率和脱敏日志或无法提供的原因，截图和录屏可选。README 和使用说明已链接到模板选择页。
 - **自动测试通过**。仓库格式检查、表单 YAML 格式及解析、必填字段与标签映射检查、`git diff --check` 通过。
-- **真实场景验收**。GitHub 线上表单渲染与实际提交未验证。
-- **云端构建**。未验证。
+- **真实场景验收**。`fec18c2` 已推送到默认分支，GitHub [社区规范页](https://github.com/ansermail/anser/community) 已将 Issue templates 标记为已添加，仓库 API 返回两份表单与入口配置。新建 Issue 页面需要登录，实际表单渲染、必填交互及提报后的标签未验证。
+- **云端构建**。该提交的 [Checks](https://github.com/ansermail/anser/actions/runs/46414907394) 和 [Windows validation](https://github.com/ansermail/anser/actions/runs/46414907395) 已启动，完成结果未验证。
 - **正式发布**。未执行桌面应用发版。
 
 ## 已发布 · 0.1.54（2026-11-30，源码 `f1451e8`）
