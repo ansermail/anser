@@ -1,0 +1,130 @@
+name: Bug 反馈 / Bug report
+description: 现有功能出错、崩溃或行为异常，自动添加 bug 标签。Reports broken or unexpected behavior and adds the bug label.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请用「具体功能 + 异常现象」写标题，例如「QQ 邮箱收到新邮件后，列表要手动刷新才显示」。每个 Issue 提交一个问题。
+        In the title, name the feature and what went wrong. Please report one problem per issue.
+
+        **Issue 公开可见。** 请在提交前检查文字、日志和截图，遮盖邮箱地址、姓名、邮件主题、正文、附件名和私有服务器地址。请勿上传密码、令牌、密钥、真实邮件原件或数据库备份。
+        **Issues are public.** Redact email addresses, names, mail subjects and contents, attachment names, and private server addresses. Keep passwords, tokens, keys, original emails, and database backups private.
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 系统平台 / Platform
+      options:
+        - macOS（Apple Silicon）
+        - macOS（Intel）
+        - Windows 11（x64）
+        - Windows 10（x64）
+        - 其他或不确定 / Other or unsure
+    validations:
+      required: true
+
+  - type: input
+    id: os-version
+    attributes:
+      label: 系统版本 / OS version
+      description: macOS 可在「关于本机」查看，Windows 可运行 `winver`。On macOS, open About This Mac. On Windows, run `winver`.
+      placeholder: macOS 15.7.2 / Windows 11 24H2（Build 26100.7462）
+    validations:
+      required: true
+
+  - type: input
+    id: anser-version
+    attributes:
+      label: 雁信版本 / Anser version
+      description: 在「设置与账号 → 关于雁信 → 关于与更新」查看「当前版本」。开发构建可填提交号，网页问题可填浏览器版本和页面 URL。Find Current version under Settings & accounts → About Anser → About & updates. For source builds, give the commit. For web issues, give the browser version and page URL.
+      placeholder: 0.1.54
+    validations:
+      required: true
+
+  - type: dropdown
+    id: feature
+    attributes:
+      label: 出问题的功能 / Affected feature
+      options:
+        - 安装、启动或更新 / Install, launch, or update
+        - 账号添加、登录或连接 / Account setup, sign-in, or connection
+        - 收件、同步或通知 / Receiving, sync, or notifications
+        - 写信、发送或定时发送 / Compose, send, or scheduled send
+        - 邮件列表、搜索或阅读 / Mail list, search, or reading
+        - 附件、打印或 EML / Attachments, printing, or EML
+        - 文件夹、标签或规则 / Folders, tags, or rules
+        - 本地存档、导入或备份 / Archive, import, or backup
+        - AI 翻译、摘要或写信助手 / AI translation, summary, or writing assistant
+        - 工作台、日历或报告 / Workbench, calendar, or reports
+        - 设置、界面或快捷键 / Settings, interface, or shortcuts
+        - 官网或网页演示 / Website or web demo
+        - 其他 / Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      description: 从哪个页面开始、点击了什么、哪一步出现问题？请写上触发条件，例如升级后、从休眠唤醒后或仅某类邮件出现。偶发时请描述出错前的操作。List the starting screen, each action, and the step that failed. Include any conditions that trigger it or what you did just before an intermittent failure.
+      placeholder: |
+        1. 在账号侧栏选中 QQ 邮箱的收件箱。
+        2. 从另一个测试账号发送一封测试邮件。
+        3. 保持雁信打开，等待两分钟。
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果 / Actual behavior
+      description: 描述界面或邮件状态的变化。如有报错，请粘贴脱敏后的完整报错文字和错误码。Describe what you saw and copy the redacted error message and error code, if shown.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果 / Expected behavior
+      description: 这一步正常情况下应该发生什么？What should have happened at that step?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: 复现频率 / Reproducibility
+      options:
+        - 每次都能复现 / Every time
+        - 偶尔出现 / Intermittent
+        - 只遇到一次 / Seen once
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 脱敏诊断日志 / Redacted diagnostic logs
+      description: |
+        复现后，在「设置与账号 → 关于雁信 → 本地诊断日志」点击「导出脱敏诊断日志」。检查导出内容后，粘贴出错前后的相关几行，保留时间戳、错误码和错误上下文，并注明发生时间和时区。无法导出或没有相关日志时，请说明原因，例如应用打不开、网页演示或界面问题没有日志。
+
+        After reproducing the issue, go to Settings & accounts → About Anser → Local diagnostic logs → Export redacted diagnostic log. Review the export, then paste the relevant lines around the failure with timestamps and error codes. Include the approximate local time and time zone. If logs are unavailable or irrelevant, say why.
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 脱敏截图或录屏 / Redacted screenshots or recording
+      description: 可拖入截图或短录屏，保留功能所在位置和报错区域。上传前请遮盖真实邮件和账号信息。Drag in a screenshot or short recording showing the affected area and any error. Redact mail and account details before uploading.
+
+  - type: textarea
+    id: context
+    attributes:
+      label: 相关环境 / Additional context
+      description: |
+        仅填写与问题相关的内容。收发或登录问题可写邮箱服务商、IMAP/POP3、登录方式和代理是否启用。安装或更新问题可写安装来源、从哪个版本升级。若旧版正常，注明最后一个正常版本；也可补充已尝试的操作。
+
+        Include relevant details such as mail provider, IMAP/POP3, sign-in method, whether a proxy is enabled, installation source, last working version, or what you already tried.

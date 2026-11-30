@@ -1,0 +1,25 @@
+name: 功能与优化建议 / Feature request
+description: 建议新增功能或改进现有体验，自动添加 enhancement 标签。Suggests a feature or improvement and adds the enhancement label.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: 使用场景 / Use case
+      description: 你在哪个页面做什么时遇到了困难？目前怎么处理？What are you trying to do, where in Anser, and how do you handle it today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: 希望怎样改进 / Proposed improvement
+      description: 说明希望在哪个位置、通过什么操作得到什么结果。Describe where the change belongs, how you would use it, and what should happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充信息 / Additional context
+      description: 如果建议只适用于某个平台，请注明系统和雁信版本。可附示意图或脱敏截图。Mention the OS and Anser version if the request is platform-specific. Mockups and redacted screenshots are welcome.
