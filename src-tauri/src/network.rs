@@ -624,12 +624,8 @@ pub fn test_with_progress(a: &Account, s: &Secret, progress: &impl Fn(&str)) -> 
     a.validate()?;
     progress("incoming");
     if a.protocol == "imap" {
-        imap_session(a, s)?.logout().map_err(|e| {
-            format!(
-                "IMAP 登录成功，但退出测试连接失败（{}:{}）：{e}",
-                a.incoming_host, a.incoming_port
-            )
-        })?;
+        let session = imap_session(a, s)?;
+        best_effort_imap_logout(session);
     } else {
         let mut pop = pop_session(a, s)?;
         pop_command(&mut pop, "QUIT").map_err(|e| {
@@ -653,6 +649,13 @@ pub fn test_with_progress(a: &Account, s: &Secret, progress: &impl Fn(&str)) -> 
         return Err("SMTP 未通过连接测试".into());
     }
     Ok(())
+}
+
+fn best_effort_imap_logout<T: std::io::Read + Write>(mut session: imap::Session<T>) {
+    // Some servers, including iCloud, close after an untagged BYE without
+    // sending the tagged LOGOUT completion. Authentication has already
+    // succeeded, so logout transport or parse errors must not negate it.
+    let _ = catch_unwind(AssertUnwindSafe(|| session.logout()));
 }
 // A tagged OK alone is not a successful mailbox selection. Some servers
 // acknowledge a hierarchy container without the required EXISTS response; the
@@ -4401,6 +4404,104 @@ pub fn folder_list(store: &Store, a: &Account) -> Result<Vec<RemoteFolder>> {
         discover_and_cache_folders(store, a, session)
     })
 }
+
+fn validate_remote_folder_name(
+    a: &Account,
+    cached: &[RemoteFolder],
+    value: &str,
+) -> Result<String> {
+    if a.protocol != "imap" {
+        return Err("POP3 账号不能创建服务器文件夹".into());
+    }
+    if !a.enabled {
+        return Err("请先启用此账号，再创建服务器文件夹".into());
+    }
+    let name = value.trim();
+    if name.is_empty() || name.chars().count() > 120 || name.chars().any(char::is_control) {
+        return Err("请输入 1–120 个字符的服务器文件夹名称".into());
+    }
+    if name.eq_ignore_ascii_case("INBOX") {
+        return Err("收件箱由服务器定义，不能重复创建".into());
+    }
+    let delimiters = cached
+        .iter()
+        .filter_map(|folder| folder.delimiter.as_deref())
+        .filter(|delimiter| !delimiter.is_empty())
+        .collect::<std::collections::BTreeSet<_>>();
+    for delimiter in &delimiters {
+        if name.starts_with(delimiter)
+            || name.ends_with(delimiter)
+            || name.split(delimiter).any(|part| part.trim().is_empty())
+        {
+            return Err("服务器文件夹名称不能包含空层级".into());
+        }
+    }
+    if cached
+        .iter()
+        .any(|folder| folder.name.eq_ignore_ascii_case(name))
+    {
+        return Err("服务器已有同名文件夹".into());
+    }
+    Ok(name.into())
+}
+
+pub fn create_remote_folder(
+    store: &Store,
+    account: &Account,
+    value: &str,
+) -> Result<Vec<RemoteFolder>> {
+    let cached = store.remote_folders(Some(&account.id))?;
+    let name = validate_remote_folder_name(account, &cached, value)?;
+    let secret =
+        auth::credentials(account).map_err(|error| format!("读取或刷新邮箱授权失败：{error}"))?;
+    guard_imap(|| {
+        let mut session = imap_session(account, &secret)
+            .map_err(|error| format!("连接或登录邮件服务器失败：{error}"))?;
+        match session.create(&name) {
+            Ok(()) => {
+                // The cached directory can be stale while another client
+                // creates folders. Replace it with a real LIST result instead
+                // of inserting the new folder into an old snapshot.
+                let folders = discover_remote_folders(&account.id, &mut session)
+                    .map_err(|error| format!("文件夹已创建，但刷新服务器目录失败：{error}"))?;
+                drop(session);
+                if !store.account(&account.id)?.same_connection(account) {
+                    return Err("文件夹已创建，但账号连接配置已变化；请重新加载目录".into());
+                }
+                store.save_remote_folders(&account.id, &folders)?;
+                store.log(&format!("{} 已创建服务器文件夹“{}”", account.email, name))?;
+                store.remote_folders(Some(&account.id))
+            }
+            Err(imap::error::Error::No(message) | imap::error::Error::Bad(message)) => {
+                Err(format!("服务器拒绝创建文件夹：{message}"))
+            }
+            Err(error) => {
+                // CREATE is not safe to replay after an uncertain transport
+                // result. Reconnect once only to observe whether it exists.
+                drop(session);
+                let mut check = imap_session(account, &secret)
+                    .map_err(|_| "创建结果未确认，未自动重试；请重新加载服务器目录".to_string())?;
+                let folders = discover_remote_folders(&account.id, &mut check)
+                    .map_err(|_| "创建结果未确认，未自动重试；请重新加载服务器目录".to_string())?;
+                drop(check);
+                if folders
+                    .iter()
+                    .any(|folder| folder.name.eq_ignore_ascii_case(&name))
+                {
+                    if store.account(&account.id)?.same_connection(account) {
+                        store.save_remote_folders(&account.id, &folders)?;
+                    }
+                    store.remote_folders(Some(&account.id))
+                } else {
+                    Err(format!(
+                        "创建文件夹结果未确认（{error}），未自动重试；请重新加载目录后核对"
+                    ))
+                }
+            }
+        }
+    })
+}
+
 fn discover_and_cache_folders<T: std::io::Read + Write>(
     store: &Store,
     a: &Account,
@@ -7585,6 +7686,22 @@ mod saving_inventory_tests {
         let commands = String::from_utf8(output.lock().unwrap().clone()).unwrap();
         (result, commands)
     }
+    #[test]
+    fn imap_logout_accepts_bye_without_tagged_completion() {
+        let output = Arc::new(Mutex::new(Vec::new()));
+        let transcript = Transcript {
+            input: Cursor::new(b"a1 OK Login\r\n* BYE iCloud closing\r\n".to_vec()),
+            output: output.clone(),
+        };
+        let session = imap::Client::new(transcript)
+            .login("fixture", "fixture-only")
+            .unwrap();
+
+        best_effort_imap_logout(session);
+
+        let commands = String::from_utf8(output.lock().unwrap().clone()).unwrap();
+        assert!(commands.contains("a2 LOGOUT"));
+    }
     fn response(validity: &str, last_validity: &str, fetch: &str, after: &str) -> String {
         format!("a1 OK Login\r\n* 2 EXISTS\r\n* FLAGS ()\r\n{validity}a2 OK [READ-ONLY] Open\r\n* SEARCH 12 13\r\na3 OK Search\r\n{fetch}a4 OK Sizes\r\n* 2 EXISTS\r\n* FLAGS ()\r\n{last_validity}a5 OK [READ-ONLY] Open\r\n* SEARCH {after}\r\na6 OK Search\r\n")
     }
@@ -7750,5 +7867,38 @@ mod saving_inventory_tests {
             starttls_err.contains("IMAP STARTTLS"),
             "unexpected starttls error: {starttls_err}"
         );
+    }
+
+    #[test]
+    fn remote_folder_names_are_trimmed_and_reject_reserved_or_ambiguous_values() {
+        let mut account = crate::tests::account();
+        let cached = vec![RemoteFolder {
+            account_id: account.id.clone(),
+            name: "Projects".into(),
+            display_name: "Projects".into(),
+            delimiter: Some("/".into()),
+            selectable: true,
+            sync_error: None,
+            detected_roles: None,
+            roles: Vec::new(),
+        }];
+        assert_eq!(
+            validate_remote_folder_name(&account, &cached, "  Archive 2026  ").unwrap(),
+            "Archive 2026"
+        );
+        for invalid in [
+            "", "INBOX", "inbox", "projects", "/Archive", "Archive/", "A//B",
+        ] {
+            assert!(
+                validate_remote_folder_name(&account, &cached, invalid).is_err(),
+                "{invalid} should be rejected"
+            );
+        }
+        assert!(validate_remote_folder_name(&account, &cached, "A\nB").is_err());
+        account.enabled = false;
+        assert!(validate_remote_folder_name(&account, &cached, "Archive").is_err());
+        account.enabled = true;
+        account.protocol = "pop3".into();
+        assert!(validate_remote_folder_name(&account, &cached, "Archive").is_err());
     }
 }

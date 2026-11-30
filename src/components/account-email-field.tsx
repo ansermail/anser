@@ -1,6 +1,6 @@
 import { t } from "@/lib/i18n";
 import { useState } from "react";
-import { providers } from "@/lib/providers";
+import { icloudMailDomains, providers } from "@/lib/providers";
 import { Field, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "./ui/input-group";
@@ -26,12 +26,14 @@ export function AccountEmailField({
   onChange: (email: string) => void;
 }) {
   const preset = providers.find((p) => p.id === provider)?.domain || "";
-  const domains =
+  const domains: readonly string[] =
     provider === "netease"
       ? ["163.com", "126.com", "yeah.net"]
-      : preset
-        ? [preset]
-        : [];
+      : provider === "icloud"
+        ? icloudMailDomains
+        : preset
+          ? [preset]
+          : [];
   const [domain, setDomain] = useState(preset);
   const local =
     domain && value.endsWith(`@${domain}`)

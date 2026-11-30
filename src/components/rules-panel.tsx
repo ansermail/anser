@@ -172,7 +172,10 @@ const conditionOperators: Record<string, string> = {
 };
 const actions: { [key: string]: string } = {
   get folder() {
-    return t("archive.moveLocalFolder");
+    return t("rules.editor.moveLocalFolder");
+  },
+  get localCopy() {
+    return t("rules.editor.copyLocalFolder");
   },
   get tag() {
     return t("rules.editor.addTag");
@@ -1005,21 +1008,16 @@ export function RulesPanel({
                             }
                           >
                             <SelectGroup>
-                              {Object.entries(actions)
-                                .filter(
-                                  ([key]) =>
-                                    !["serverCopy", "serverMove"].includes(
-                                      key,
-                                    ) || key === step.action,
-                                )
-                                .map(([key, label]) => (
-                                  <SelectOption key={key} value={key}>
-                                    {label}
-                                  </SelectOption>
-                                ))}
+                              {Object.entries(actions).map(([key, label]) => (
+                                <SelectOption key={key} value={key}>
+                                  {label}
+                                </SelectOption>
+                              ))}
                             </SelectGroup>
                           </SelectField>
-                          {["folder", "saveFolder"].includes(step.action) && (
+                          {["localCopy", "folder", "saveFolder"].includes(
+                            step.action,
+                          ) && (
                             <div className="flex min-w-0 flex-1 items-center gap-2">
                               <Label
                                 className="shrink-0"

@@ -27,6 +27,7 @@ fn validate_action(rule: &Rule) -> Result<()> {
     if !["all", "any"].contains(&rule.mode.as_str())
         || ![
             "folder",
+            "localCopy",
             "tag",
             "read",
             "unread",
@@ -41,7 +42,8 @@ fn validate_action(rule: &Rule) -> Result<()> {
     {
         return Err("无效的规则配置".into());
     }
-    if matches!(rule.action.as_str(), "folder" | "saveFolder") && rule.destination.trim().is_empty()
+    if matches!(rule.action.as_str(), "localCopy" | "folder" | "saveFolder")
+        && rule.destination.trim().is_empty()
     {
         return Err("请输入本地目标文件夹".into());
     }

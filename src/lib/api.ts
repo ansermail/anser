@@ -1,7 +1,7 @@
 import type { WorkItem, WorkProject } from "@/lib/workbench";
 import { t } from "./i18n";
 import { memoryStorage } from "./demo-storage";
-import { DemoPager } from "./mail-pages";
+import { DemoPager, localFolderNames } from "./mail-pages";
 import { emptySignature } from "./signatures";
 import {
   conversationIndex,
@@ -178,9 +178,7 @@ export async function snapshot(query: Query): Promise<Snapshot> {
       ...structuredClone({ ...demo, messages: [] }),
       messages: structuredClone(summaries.slice(0, query.limit)),
       matched: summaries.length,
-      folders: [...new Set(all.map((m) => m.localFolder))].filter(
-        (f) => f !== "全部存档",
-      ),
+      folders: localFolderNames(demo),
       stats: {
         total: all.length,
         saved: all.filter((m) => m.savedLocally !== false).length,
@@ -515,6 +513,28 @@ export async function call<T = void>(
         demoPager.changed();
         break;
       }
+      case "create_local_folder": {
+        const name = String(args.name ?? "").trim();
+        if (
+          !name ||
+          name.length > 120 ||
+          name === "全部存档" ||
+          /[\u0000-\u001f\u007f]/.test(name)
+        )
+          throw new Error(t("file.error.enterLocalFolderName"));
+        if (
+          demo.folders.some(
+            (folder) => folder.toLowerCase() === name.toLowerCase(),
+          ) ||
+          demo.messages.some(
+            (mail) => mail.localFolder.toLowerCase() === name.toLowerCase(),
+          )
+        )
+          throw new Error("已有同名本地文件夹");
+        demo.folders.push(name);
+        result = name;
+        break;
+      }
       case "rename_local_folder": {
         const current = String(args.current);
         const replacement = String(args.replacement).trim();
@@ -528,16 +548,31 @@ export async function call<T = void>(
           throw new Error(t("file.error.enterLocalFolderName"));
         if (
           demo.folders.some(
-            (folder) => folder === replacement && folder !== current,
+            (folder) =>
+              folder.toLowerCase() === replacement.toLowerCase() &&
+              folder.toLowerCase() !== current.toLowerCase(),
+          ) ||
+          demo.messages.some(
+            (mail) =>
+              mail.localFolder.toLowerCase() === replacement.toLowerCase() &&
+              mail.localFolder.toLowerCase() !== current.toLowerCase(),
           )
         )
           throw new Error("已有同名本地文件夹");
-        if (!demo.messages.some((mail) => mail.localFolder === current))
+        if (
+          !demo.folders.some(
+            (folder) => folder.toLowerCase() === current.toLowerCase(),
+          ) &&
+          !demo.messages.some(
+            (mail) => mail.localFolder.toLowerCase() === current.toLowerCase(),
+          )
+        )
           throw new Error("本地文件夹不存在");
         for (const mail of demo.messages)
-          if (mail.localFolder === current) mail.localFolder = replacement;
+          if (mail.localFolder.toLowerCase() === current.toLowerCase())
+            mail.localFolder = replacement;
         demo.folders = demo.folders.map((folder) =>
-          folder === current ? replacement : folder,
+          folder.toLowerCase() === current.toLowerCase() ? replacement : folder,
         );
         break;
       }
@@ -546,12 +581,18 @@ export async function call<T = void>(
         if (!folder || folder === "全部存档")
           throw new Error("本地文件夹不存在");
         const affected = demo.messages.filter(
-          (mail) => mail.localFolder === folder,
+          (mail) => mail.localFolder.toLowerCase() === folder.toLowerCase(),
         );
-        if (!affected.length) throw new Error("本地文件夹不存在");
+        const folderExists = demo.folders.some(
+          (name) => name.toLowerCase() === folder.toLowerCase(),
+        );
+        if (!affected.length && !folderExists)
+          throw new Error("本地文件夹不存在");
         const ids = new Set(affected.map((mail) => mail.id));
         demo.messages = demo.messages.filter((mail) => !ids.has(mail.id));
-        demo.folders = demo.folders.filter((value) => value !== folder);
+        demo.folders = demo.folders.filter(
+          (value) => value.toLowerCase() !== folder.toLowerCase(),
+        );
         result = affected.length;
         break;
       }
@@ -1659,6 +1700,7 @@ export async function call<T = void>(
     if (
       [
         "update_mail",
+        "create_local_folder",
         "rename_local_folder",
         "delete_local_folder",
         "create_mail_tag",

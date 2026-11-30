@@ -609,7 +609,7 @@ mod tests {
         store.change_mail(&old.id, "folder", "Keep").unwrap();
         store.change_mail(&old.id, "star", "true").unwrap();
         let job = run(&store, &[path], &a, "New");
-        assert_eq!(job.upgraded, 1);
+        assert_eq!(job.upgraded, 1, "{job:?}");
         let saved = store.mail(&old.id).unwrap();
         assert!(saved.saved_locally && saved.starred && !saved.is_read);
         assert_eq!(saved.date, old.date);

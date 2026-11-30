@@ -26,6 +26,7 @@
 
 - **协议身份保护**：IMAP 服务器路径与 `UID / UIDVALIDITY` 作为协议身份保留，中文名仅用于展示；禁止按相同 UID 或相同主题猜测来源或回复链。缺失 `UIDVALIDITY`、异常目录及回执不完整遵循既有核对/隔离逻辑。
 - **标准端口与加密模式**：IMAP `993/TLS`、`143/STARTTLS`，POP3 `995/TLS`、`110/STARTTLS`，SMTP `465/TLS`、`587/STARTTLS`；前端变更一端联动另一端，后端保存与连接前复核。自定义端口不猜测模式，仍强制 TLS 证书校验。
+- **连接测试退出语义**：IMAP 认证会话建立成功后，`LOGOUT` 是 best effort；服务器返回未标记 `BYE` 后直接关闭、缺少 tagged completion 或退出传输/解析失败，不得覆盖已成功的认证结果。认证、TLS、SMTP 及账号校验错误仍必须失败。
 - **网易 Coremail ID 握手**：仅在 capability 声明 `ID` 时于登录后发送 RFC 8471 `ID`，完整消费 `* ID (...)` 与 tagged completion；失败立即丢弃连接。不得忽略识别响应后继续 SELECT/EXAMINE，否则网易会返回 `Unsafe Login`。未知 tagged completion 必须返回错误，禁止依赖上游断言。
 - **标签能力不推断**：目录发现、标准 `\Seen`/`\Flagged`、Gmail `X-GM-LABELS`、QQ `$Label`/keyword、Outlook categories 是不同机制。未实现厂商扩展导入/写回前，不得把任意自定义 flag 或网页标签宣称已同步。
 - **失步连接零容忍**：协议解析或连接失败后不得继续复用失步连接；严禁通过删除 MIME 字节、放宽 literal 完整性检查或虚构 `UIDVALIDITY` 来“修复”收取。

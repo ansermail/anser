@@ -28,6 +28,7 @@ import { Label } from "@/components/ui/label";
 import { call, native, isDemo } from "@/lib/api";
 import { Channel } from "@tauri-apps/api/core";
 import {
+  icloudMailDomains,
   makeAccount,
   portForServerEncryption,
   providers,
@@ -38,6 +39,9 @@ import type { Account } from "@/lib/types";
 import { toast } from "sonner";
 import { AccountEmailField } from "./account-email-field";
 import { MailProviderIcon } from "./mail-provider-icon";
+
+const icloudPasswordHelpUrl = "https://support.apple.com/102654";
+
 export function AccountDialog({
   open,
   onOpenChange,
@@ -60,6 +64,8 @@ export function AccountDialog({
     [cancelling, setCancelling] = useState(false),
     [error, setError] = useState("");
   const advancedId = useId();
+  const provider = providers.find((preset) => preset.id === account?.provider);
+  const isICloud = provider?.id === "icloud";
   useEffect(() => {
     if (!open) return;
     setAccount(editing ? { ...editing } : null);
@@ -118,12 +124,12 @@ export function AccountDialog({
           if (active) setStage(value);
         };
       const trimmedEmail = account.email.trim();
-      const trimmedUsername = (account.username || trimmedEmail).trim();
       const cleanedAccount: Account = {
         ...account,
         email: trimmedEmail,
-        username: trimmedUsername,
-        smtpUsername: account.smtpUsername.trim(),
+        username: account.username.trim() || trimmedEmail,
+        smtpUsername:
+          account.smtpUsername.trim() || (isICloud ? trimmedEmail : ""),
         incomingHost: account.incomingHost.trim(),
         smtpHost: account.smtpHost.trim(),
         name: (account.name || trimmedEmail).trim(),
@@ -275,10 +281,14 @@ export function AccountDialog({
                     value={account.email}
                     disabled={!!editing}
                     onChange={(email) => {
-                      const domain = email.split("@")[1];
+                      const [localPart, domain] = email.split("@");
                       update({
                         email,
-                        username: email,
+                        username:
+                          isICloud &&
+                          icloudMailDomains.some((suffix) => suffix === domain)
+                            ? localPart
+                            : email,
                         ...(account.provider === "netease" &&
                         ["163.com", "126.com", "yeah.net"].includes(domain)
                           ? {
@@ -303,9 +313,11 @@ export function AccountDialog({
                   {account.auth === "password" ? (
                     <div className="field">
                       <Label htmlFor="password">
-                        {editing
-                          ? t("account.editor.newPasswordAppPassword")
-                          : t("account.editor.passwordAppPassword")}
+                        {isICloud
+                          ? t("account.editor.icloudAppPassword")
+                          : editing
+                            ? t("account.editor.newPasswordAppPassword")
+                            : t("account.editor.passwordAppPassword")}
                       </Label>
                       <PasswordInput
                         id="password"
@@ -316,9 +328,33 @@ export function AccountDialog({
                         placeholder={
                           editing
                             ? t("account.editor.leaveBlankKeepCurrent")
-                            : t("account.editor.providersRequireEnablingImap")
+                            : isICloud
+                              ? undefined
+                              : t("account.editor.providersRequireEnablingImap")
                         }
                       />
+                      {isICloud && (
+                        <Button
+                          variant="link"
+                          className="h-auto justify-self-start p-0"
+                          asChild
+                        >
+                          <a
+                            href={icloudPasswordHelpUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(event) => {
+                              if (!native || isDemo()) return;
+                              event.preventDefault();
+                              void call("open_mail_link", {
+                                url: icloudPasswordHelpUrl,
+                              }).catch((e) => toast.error(String(e)));
+                            }}
+                          >
+                            {t("account.editor.icloudPasswordHelp")}
+                          </a>
+                        </Button>
+                      )}
                     </div>
                   ) : (
                     <div className="oauth-note">
@@ -370,12 +406,9 @@ export function AccountDialog({
                           <SelectField
                             id="account-protocol"
                             value={account.protocol}
+                            disabled={provider?.pop === null}
                             onValueChange={(value) => {
                               const protocol = value as "imap" | "pop3";
-                              const p =
-                                providers.find(
-                                  (p) => p.id === account.provider,
-                                ) ?? providers.find((p) => p.id === "custom")!;
                               update({
                                 protocol,
                                 incomingHost:
@@ -389,8 +422,8 @@ export function AccountDialog({
                                         ].includes(account.email.split("@")[1])
                                       ? `${protocol === "imap" ? "imap" : "pop"}.${account.email.split("@")[1]}`
                                       : protocol === "imap"
-                                        ? p.imap
-                                        : p.pop,
+                                        ? (provider?.imap ?? "")
+                                        : (provider?.pop ?? ""),
                                 incomingPort: protocol === "imap" ? 993 : 995,
                                 incomingTls: "tls",
                               });
@@ -399,9 +432,11 @@ export function AccountDialog({
                             <SelectOption value="imap">
                               {t("account.editor.imapSyncMailbox")}
                             </SelectOption>
-                            <SelectOption value="pop3">
-                              {t("account.editor.pop3DownloadMail")}
-                            </SelectOption>
+                            {provider?.pop !== null && (
+                              <SelectOption value="pop3">
+                                {t("account.editor.pop3DownloadMail")}
+                              </SelectOption>
+                            )}
                           </SelectField>
                         </div>
                         <div className="field">
@@ -416,7 +451,11 @@ export function AccountDialog({
                             }
                           >
                             <SelectOption value="password">
-                              {t("account.editor.passwordAppPassword")}
+                              {t(
+                                isICloud
+                                  ? "account.editor.icloudAppPassword"
+                                  : "account.editor.passwordAppPassword",
+                              )}
                             </SelectOption>
                             {["gmail", "outlook", "microsoft365"].includes(
                               account.provider,
@@ -450,11 +489,16 @@ export function AccountDialog({
                       </div>
                       <div className="field">
                         <Label htmlFor="account-smtp-username">
-                          {t("account.editor.smtpUsernameBlankUses")}
+                          {t(
+                            isICloud
+                              ? "account.editor.icloudSmtpUsername"
+                              : "account.editor.smtpUsernameBlankUses",
+                          )}
                         </Label>
                         <Input
                           id="account-smtp-username"
                           value={account.smtpUsername}
+                          placeholder={isICloud ? account.email : undefined}
                           onChange={(e) =>
                             update({ smtpUsername: e.target.value })
                           }

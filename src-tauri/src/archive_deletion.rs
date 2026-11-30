@@ -353,10 +353,7 @@ impl Store {
     /// user-facing collection, so deleting it also removes records from local
     /// storage and from this application. It never issues an IMAP deletion.
     pub fn delete_local_folder(&self, current: &str) -> Result<u64> {
-        let current = current.trim();
-        if current.is_empty() || current == "全部存档" {
-            return Err("本地文件夹不存在".into());
-        }
+        let current = crate::local_folders::validated_name(current)?;
         let _archive = self.archive_gate.write().map_err(err)?;
         self.recover_archive_deletion()?;
         let tier_reader = crate::archive_tier::Reader::load(&self.root)?;
@@ -364,12 +361,20 @@ impl Store {
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(err)?;
+        let catalog_exists = crate::local_folders::find(&tx, &current)?.is_some();
         let mails = {
             let mut query = tx
-                .prepare("SELECT m.id,m.hash FROM search_documents d JOIN messages m ON m.id=d.mail_id WHERE d.local_folder=?1")
+                .prepare(
+                    "SELECT m.id,m.hash FROM search_documents d
+                     JOIN messages m ON m.id=d.mail_id
+                     WHERE d.local_folder=?1 COLLATE NOCASE
+                        OR EXISTS(SELECT 1 FROM mail_local_folders mf
+                                  WHERE mf.mail_id=d.mail_id
+                                    AND mf.folder=?1 COLLATE NOCASE)",
+                )
                 .map_err(err)?;
             let mails = query
-                .query_map([current], |r| {
+                .query_map([&current], |r| {
                     Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
                 })
                 .map_err(err)?
@@ -378,13 +383,54 @@ impl Store {
             mails
         };
         if mails.is_empty() {
-            return Err("本地文件夹不存在".into());
+            if !catalog_exists {
+                return Err("本地文件夹不存在".into());
+            }
+            tx.execute(
+                "DELETE FROM local_folders WHERE name=?1 COLLATE NOCASE",
+                [&current],
+            )
+            .map_err(err)?;
+            tx.execute(
+                "INSERT INTO logs(time,message) VALUES(?1,?2)",
+                params![
+                    chrono::Local::now().format("%m-%d %H:%M").to_string(),
+                    format!("删除本地文件夹“{current}”")
+                ],
+            )
+            .map_err(err)?;
+            tx.commit().map_err(err)?;
+            return Ok(0);
         }
         let mut hashes = std::collections::BTreeSet::new();
+        let mut deleted = 0u64;
         for (id, hash) in &mails {
+            let others = crate::local_folders::memberships(&tx, id)?
+                .into_iter()
+                .filter(|name| !name.eq_ignore_ascii_case(&current))
+                .collect::<Vec<_>>();
+            if let Some(next) = others.first() {
+                tx.execute(
+                    "DELETE FROM mail_local_folders
+                     WHERE mail_id=?1 AND folder=?2 COLLATE NOCASE",
+                    params![id, current],
+                )
+                .map_err(err)?;
+                let mut mail = Self::mail_in(&tx, id)?;
+                if mail.local_folder.eq_ignore_ascii_case(&current) {
+                    mail.local_folder = next.clone();
+                    tx.execute(
+                        "UPDATE messages SET data=?2 WHERE id=?1",
+                        params![id, serde_json::to_string(&mail).map_err(err)?],
+                    )
+                    .map_err(err)?;
+                }
+                continue;
+            }
             if !valid_hash(hash) {
                 return Err("存档标识无效，请先校验存档".into());
             }
+            deleted += 1;
             hashes.insert(hash.clone());
             crate::rule_runs::cancel_mail_in(&tx, id)?;
             tx.execute(
@@ -452,10 +498,15 @@ impl Store {
                     .map_err(err)?;
             }
             tx.execute(
+                "DELETE FROM local_folders WHERE name=?1 COLLATE NOCASE",
+                [&current],
+            )
+            .map_err(err)?;
+            tx.execute(
                 "INSERT INTO logs(time,message) VALUES(?1,?2)",
                 params![
                     chrono::Local::now().format("%m-%d %H:%M").to_string(),
-                    format!("删除本地文件夹“{current}”及其中 {} 封邮件", mails.len())
+                    format!("删除本地文件夹“{current}”及其中 {deleted} 封邮件")
                 ],
             )
             .map_err(err)?;
@@ -479,7 +530,7 @@ impl Store {
         if let Err(error) = tier_cleanup {
             self.log(&format!("删除本地文件夹后附加存档清理待完成：{error}"))?;
         }
-        Ok(mails.len() as u64)
+        Ok(deleted)
     }
     pub fn archive_deletion_preview(&self, account: &str) -> Result<DeletionPreview> {
         let db = self.db()?;

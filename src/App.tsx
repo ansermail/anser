@@ -123,6 +123,7 @@ import {
   Cloud,
   FileText,
   Folder,
+  FolderPlus,
   GripVertical,
   HardDrive,
   Inbox,
@@ -210,6 +211,7 @@ import {
 } from "./components/ui/dialog";
 import { Toaster, toast } from "sonner";
 import { AccountDialog } from "./components/account-dialog";
+import { CreateRemoteFolderDialog } from "./components/create-remote-folder-dialog";
 import { MailProviderIcon } from "./components/mail-provider-icon";
 import { RulesPanel } from "./components/rules-panel";
 import { ComposeDialog } from "./components/compose-dialog";
@@ -373,6 +375,8 @@ export default function App({
     [filterOpen, setFilterOpen] = useState(false),
     [accountDialog, setAccountDialog] = useState(false),
     [editingAccount, setEditingAccount] = useState<Account | null>(null),
+    [createRemoteFolderAccount, setCreateRemoteFolderAccount] =
+      useState<Account | null>(null),
     [mappingAccount, setMappingAccount] = useState<Account | null>(null),
     [retentionAccount, setRetentionAccount] = useState<Account | null>(null),
     [retentionIntro, setRetentionIntro] = useState(false),
@@ -392,6 +396,10 @@ export default function App({
     [renameFolder, setRenameFolder] = useState(""),
     [renameValue, setRenameValue] = useState(""),
     [renamingFolder, setRenamingFolder] = useState(false),
+    [folderInputOpen, setFolderInputOpen] = useState(false),
+    [folderValue, setFolderValue] = useState(""),
+    [folderError, setFolderError] = useState(""),
+    [creatingFolder, setCreatingFolder] = useState(false),
     [sidebarSections, setSidebarSections] = useState({
       accounts: true,
       saved: true,
@@ -505,6 +513,10 @@ export default function App({
   const localChanges = useRef(new Map<string, Partial<Mail>>());
   const refreshedReaderMetadata = useRef<Mail | null>(null);
   const renamingFolderPending = useRef(false);
+  const creatingFolderPending = useRef(false);
+  const folderCreateTrigger = useRef<HTMLButtonElement>(null);
+  const folderNameInput = useRef<HTMLInputElement>(null);
+  const skipFolderBlur = useRef(false);
   queryRef.current = query;
   const grouped = query.listMode !== "messages";
   const [notificationToken, setNotificationToken] = useState<{
@@ -1665,6 +1677,41 @@ export default function App({
       void refresh();
     }
   }
+  async function syncAccount(account: Account) {
+    if (syncing || demo || publicPreview) return;
+    setSyncing(true);
+    try {
+      const count = await call<number>("sync_remote_folder", {
+        id: account.id,
+        folder: "INBOX",
+      });
+      toast.success(t("mail.sync.mailCheckedNewMessages", { value0: count }));
+      await refresh();
+    } catch (error) {
+      toast.error(String(error), { duration: 8000 });
+    } finally {
+      setSyncing(false);
+    }
+  }
+  async function toggleAccount(account: Account) {
+    try {
+      await call("account_action", { id: account.id, remove: false });
+      await refresh();
+    } catch (error) {
+      toast.error(String(error));
+    }
+  }
+  function updateRemoteFolders(accountId: string, folders: RemoteFolder[]) {
+    foldersFetchedInSession.current.add(accountId);
+    setLoadedFolders((all) => ({ ...all, [accountId]: folders }));
+    setServerFolders((all) => [
+      ...all.filter((folder) => folder.accountId !== accountId),
+      ...folders,
+    ]);
+    setExpandedAccounts((ids) =>
+      ids.includes(accountId) ? ids : [...ids, accountId],
+    );
+  }
   function demoMode() {
     localChanges.current = new Map();
     refreshedReaderMetadata.current = null;
@@ -1699,6 +1746,51 @@ export default function App({
       if (ticket === draftRequest.current) toast.error(String(e));
     }
   }
+  async function createLocalFolder(returnFocus = false) {
+    const name = folderValue.trim();
+    const duplicate = data.folders.some(
+      (folder) => folder.toLowerCase() === name.toLowerCase(),
+    );
+    const showTrigger = () => {
+      if (returnFocus) folderCreateTrigger.current?.focus();
+    };
+    if (!name) {
+      skipFolderBlur.current = true;
+      setFolderInputOpen(false);
+      setFolderValue("");
+      setFolderError("");
+      showTrigger();
+      return;
+    }
+    if (name.length > 120 || name === "全部存档" || duplicate) {
+      setFolderError(
+        duplicate
+          ? t("archive.localFolderNameAlready")
+          : t("file.error.enterLocalFolderName"),
+      );
+      if (returnFocus) folderNameInput.current?.focus();
+      return;
+    }
+    if (creatingFolderPending.current) return;
+    creatingFolderPending.current = true;
+    setCreatingFolder(true);
+    try {
+      await call("create_local_folder", { name });
+      skipFolderBlur.current = true;
+      setFolderInputOpen(false);
+      setFolderValue("");
+      setFolderError("");
+      setSidebarSections((current) => ({ ...current, saved: true }));
+      showTrigger();
+      await refresh();
+      toast.success(t("archive.localFolderCreated", { value0: name }));
+    } catch (error) {
+      setFolderError(String(error));
+    } finally {
+      creatingFolderPending.current = false;
+      setCreatingFolder(false);
+    }
+  }
   async function renameLocalFolder() {
     const current = renameFolder;
     const replacement = renameValue.trim();
@@ -1707,7 +1799,11 @@ export default function App({
       !replacement ||
       replacement.length > 120 ||
       replacement === current ||
-      data.folders.includes(replacement) ||
+      data.folders.some(
+        (folder) =>
+          folder.toLowerCase() === replacement.toLowerCase() &&
+          folder.toLowerCase() !== current.toLowerCase(),
+      ) ||
       renamingFolderPending.current
     )
       return;
@@ -2811,110 +2907,176 @@ export default function App({
                             if (open) void loadFolders(a.id);
                           }}
                         >
-                          <div
-                            className={`account-navigation ${page === "mail" && query.accountId === a.id && !query.folder && !query.remoteFolder && query.view !== "starred" ? "active" : ""}`}
-                            onPointerDown={(event) =>
-                              beginAccountDrag(event, "sidebar", a.id)
-                            }
-                            onClickCapture={(event) => {
-                              if (
-                                suppressedAccountClick.current !== a.id ||
-                                event.detail === 0
-                              )
-                                return;
-                              suppressedAccountClick.current = null;
-                              event.preventDefault();
-                              event.stopPropagation();
-                            }}
-                          >
-                            <CollapsibleTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                className="nav-item account-item"
-                                onClick={() => navigate("all", a.id)}
+                          <ContextMenu>
+                            <ContextMenuTrigger asChild>
+                              <div
+                                className={`account-navigation ${page === "mail" && query.accountId === a.id && !query.folder && !query.remoteFolder && query.view !== "starred" ? "active" : ""}`}
+                                onPointerDown={(event) =>
+                                  beginAccountDrag(event, "sidebar", a.id)
+                                }
+                                onClickCapture={(event) => {
+                                  if (
+                                    suppressedAccountClick.current !== a.id ||
+                                    event.detail === 0
+                                  )
+                                    return;
+                                  suppressedAccountClick.current = null;
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                }}
                               >
-                                <span
-                                  className={`account-dot color-${colorIndex}`}
-                                />
-                                <span>
-                                  <span
-                                    className="account-text"
-                                    ref={accountTextFade}
-                                    title={a.name}
-                                  >
-                                    <span>{a.name}</span>
-                                  </span>
-                                  <small
-                                    className="account-text"
-                                    ref={accountTextFade}
-                                    title={a.email}
-                                  >
-                                    <span>{a.email}</span>
-                                  </small>
-                                </span>
-                                {!a.enabled && (
-                                  <PauseCircle
-                                    size={13}
-                                    className="paused-account-icon shrink-0 text-muted-foreground"
-                                    aria-label={t("account.paused")}
-                                  />
-                                )}
-                              </Button>
-                            </CollapsibleTrigger>
-                            {sidebarAccountError(a, serverFolders) && (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
+                                <CollapsibleTrigger asChild>
                                   <Button
                                     variant="ghost"
-                                    size="icon-xs"
-                                    data-no-account-drag=""
-                                    onClick={() => {
-                                      setSettingsSection("tasks");
-                                      setPage("settings");
-                                    }}
-                                    aria-label={t("mail.sync.mailFailed", {
-                                      value0: a.name,
-                                    })}
+                                    className="nav-item account-item"
+                                    onClick={() => navigate("all", a.id)}
                                   >
-                                    <AlertCircle
-                                      size={14}
-                                      className="text-destructive"
+                                    <span
+                                      className={`account-dot color-${colorIndex}`}
+                                    />
+                                    <span>
+                                      <span
+                                        className="account-text"
+                                        ref={accountTextFade}
+                                        title={a.name}
+                                      >
+                                        <span>{a.name}</span>
+                                      </span>
+                                      <small
+                                        className="account-text"
+                                        ref={accountTextFade}
+                                        title={a.email}
+                                      >
+                                        <span>{a.email}</span>
+                                      </small>
+                                    </span>
+                                    {!a.enabled && (
+                                      <PauseCircle
+                                        size={13}
+                                        className="paused-account-icon shrink-0 text-muted-foreground"
+                                        aria-label={t("account.paused")}
+                                      />
+                                    )}
+                                  </Button>
+                                </CollapsibleTrigger>
+                                {sidebarAccountError(a, serverFolders) && (
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon-xs"
+                                        data-no-account-drag=""
+                                        onClick={() => {
+                                          setSettingsSection("tasks");
+                                          setPage("settings");
+                                        }}
+                                        aria-label={t("mail.sync.mailFailed", {
+                                          value0: a.name,
+                                        })}
+                                      >
+                                        <AlertCircle
+                                          size={14}
+                                          className="text-destructive"
+                                        />
+                                      </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent
+                                      side="right"
+                                      className="max-w-80 break-words"
+                                    >
+                                      <p>{a.email}</p>
+                                      <p>
+                                        {sidebarAccountError(a, serverFolders)}
+                                      </p>
+                                    </TooltipContent>
+                                  </Tooltip>
+                                )}
+                                <CollapsibleTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    data-no-account-drag=""
+                                    aria-label={t(
+                                      "mail.folder.expandServerFolders",
+                                      {
+                                        value0: a.name,
+                                      },
+                                    )}
+                                    title={t("mail.folder.serverFolders")}
+                                  >
+                                    <ChevronRight
+                                      size={13}
+                                      className={
+                                        expandedAccounts.includes(a.id)
+                                          ? "rotate-90"
+                                          : ""
+                                      }
                                     />
                                   </Button>
-                                </TooltipTrigger>
-                                <TooltipContent
-                                  side="right"
-                                  className="max-w-80 break-words"
-                                >
-                                  <p>{a.email}</p>
-                                  <p>{sidebarAccountError(a, serverFolders)}</p>
-                                </TooltipContent>
-                              </Tooltip>
-                            )}
-                            <CollapsibleTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                data-no-account-drag=""
-                                aria-label={t(
-                                  "mail.folder.expandServerFolders",
-                                  {
-                                    value0: a.name,
-                                  },
-                                )}
-                                title={t("mail.folder.serverFolders")}
+                                </CollapsibleTrigger>
+                              </div>
+                            </ContextMenuTrigger>
+                            <ContextMenuContent className="w-56">
+                              <ContextMenuItem
+                                onSelect={() => {
+                                  setEditingAccount(a);
+                                  setAccountDialog(true);
+                                }}
                               >
-                                <ChevronRight
-                                  size={13}
-                                  className={
-                                    expandedAccounts.includes(a.id)
-                                      ? "rotate-90"
-                                      : ""
-                                  }
-                                />
-                              </Button>
-                            </CollapsibleTrigger>
-                          </div>
+                                {t("account.editAccountSettings")}
+                              </ContextMenuItem>
+                              <ContextMenuItem
+                                disabled={
+                                  publicPreview ||
+                                  demo ||
+                                  !a.enabled ||
+                                  a.protocol !== "imap"
+                                }
+                                onSelect={() => setCreateRemoteFolderAccount(a)}
+                              >
+                                {t("account.createRemoteFolder")}
+                              </ContextMenuItem>
+                              {a.protocol === "imap" && (
+                                <ContextMenuItem
+                                  onSelect={() => setMappingAccount(a)}
+                                >
+                                  {t("mail.folder.specialFolders")}
+                                </ContextMenuItem>
+                              )}
+                              <ContextMenuItem
+                                disabled={
+                                  publicPreview || demo || !a.enabled || syncing
+                                }
+                                onSelect={() => void syncAccount(a)}
+                              >
+                                {t("account.checkNow")}
+                              </ContextMenuItem>
+                              <ContextMenuItem
+                                disabled={publicPreview || demo}
+                                onSelect={() => void toggleAccount(a)}
+                              >
+                                {a.enabled
+                                  ? t("mail.sync.pauseMailChecks")
+                                  : t("mail.sync.enableMailChecks")}
+                              </ContextMenuItem>
+                              <ContextMenuSeparator />
+                              <ContextMenuItem
+                                onSelect={() => {
+                                  setRetentionIntro(false);
+                                  setRetentionAccount(a);
+                                }}
+                              >
+                                {t("archive.localStorageSettings")}
+                              </ContextMenuItem>
+                              <ContextMenuSeparator />
+                              <ContextMenuItem
+                                variant="destructive"
+                                onSelect={() => setRemovingAccount(a)}
+                              >
+                                {t("mail.list.removeAccount")}
+                              </ContextMenuItem>
+                            </ContextMenuContent>
+                          </ContextMenu>
                           <CollapsibleContent className="remote-folder-list">
                             {folderLoading.includes(a.id) ? (
                               <div
@@ -3005,12 +3167,18 @@ export default function App({
               </Collapsible>
               <Collapsible
                 open={sidebarSections.saved}
-                onOpenChange={(open) =>
+                onOpenChange={(open) => {
                   setSidebarSections((current) => ({
                     ...current,
                     saved: open,
-                  }))
-                }
+                  }));
+                  if (!open) {
+                    skipFolderBlur.current = true;
+                    setFolderInputOpen(false);
+                    setFolderValue("");
+                    setFolderError("");
+                  }
+                }}
               >
                 <div className="nav-section-heading">
                   <CollapsibleTrigger asChild>
@@ -3026,7 +3194,28 @@ export default function App({
                       <span>{t("common.storage.savedOnDevice")}</span>
                     </Button>
                   </CollapsibleTrigger>
-                  <HardDrive size={13} />
+                  <div className="flex items-center gap-1">
+                    <Button
+                      ref={folderCreateTrigger}
+                      variant="ghost"
+                      size="icon-xs"
+                      title={t("archive.import.newLocalFolder")}
+                      aria-label={t("archive.import.newLocalFolder")}
+                      onClick={() => {
+                        skipFolderBlur.current = false;
+                        setFolderValue("");
+                        setFolderError("");
+                        setFolderInputOpen(true);
+                        setSidebarSections((current) => ({
+                          ...current,
+                          saved: true,
+                        }));
+                      }}
+                    >
+                      <Plus size={15} />
+                    </Button>
+                    <HardDrive size={13} />
+                  </div>
                 </div>
                 <CollapsibleContent className="sidebar-folder-nav">
                   {nav("local", Archive, data.stats.saved)}
@@ -3064,6 +3253,58 @@ export default function App({
                     </ContextMenu>
                   ))}
                   {nav("trash", Trash2)}
+                  {folderInputOpen && (
+                    <>
+                      <div className="sidebar-folder-create">
+                        <Input
+                          ref={folderNameInput}
+                          autoFocus
+                          aria-label={t("archive.localFolderName")}
+                          aria-invalid={!!folderError}
+                          aria-describedby={
+                            folderError ? "local-folder-name-error" : undefined
+                          }
+                          placeholder={t("archive.localFolderName")}
+                          value={folderValue}
+                          maxLength={120}
+                          disabled={creatingFolder}
+                          onChange={(event) => {
+                            setFolderValue(event.target.value);
+                            setFolderError("");
+                          }}
+                          onBlur={() => {
+                            if (skipFolderBlur.current) {
+                              skipFolderBlur.current = false;
+                              return;
+                            }
+                            void createLocalFolder();
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              void createLocalFolder(true);
+                            } else if (event.key === "Escape") {
+                              event.preventDefault();
+                              skipFolderBlur.current = true;
+                              setFolderInputOpen(false);
+                              setFolderValue("");
+                              setFolderError("");
+                              folderCreateTrigger.current?.focus();
+                            }
+                          }}
+                        />
+                      </div>
+                      {folderError && (
+                        <p
+                          id="local-folder-name-error"
+                          role="alert"
+                          className="folder-name-error sidebar-folder-error"
+                        >
+                          {folderError}
+                        </p>
+                      )}
+                    </>
+                  )}
                 </CollapsibleContent>
               </Collapsible>
               <Collapsible
@@ -3463,14 +3704,7 @@ export default function App({
                                       </DropdownMenuItem>
                                     )}
                                     <DropdownMenuItem
-                                      onClick={() =>
-                                        void call("account_action", {
-                                          id: a.id,
-                                          remove: false,
-                                        })
-                                          .then(refresh)
-                                          .catch((e) => toast.error(String(e)))
-                                      }
+                                      onClick={() => void toggleAccount(a)}
                                     >
                                       {a.enabled
                                         ? t("mail.sync.pauseMailChecks")
@@ -3501,7 +3735,7 @@ export default function App({
                             {t("mail.folder.startConnectingMailbox")}
                           </EmptyTitle>
                           <EmptyDescription>
-                            {t("mail.folder.supportsGmailOutlookQq")}
+                            {t("mail.folder.supportedProviders")}
                           </EmptyDescription>
                         </EmptyHeader>
                         <EmptyContent>
@@ -5239,6 +5473,15 @@ export default function App({
         onClose={() => setMappingAccount(null)}
         onSaved={() => void refresh()}
       />
+      <CreateRemoteFolderDialog
+        account={createRemoteFolderAccount}
+        onClose={() => setCreateRemoteFolderAccount(null)}
+        onCreated={(folders) => {
+          const accountId = createRemoteFolderAccount?.id;
+          if (accountId) updateRemoteFolders(accountId, folders);
+          void refresh();
+        }}
+      />
       <RetentionDialog
         account={retentionAccount}
         onboarding={retentionIntro}
@@ -5335,7 +5578,11 @@ export default function App({
           />
           {renameValue.trim() &&
             renameValue.trim() !== renameFolder &&
-            data.folders.includes(renameValue.trim()) && (
+            data.folders.some(
+              (folder) =>
+                folder.toLowerCase() === renameValue.trim().toLowerCase() &&
+                folder.toLowerCase() !== renameFolder.toLowerCase(),
+            ) && (
               <p role="alert" className="folder-name-error">
                 {t("archive.localFolderNameAlready")}
               </p>
@@ -5350,7 +5597,11 @@ export default function App({
                 !renameValue.trim() ||
                 renameValue.trim().length > 120 ||
                 renameValue.trim() === renameFolder ||
-                data.folders.includes(renameValue.trim())
+                data.folders.some(
+                  (folder) =>
+                    folder.toLowerCase() === renameValue.trim().toLowerCase() &&
+                    folder.toLowerCase() !== renameFolder.toLowerCase(),
+                )
               }
               onClick={() => void renameLocalFolder()}
             >

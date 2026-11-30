@@ -201,7 +201,7 @@ it("clears destinations when switching back to local actions", async () => {
   await select("规则适用账号", account.email);
   await select("规则来源文件夹", "收件箱");
   await select("规则目标文件夹", "归档");
-  await select("规则执行动作", "归入本地文件夹");
+  await select("规则执行动作", "移动到本地文件夹");
   expect(document.querySelector('[aria-label="规则来源文件夹"]')).toBeNull();
   await click("预览匹配，不执行动作");
   expect(api.call).toHaveBeenLastCalledWith("preview_rule", {
@@ -287,7 +287,7 @@ it("does not expose a full-address Gmail account as a supported remote rule acco
   expect(gmail.getAttribute("data-disabled")).not.toBeNull();
 });
 
-it("offers local actions in a fixed-width row with controls at the right", async () => {
+it("offers all local and remote copy and move destinations in a fixed-width row", async () => {
   await render();
   await click("新建规则");
   expect(
@@ -310,8 +310,14 @@ it("offers local actions in a fixed-width row with controls at the right", async
   const options = [...document.querySelectorAll('[role="option"]')].map(
     (item) => item.textContent,
   );
-  expect(options).not.toContain("复制到服务器文件夹");
-  expect(options).not.toContain("移动到服务器文件夹");
+  expect(options).toEqual(
+    expect.arrayContaining([
+      "复制到本地文件夹",
+      "移动到本地文件夹",
+      "复制到远程文件夹",
+      "移动到远程文件夹",
+    ]),
+  );
 });
 
 it("offers complete save without a folder and save-and-classify with a local destination", async () => {

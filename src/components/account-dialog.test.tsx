@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountDialog } from "./account-dialog";
-import { enterDemo, leaveDemo, snapshot } from "@/lib/api";
+import * as api from "@/lib/api";
 import {
   makeAccount,
   portForServerEncryption,
@@ -40,8 +40,8 @@ beforeEach(async () => {
     },
   );
   localStorage.clear();
-  enterDemo();
-  account = (await snapshot(query)).accounts[0];
+  api.enterDemo();
+  account = (await api.snapshot(query)).accounts[0];
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -49,8 +49,34 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
-  leaveDemo();
+  api.leaveDemo();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+describe("provider order", () => {
+  it("keeps the requested two-column card order", async () => {
+    await act(async () =>
+      root.render(
+        <AccountDialog open onOpenChange={() => {}} onDone={() => {}} />,
+      ),
+    );
+    expect(
+      [...document.querySelectorAll(".providers .provider strong")].map(
+        (label) => label.textContent,
+      ),
+    ).toEqual([
+      "Gmail",
+      "iCloud 邮件",
+      "Microsoft 365",
+      "Outlook",
+      "QQ 邮箱",
+      "腾讯企业邮箱",
+      "网易邮箱",
+      "网易企业邮箱",
+      "自定义邮箱",
+    ]);
+  });
 });
 
 describe("per-account local retention", () => {
@@ -86,7 +112,7 @@ describe("per-account local retention", () => {
         ),
     );
     expect(done).toHaveBeenCalledOnce();
-    const updated = (await snapshot(query)).accounts.find(
+    const updated = (await api.snapshot(query)).accounts.find(
       (a) => a.id === account.id,
     )!;
     expect(updated.saveLocally).toBe(false);
@@ -149,4 +175,92 @@ describe("server encryption and standard ports", () => {
     expect(document.body.textContent).toContain("加密方式与服务器端口不匹配");
     expect(document.body.textContent).toContain("993");
   });
+});
+
+describe("iCloud Mail setup", () => {
+  const localPart = "anser-icloud-fixture";
+  const primary = `${localPart}@icloud.com`;
+  const legacy = `${localPart}@me.com`;
+  it.each([
+    [localPart, primary, localPart, localPart],
+    [legacy, legacy, localPart, primary],
+  ])(
+    "connects %s with the iCloud servers and separate usernames",
+    async (value, email, defaultUsername, username) => {
+      const connect = vi.spyOn(api, "call").mockResolvedValue(undefined);
+      const done = vi.fn();
+      await act(async () =>
+        root.render(
+          <AccountDialog open onOpenChange={() => {}} onDone={done} />,
+        ),
+      );
+      const provider = [...document.querySelectorAll(".providers button")].find(
+        (button) => button.textContent === "iCloud 邮件",
+      ) as HTMLButtonElement;
+      expect(provider.querySelector("img")?.getAttribute("src")).toContain(
+        "data:image/svg+xml",
+      );
+      await act(async () => provider.click());
+      expect(document.querySelector('label[for="password"]')?.textContent).toBe(
+        "App 专用密码",
+      );
+      expect(
+        document.querySelector('a[href="https://support.apple.com/102654"]'),
+      ).not.toBeNull();
+
+      function input(id: string, text: string) {
+        const element = document.getElementById(id) as HTMLInputElement;
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )!.set!.call(element, text);
+        element.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      await act(async () => {
+        input("email", value);
+        input("password", "fake-app-password");
+      });
+      const advanced = document.querySelector(
+        ".advanced-toggle",
+      ) as HTMLButtonElement;
+      await act(async () => advanced.click());
+      const protocol =
+        document.querySelector<HTMLButtonElement>("#account-protocol")!;
+      expect(protocol.disabled).toBe(true);
+      expect(protocol.textContent).toContain("IMAP");
+      expect(
+        document.querySelector<HTMLInputElement>("#account-username")?.value,
+      ).toBe(defaultUsername);
+      if (username !== defaultUsername) {
+        await act(async () => input("account-username", username));
+      }
+      await act(async () =>
+        document
+          .querySelector<HTMLButtonElement>('button[type="submit"]')!
+          .click(),
+      );
+      expect(connect).toHaveBeenCalledWith(
+        "connect_account",
+        expect.objectContaining({
+          password: "fake-app-password",
+          smtpPassword: "",
+          account: expect.objectContaining({
+            provider: "icloud",
+            auth: "password",
+            protocol: "imap",
+            email,
+            username,
+            smtpUsername: email,
+            incomingHost: "imap.mail.me.com",
+            incomingPort: 993,
+            incomingTls: "tls",
+            smtpHost: "smtp.mail.me.com",
+            smtpPort: 587,
+            smtpTls: "starttls",
+          }),
+        }),
+      );
+      expect(done).toHaveBeenCalledOnce();
+    },
+  );
 });

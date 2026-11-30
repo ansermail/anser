@@ -239,6 +239,7 @@ mod tests {
         store.run_rules().unwrap();
         store.run_rules().unwrap();
         assert_eq!(store.directory_operations().unwrap().len(), 1);
+        assert_eq!(store.directory_operations().unwrap()[0].kind, "copy");
         let hit = store.rule_executions().unwrap().remove(0);
         assert_eq!(hit.status, "queued");
         assert!(hit.operation_id.is_some());
@@ -300,6 +301,7 @@ mod tests {
         let op = store
             .directory_operation(hit.operation_id.as_ref().unwrap())
             .unwrap();
+        assert_eq!(op.kind, "move");
         store.claim_copy(&op).unwrap();
         store.submit_copy(&op, "hash").unwrap();
         store.fail_copy(&op.id, "Disconnected", false).unwrap();

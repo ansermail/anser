@@ -19,6 +19,7 @@ mod file_associations;
 mod folder_health;
 mod idle;
 mod interface_language;
+mod local_folders;
 mod mail_formats;
 mod mail_images;
 mod mail_print;
@@ -180,6 +181,13 @@ async fn rename_local_folder(
 ) -> Result<()> {
     let store = state.store.clone();
     tauri::async_runtime::spawn_blocking(move || store.rename_local_folder(&current, &replacement))
+        .await
+        .map_err(err)?
+}
+#[tauri::command]
+async fn create_local_folder(state: tauri::State<'_, AppState>, name: String) -> Result<String> {
+    let store = state.store.clone();
+    tauri::async_runtime::spawn_blocking(move || store.create_local_folder(&name))
         .await
         .map_err(err)?
 }
@@ -1507,6 +1515,20 @@ async fn account_folders(
     .map_err(err)?
 }
 #[tauri::command]
+async fn create_remote_folder(
+    state: tauri::State<'_, AppState>,
+    id: String,
+    name: String,
+) -> Result<Vec<RemoteFolder>> {
+    let store = state.store.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let account = store.account(&id)?;
+        network::create_remote_folder(&store, &account, &name)
+    })
+    .await
+    .map_err(err)?
+}
+#[tauri::command]
 async fn folder_settings(state: tauri::State<'_, AppState>, id: String) -> Result<FolderSettings> {
     let store = state.store.clone();
     tauri::async_runtime::spawn_blocking(move || store.folder_settings(&id))
@@ -2757,6 +2779,7 @@ pub fn run() {
             mail_signature,
             save_mail_signature,
             account_folders,
+            create_remote_folder,
             folder_settings,
             retention_settings,
             inspect_retention_budget,
@@ -2772,6 +2795,7 @@ pub fn run() {
             mail_conversation,
             update_mail,
             rename_local_folder,
+            create_local_folder,
             delete_local_folder,
             create_mail_tag,
             rename_mail_tag,

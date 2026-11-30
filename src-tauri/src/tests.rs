@@ -679,6 +679,7 @@ fn backup_restore_is_complete_and_deduplicated() {
     s.ingest(&account(), "INBOX", "1", &raw(), false).unwrap();
     s.save_rules(&[rule("finance", "folder", false)]).unwrap();
     s.run_rules().unwrap();
+    s.create_local_folder("空目录").unwrap();
     let output = tempfile::tempdir().unwrap();
     let backup = s.backup(output.path()).unwrap();
     let target = tempfile::tempdir().unwrap();
@@ -688,6 +689,7 @@ fn backup_restore_is_complete_and_deduplicated() {
     let snap = restored.snapshot(&query()).unwrap();
     assert!(snap.accounts.is_empty());
     assert_eq!(snap.messages[0].local_folder, "财务/发票");
+    assert!(snap.folders.contains(&"空目录".into()));
     assert_eq!(
         archive::read_raw(target.path(), &snap.messages[0].hash).unwrap(),
         raw()
@@ -2694,6 +2696,86 @@ fn server_flag_batch_rolls_back_on_database_failure_and_initial_star_is_preserve
 }
 
 #[test]
+fn empty_local_folders_persist_and_support_rename_and_delete() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::new(temp.path().into()).unwrap();
+    assert!(!store
+        .snapshot(&query())
+        .unwrap()
+        .folders
+        .contains(&"Projects".into()));
+
+    assert_eq!(
+        store.create_local_folder("  Projects  ").unwrap(),
+        "Projects"
+    );
+    assert!(store
+        .snapshot(&query())
+        .unwrap()
+        .folders
+        .contains(&"Projects".into()));
+    assert!(store.create_local_folder("projects").is_err());
+    assert!(store.create_local_folder("全部存档").is_err());
+    assert!(store.create_local_folder("bad\nname").is_err());
+    assert!(store.create_local_folder(&"a".repeat(121)).is_err());
+
+    drop(store);
+    let reopened = Store::new(temp.path().into()).unwrap();
+    assert!(reopened
+        .snapshot(&query())
+        .unwrap()
+        .folders
+        .contains(&"Projects".into()));
+    reopened
+        .rename_local_folder("Projects", "projects")
+        .unwrap();
+    assert!(reopened
+        .snapshot(&query())
+        .unwrap()
+        .folders
+        .contains(&"projects".into()));
+    reopened
+        .rename_local_folder("projects", "Empty archive")
+        .unwrap();
+    let folders = reopened.snapshot(&query()).unwrap().folders;
+    assert!(!folders.contains(&"Projects".into()));
+    assert!(folders.contains(&"Empty archive".into()));
+    assert_eq!(reopened.delete_local_folder("Empty archive").unwrap(), 0);
+    assert!(!reopened
+        .snapshot(&query())
+        .unwrap()
+        .folders
+        .contains(&"Empty archive".into()));
+    assert!(reopened.delete_local_folder("Empty archive").is_err());
+}
+
+#[test]
+fn local_folder_creation_rejects_message_folder_collisions_case_insensitively() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::new(temp.path().into()).unwrap();
+    let mut a = account();
+    a.save_locally = true;
+    store.save_account(&a).unwrap();
+    store.ingest(&a, "INBOX", "7:12", &raw(), false).unwrap();
+    let mail = store.snapshot(&query()).unwrap().messages[0].clone();
+    store.change_mail(&mail.id, "folder", "Filed").unwrap();
+    assert!(store
+        .snapshot(&query())
+        .unwrap()
+        .folders
+        .contains(&"Filed".into()));
+    assert!(store.create_local_folder("filed").is_err());
+
+    store.create_local_folder("Empty").unwrap();
+    assert!(store.rename_local_folder("Empty", "Filed").is_err());
+    store.rename_local_folder("Filed", "Renamed").unwrap();
+    let folders = store.snapshot(&query()).unwrap().folders;
+    assert!(!folders.contains(&"Filed".into()));
+    assert!(folders.contains(&"Renamed".into()));
+    assert_eq!(store.delete_local_folder("Renamed").unwrap(), 1);
+}
+
+#[test]
 fn local_folder_rename_keeps_message_and_delete_removes_mail_and_original() {
     let temp = tempfile::tempdir().unwrap();
     let store = Store::new(temp.path().into()).unwrap();
@@ -2749,6 +2831,53 @@ fn local_folder_rename_keeps_message_and_delete_removes_mail_and_original() {
         .iter()
         .all(|folder| folder != "Renamed archive"));
     assert!(store.delete_local_folder("Renamed archive").is_err());
+}
+
+#[test]
+fn local_copy_adds_membership_without_losing_primary_folder_and_delete_only_unlinks_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::new(temp.path().into()).unwrap();
+    let mut a = account();
+    a.save_locally = true;
+    store.save_account(&a).unwrap();
+    store.ingest(&a, "INBOX", "7:12", &raw(), false).unwrap();
+    let mail = store.snapshot(&query()).unwrap().messages[0].clone();
+    store.change_mail(&mail.id, "folder", "Projects").unwrap();
+
+    let db = store.db().unwrap();
+    assert!(crate::local_folders::copy_mail_in(&db, &mail.id, "Projects", "Invoices").unwrap());
+    assert!(!crate::local_folders::copy_mail_in(&db, &mail.id, "Projects", "invoices").unwrap());
+    drop(db);
+
+    assert_eq!(store.mail(&mail.id).unwrap().local_folder, "Projects");
+    assert_eq!(
+        crate::local_folders::memberships(&store.db().unwrap(), &mail.id).unwrap(),
+        vec!["Invoices".to_string(), "Projects".to_string()]
+    );
+    let invoices = Query {
+        folder: "Invoices".into(),
+        ..query()
+    };
+    assert_eq!(store.snapshot(&invoices).unwrap().messages.len(), 1);
+
+    store.change_mail(&mail.id, "folder", "Archive").unwrap();
+    assert_eq!(store.mail(&mail.id).unwrap().local_folder, "Archive");
+    assert_eq!(
+        crate::local_folders::memberships(&store.db().unwrap(), &mail.id).unwrap(),
+        vec!["Archive".to_string()]
+    );
+
+    let db = store.db().unwrap();
+    crate::local_folders::copy_mail_in(&db, &mail.id, "Archive", "Invoices").unwrap();
+    drop(db);
+    assert_eq!(store.delete_local_folder("Invoices").unwrap(), 0);
+    assert_eq!(store.mail(&mail.id).unwrap().local_folder, "Archive");
+    assert_eq!(
+        crate::local_folders::memberships(&store.db().unwrap(), &mail.id).unwrap(),
+        vec!["Archive".to_string()]
+    );
+    assert_eq!(store.delete_local_folder("Archive").unwrap(), 1);
+    assert!(store.mail(&mail.id).is_err());
 }
 
 #[test]

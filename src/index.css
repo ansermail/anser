@@ -571,6 +571,20 @@ kbd {
   min-height: 30px;
   padding-block: 5px;
 }
+.sidebar-folder-create {
+  padding: 2px 4px 3px;
+}
+.sidebar-folder-create [data-slot="input"] {
+  height: 30px;
+  padding-inline: 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  box-shadow: none;
+}
+.sidebar-folder-error {
+  margin: 0 4px 3px;
+  line-height: 1.4;
+}
 .sidebar-tag-nav {
   padding: 2px 0 4px;
 }

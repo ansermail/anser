@@ -1,5 +1,8 @@
 import { t } from "./i18n";
 import type { Account } from "./types";
+
+export const icloudMailDomains = ["icloud.com", "me.com", "mac.com"] as const;
+
 export const providers = [
   {
     id: "gmail",
@@ -8,6 +11,25 @@ export const providers = [
     imap: "imap.gmail.com",
     pop: "pop.gmail.com",
     smtp: "smtp.gmail.com",
+    oauth: true,
+  },
+  {
+    id: "icloud",
+    name: "account.provider.icloudMail",
+    domain: icloudMailDomains[0],
+    imap: "imap.mail.me.com",
+    pop: null,
+    smtp: "smtp.mail.me.com",
+    smtpPort: 587,
+    oauth: false,
+  },
+  {
+    id: "microsoft365",
+    name: "account.provider.microsoft",
+    domain: "",
+    imap: "outlook.office365.com",
+    pop: "outlook.office365.com",
+    smtp: "smtp.office365.com",
     oauth: true,
   },
   {
@@ -20,15 +42,6 @@ export const providers = [
     oauth: true,
   },
   {
-    id: "microsoft365",
-    name: "account.provider.microsoft",
-    domain: "",
-    imap: "outlook.office365.com",
-    pop: "outlook.office365.com",
-    smtp: "smtp.office365.com",
-    oauth: true,
-  },
-  {
     id: "qq",
     name: "account.provider.qqMail",
     domain: "qq.com",
@@ -38,21 +51,21 @@ export const providers = [
     oauth: false,
   },
   {
-    id: "netease",
-    name: "account.provider.neteaseMail",
-    domain: "163.com",
-    imap: "imap.163.com",
-    pop: "pop.163.com",
-    smtp: "smtp.163.com",
-    oauth: false,
-  },
-  {
     id: "exmail",
     name: "account.provider.tencentExmail",
     domain: "",
     imap: "imap.exmail.qq.com",
     pop: "pop.exmail.qq.com",
     smtp: "smtp.exmail.qq.com",
+    oauth: false,
+  },
+  {
+    id: "netease",
+    name: "account.provider.neteaseMail",
+    domain: "163.com",
+    imap: "imap.163.com",
+    pop: "pop.163.com",
+    smtp: "smtp.163.com",
     oauth: false,
   },
   {
@@ -76,6 +89,7 @@ export const providers = [
 ] as const;
 export function makeAccount(provider = "custom"): Account {
   const p = providers.find((p) => p.id === provider)!;
+  const smtpPort = "smtpPort" in p ? p.smtpPort : p.oauth ? 587 : 465;
   return {
     id: crypto.randomUUID(),
     name: t(p.name),
@@ -86,8 +100,8 @@ export function makeAccount(provider = "custom"): Account {
     incomingPort: 993,
     incomingTls: "tls",
     smtpHost: p.smtp,
-    smtpPort: p.oauth ? 587 : 465,
-    smtpTls: p.oauth ? "starttls" : "tls",
+    smtpPort,
+    smtpTls: tlsForServerPort("smtp", smtpPort, "tls"),
     username: "",
     smtpUsername: "",
     auth: p.oauth ? "oauth" : "password",

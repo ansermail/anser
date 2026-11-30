@@ -1,5 +1,17 @@
 # 实施与验收状态
 
+## 本地文件夹目录（2026-11-30）
+
+`local_folders` 表保存显式创建的本地文件夹，名称使用 SQLite `NOCASE` 主键，写入前统一去除首尾空白并限制为 1–120 个字符。表上的插入、更新和删除触发器递增 `query_revision`，侧栏快照会立即重建计数缓存。
+
+侧栏目录列表由持久目录与 `search_documents.local_folder` 合并生成。新建空目录由目录表提供，旧数据中仅由邮件派生的目录继续可见。合并、大小写去重和排序集中在 `local_folders::merged_names`，演示分页器使用相同的 `localFolderNames` 规则。
+
+`create_local_folder` 在立即事务中同时检查目录表和邮件目录，拒绝大小写不同的同名项。`rename_local_folder` 允许空目录和旧邮件目录，并原子更新目录表与邮件 JSON。`delete_local_folder` 对空目录只删除目录记录，对含邮件目录沿用原有原件暂存、索引删除和恢复流程，并在提交时移除目录记录。
+
+侧栏加号使用 shadcn `Input` 在本地文件夹列表末尾展开内联创建区。输入框自动聚焦，失焦或回车提交，Escape 取消并恢复加号焦点；空内容静默收起，校验失败时保留输入内容并在相邻位置显示错误。创建成功后刷新持久目录并关闭输入区，不再打开模态对话框。
+
+备份恢复读取可选 `local_folders` 表，校验每个名称后与当前目录合并。旧备份没有该表时维持原恢复行为，邮件中的本地归类仍可派生目录。
+
 ## 0.1.44 实机走查与写信交互修复（发布候选）
 
 - 暗色阅读在安全 iframe 中查找图片最近的浅色背板并保护可辨识的局部品牌块，含紧凑字标和多行法律说明的品牌页脚保留作者浅色卡片，普通正文继续使用应用深色。图片状态和重试胶囊保留在正文流之外，MIME、转发与打印源沿用原件。原始配色开关仍逐封生效。
@@ -22,6 +34,13 @@
 
 - Gmail 为 Google Workspace 产品页的新版矢量图，Outlook 为微软官网使用的矢量图，Microsoft 365 为 Office CDN 的方形应用图标。 [Gmail SVG](https://storage.googleapis.com/gweb-workspace-assets/uploads/7uffzv9dk4sn-2Z6U76m8Jyp5R8zasALBYo-f424d5e7938a254785029e8369249702-gmail_2026-192px.optimized.svg) · [Outlook SVG](https://www.microsoft.com/content/dam/microsoft/bade/images/icons/en-us/456100-icon-outlook-17x17.svg) · [Microsoft 365 SVG](https://res-1.cdn.office.net/files/fabric-cdn-prod_20230815.002/assets/brand-icons/product/svg/m365_48x1.svg)
 - QQ 邮箱使用 96px 官网 PNG，腾讯企业邮箱使用 32px 官网 ICO 的无损 PNG 转存。网易个人和企业邮箱共用官网同款网易标识，取个人邮箱站点的 48px 版本。 [QQ 邮箱图标](https://res.wx.qq.com/t/webmail/webmail/res/images/qqmail_favicon_96h.8d124a7.png) · [腾讯企业邮箱图标](https://exmail.qq.com/exmail_logo.ico) · [网易邮箱图标](https://mail.163.com/favicon.ico) · [网易企业邮箱图标](https://qiye.163.com/favicon.ico)
+- iCloud 邮件使用本地 SVG 标识，原始矢量来自 [Simple Icons iCloud](https://cdn.simpleicons.org/icloud)，不宣称是 Apple 官方图标文件。服务商已有可靠 SVG 资源时优先使用 SVG；QQ、腾讯企业邮箱和网易目前保留官网位图。
+
+## 账号操作与规则目标动作（2026-11-30）
+
+- 侧栏账号行使用 shadcn `ContextMenu` 提供编辑账号、新建远程文件夹、特殊文件夹、立即检查收件箱、暂停/启用收取、本地保存设置和移除账号。`create_remote_folder` 在 IMAP `CREATE` 后执行完整 `LIST` 替换缓存；创建响应结果不明时只重新连接观察目录是否存在，不自动重放。
+- 规则目标动作覆盖本地复制、本地移动、远程复制和远程移动。本地复制新增 `mail_local_folders` 归属，不复制邮件行或 MIME 原件；本地移动移除旧归属。远程复制/移动分别进入既有 `kind="copy"` / `kind="move"` 任务，远程移动保持目标全文核对通过后才移除精确来源的保护。
+- IMAP 连接测试中，认证会话建立后退出为 best effort。服务器返回未标记 `BYE` 后关闭、缺少 tagged `LOGOUT` completion，以及退出解析或传输错误均不否决已成功的认证结果；认证、TLS 与 SMTP 错误仍独立失败。
 
 ## 写信编辑器的表格与 Markdown（2026-11-20）
 

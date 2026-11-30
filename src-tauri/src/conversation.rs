@@ -272,7 +272,10 @@ impl Store {
                 };
             }
             "trash" => mail.trashed = value == "true",
-            "folder" if !value.trim().is_empty() => mail.local_folder = value.into(),
+            "folder" if !value.trim().is_empty() => {
+                crate::local_folders::move_mail_in(db, &mail.id, &mail.local_folder, value)?;
+                mail.local_folder = value.into();
+            }
             _ => return Err("无效动作或空文件夹名称".into()),
         }
         crate::operations::enqueue(db, &mail, action, value == "true")?;
@@ -287,8 +290,8 @@ impl Store {
     /// Rename a local filing label without changing message identity, MIME or
     /// provenance. The replacement must not collide with another local label.
     pub fn rename_local_folder(&self, current: &str, replacement: &str) -> Result<()> {
-        let current = local_folder_name(current)?;
-        let replacement = local_folder_name(replacement)?;
+        let current = crate::local_folders::validated_name(current)?;
+        let replacement = crate::local_folders::validated_name(replacement)?;
         if current == replacement {
             return Ok(());
         }
@@ -296,32 +299,28 @@ impl Store {
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(err)?;
-        let exists: bool = tx
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM search_documents WHERE local_folder=?1)",
-                [current],
-                |r| r.get(0),
-            )
-            .map_err(err)?;
-        if !exists {
+        let catalog_name = crate::local_folders::find(&tx, &current)?;
+        if catalog_name.is_none() && !crate::local_folders::has_messages(&tx, &current)? {
             return Err("本地文件夹不存在".into());
         }
-        let collision: bool = tx
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM search_documents WHERE local_folder=?1)",
-                [replacement],
-                |r| r.get(0),
-            )
-            .map_err(err)?;
-        if collision {
+        let current_name = catalog_name.unwrap_or_else(|| current.clone());
+        if !current_name.eq_ignore_ascii_case(&replacement)
+            && crate::local_folders::exists(&tx, &replacement)?
+        {
             return Err("已有同名本地文件夹".into());
         }
         let rows = {
             let mut query = tx
-                .prepare("SELECT mail_id FROM search_documents WHERE local_folder=?1")
+                .prepare(
+                    "SELECT d.mail_id FROM search_documents d
+                     WHERE d.local_folder=?1 COLLATE NOCASE
+                        OR EXISTS(SELECT 1 FROM mail_local_folders mf
+                                  WHERE mf.mail_id=d.mail_id
+                                    AND mf.folder=?1 COLLATE NOCASE)",
+                )
                 .map_err(err)?;
             let values = query
-                .query_map([current], |r| r.get::<_, String>(0))
+                .query_map([&current], |r| r.get::<_, String>(0))
                 .map_err(err)?
                 .collect::<std::result::Result<Vec<_>, _>>()
                 .map_err(err)?;
@@ -329,13 +328,31 @@ impl Store {
         };
         for id in rows {
             let mut mail = Self::mail_in(&tx, &id)?;
-            mail.local_folder = replacement.into();
+            tx.execute(
+                "DELETE FROM mail_local_folders
+                 WHERE mail_id=?1 AND folder=?2 COLLATE NOCASE",
+                rusqlite::params![id, current],
+            )
+            .map_err(err)?;
+            tx.execute(
+                "INSERT OR IGNORE INTO mail_local_folders(mail_id,folder) VALUES(?1,?2)",
+                rusqlite::params![id, replacement],
+            )
+            .map_err(err)?;
+            if mail.local_folder.eq_ignore_ascii_case(&current) {
+                mail.local_folder = replacement.clone();
+            }
             tx.execute(
                 "UPDATE messages SET data=?2 WHERE id=?1",
                 rusqlite::params![mail.id, serde_json::to_string(&mail).map_err(err)?],
             )
             .map_err(err)?;
         }
+        tx.execute(
+            "UPDATE local_folders SET name=?2 WHERE name=?1 COLLATE NOCASE",
+            rusqlite::params![current, replacement],
+        )
+        .map_err(err)?;
         tx.commit().map_err(err)
     }
 
@@ -446,17 +463,6 @@ impl Store {
         out.sort_by(chronological);
         Ok(out)
     }
-}
-
-fn local_folder_name(value: &str) -> Result<&str> {
-    let value = value.trim();
-    if value.is_empty() || value.chars().count() > 120 || value.chars().any(char::is_control) {
-        return Err("请输入 1–120 个字符的本地文件夹名称".into());
-    }
-    if value == "全部存档" {
-        return Err("不能修改或删除全部存档".into());
-    }
-    Ok(value)
 }
 
 #[cfg(test)]

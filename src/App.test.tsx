@@ -83,6 +83,53 @@ it("collapses account, local storage and tag sections from their headings", asyn
     expect(host.querySelector(content)?.hasAttribute("hidden")).toBe(false);
   }
 });
+it("opens common account actions from the sidebar context menu", async () => {
+  const row = host.querySelector(".account-navigation")!;
+  const folderToggle = row.querySelector(
+    'button[aria-label^="展开 "]',
+  ) as HTMLButtonElement;
+  expect(folderToggle.getAttribute("aria-expanded")).toBe("false");
+  await act(async () => {
+    row.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+        clientX: 20,
+        clientY: 20,
+      }),
+    );
+  });
+  const items = [
+    ...document.querySelectorAll<HTMLElement>(
+      '[data-slot="context-menu-item"]',
+    ),
+  ];
+  expect(items.map((item) => item.textContent?.trim())).toEqual(
+    expect.arrayContaining([
+      "编辑账号配置",
+      "新建远程文件夹",
+      "特殊文件夹",
+      "立即检查收件箱",
+      "暂停收取",
+      "本地保存设置",
+      "移除账号…",
+    ]),
+  );
+  expect(
+    items
+      .find((item) => item.textContent?.trim() === "新建远程文件夹")
+      ?.hasAttribute("data-disabled"),
+  ).toBe(true);
+  expect(folderToggle.getAttribute("aria-expanded")).toBe("false");
+
+  await click(
+    items.find((item) => item.textContent?.trim() === "编辑账号配置")!,
+  );
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+    "编辑邮箱配置",
+  );
+});
 it("tracks fading edges on the mail and settings scroll viewports", async () => {
   const scroll = (element: HTMLElement, offset: number) => {
     element.scrollTop = offset;
@@ -194,6 +241,50 @@ it("creates a local tag, assigns it from the reader and filters the list", async
     ).toContain("重要客户"),
   );
   expect(host.querySelector(".message-title-row .message-tags")).toBeNull();
+});
+it("creates an empty local folder from the saved section", async () => {
+  await click(host.querySelector('button[aria-label="新建本地文件夹"]'));
+  const input = document.querySelector(
+    'input[aria-label="本地文件夹名称"]',
+  ) as HTMLInputElement;
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(input.closest(".sidebar-folder-nav")).not.toBeNull();
+  const trash = nav("本地废纸篓");
+  expect(trash).not.toBeNull();
+  expect(
+    trash!.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  await setInputValue(input, "客户资料");
+  await act(async () => {
+    input.focus();
+    input.blur();
+  });
+  await vi.waitFor(() => expect(nav("客户资料")).not.toBeNull());
+  expect(
+    document.querySelector('input[aria-label="本地文件夹名称"]'),
+  ).toBeNull();
+
+  await click(nav("客户资料"));
+  await vi.waitFor(() =>
+    expect(host.querySelectorAll(".mail-row")).toHaveLength(0),
+  );
+  expect(nav("客户资料")?.classList.contains("active")).toBe(true);
+
+  await click(host.querySelector('button[aria-label="新建本地文件夹"]'));
+  const duplicateInput = document.querySelector(
+    'input[aria-label="本地文件夹名称"]',
+  ) as HTMLInputElement;
+  await setInputValue(duplicateInput, "客户资料");
+  await act(async () => {
+    duplicateInput.focus();
+    duplicateInput.blur();
+  });
+  await vi.waitFor(() =>
+    expect(
+      duplicateInput.closest(".sidebar-folder-nav")?.textContent,
+    ).toContain("已有同名本地文件夹"),
+  );
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 it("explains an empty search without discarding the opened message and offers filter recovery", async () => {
   await click(host.querySelector("button.mail-row-main"));

@@ -49,9 +49,10 @@ pub(crate) fn apply_rule_tag(db: &Connection, mail: &mut Mail, name: &str) -> Re
     let Some(name) = find_tag(db, name.trim())? else {
         return Ok(false);
     };
-    if !mail.tags.iter().any(|tag| tag.eq_ignore_ascii_case(&name)) {
-        mail.tags.push(name);
+    if mail.tags.iter().any(|tag| tag.eq_ignore_ascii_case(&name)) {
+        return Ok(false);
     }
+    mail.tags.push(name);
     Ok(true)
 }
 

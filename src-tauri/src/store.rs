@@ -191,6 +191,7 @@ impl Store {
         crate::rule_runs::initialize(&db)?;
         crate::search::initialize(&db)?;
         crate::paging::initialize(&db)?;
+        crate::local_folders::initialize(&db)?;
         crate::mail_tags::initialize(&db)?;
         crate::compose_files::initialize(&db)?;
         crate::notification_open::initialize(&db)?;
@@ -820,7 +821,23 @@ impl Store {
                 let mut current = Self::mail_in(&tx, &m.id)?;
                 let mut applied = true;
                 match r.action.as_str() {
-                    "folder" | "saveFolder" => current.local_folder = r.destination.clone(),
+                    "localCopy" => {
+                        applied = crate::local_folders::copy_mail_in(
+                            &tx,
+                            &current.id,
+                            &current.local_folder,
+                            &r.destination,
+                        )?;
+                    }
+                    "folder" | "saveFolder" => {
+                        applied = crate::local_folders::move_mail_in(
+                            &tx,
+                            &current.id,
+                            &current.local_folder,
+                            &r.destination,
+                        )?;
+                        current.local_folder = r.destination.clone();
+                    }
                     "tag" => {
                         applied =
                             crate::mail_tags::apply_rule_tag(&tx, &mut current, &r.destination)?;
@@ -1090,12 +1107,7 @@ impl Store {
                     [],
                     |row| row.get(0),
                 ).map_err(err)?;
-            let mut fs=db.prepare("SELECT DISTINCT local_folder FROM search_documents WHERE local_folder!='全部存档' ORDER BY 1").map_err(err)?;
-            let folders = fs
-                .query_map([], |r| r.get(0))
-                .map_err(err)?
-                .collect::<std::result::Result<Vec<String>, _>>()
-                .map_err(err)?;
+            let folders = crate::local_folders::merged_names(db)?;
             let mut counts = db.prepare(&format!("WITH unread_sources AS (
                     SELECT s.account_id,s.folder,s.mail_id FROM trusted_sources s
                     JOIN search_documents d ON d.mail_id=s.mail_id AND d.account_id=s.account_id
@@ -1502,6 +1514,15 @@ impl Store {
                 restored_tags.push(name);
             }
         }
+        let mut restored_folders = Vec::<String>::new();
+        if has_table("local_folders")? {
+            let mut q = source
+                .prepare("SELECT name FROM local_folders ORDER BY name COLLATE NOCASE,name")
+                .map_err(err)?;
+            for row in q.query_map([], |r| r.get::<_, String>(0)).map_err(err)? {
+                restored_folders.push(crate::local_folders::validated_name(&row.map_err(err)?)?);
+            }
+        }
         let mut db = self.db()?;
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -1519,6 +1540,24 @@ impl Store {
                     ],
                 )
                 .map_err(err)?;
+        }
+        if has_table("mail_local_folders")? {
+            let mut q = source
+                .prepare("SELECT mail_id,folder FROM mail_local_folders")
+                .map_err(err)?;
+            let rows = q
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                .map_err(err)?;
+            for row in rows {
+                let (mail_id, folder) = row.map_err(err)?;
+                let folder = crate::local_folders::validated_name(&folder)?;
+                tx.execute(
+                    "INSERT OR IGNORE INTO mail_local_folders(mail_id,folder)
+                     SELECT ?1,?2 WHERE EXISTS(SELECT 1 FROM messages WHERE id=?1)",
+                    params![mail_id, folder],
+                )
+                .map_err(err)?;
+            }
         }
         if has_table("message_imports")? {
             let mut q = source
@@ -1585,10 +1624,19 @@ impl Store {
             tag_count += inserted;
             tag_position += inserted as i64;
         }
+        let mut folder_count = 0;
+        for folder in restored_folders {
+            folder_count += tx
+                .execute(
+                    "INSERT OR IGNORE INTO local_folders(name) VALUES(?1)",
+                    [folder],
+                )
+                .map_err(err)?;
+        }
         tx.commit().map_err(err)?;
         self.refresh_archive_metadata()?;
         self.log(&format!(
-            "备份恢复：新增 {count} 封邮件、{rule_count} 条规则、{contact_count} 位联系人、{tag_count} 个标签"
+            "备份恢复：新增 {count} 封邮件、{rule_count} 条规则、{contact_count} 位联系人、{tag_count} 个标签、{folder_count} 个本地文件夹"
         ))?;
         Ok(count)
     }

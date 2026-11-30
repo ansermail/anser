@@ -30,6 +30,8 @@ pub(crate) struct RuleRun {
     pub cursor: usize,
     pub applied: u32,
     pub local_state: String,
+    #[serde(default)]
+    pub local_memberships: Vec<String>,
     pub operations: Vec<String>,
     pub status: String,
     pub revision: i64,
@@ -81,13 +83,19 @@ fn local_state(m: &Mail) -> Result<String> {
     ))
     .map_err(err)
 }
-fn check_local_intent(job: &RuleRun, m: &Mail, rule: &Rule) -> Result<()> {
+fn check_local_intent(
+    db: &rusqlite::Connection,
+    job: &RuleRun,
+    m: &Mail,
+    rule: &Rule,
+) -> Result<()> {
     let (read, star, folder, trashed): (Option<bool>, Option<bool>, String, bool) =
         serde_json::from_str(&job.local_state).map_err(|_| "旧规则任务缺少意图记录，请重新检查")?;
     let changed = match rule.action.as_str() {
         "read" | "unread" => read != m.local_read_override,
         "star" => star != m.local_star_override,
         "folder" | "saveFolder" => folder != m.local_folder,
+        "localCopy" => job.local_memberships != crate::local_folders::memberships(db, &m.id)?,
         "trash" => trashed != m.trashed,
         _ => false,
     };
@@ -96,17 +104,26 @@ fn check_local_intent(job: &RuleRun, m: &Mail, rule: &Rule) -> Result<()> {
     }
     Ok(())
 }
-fn advance_local_intent(job: &mut RuleRun, m: &Mail, rule: &Rule) -> Result<()> {
+fn advance_local_intent(
+    db: &rusqlite::Connection,
+    job: &mut RuleRun,
+    m: &Mail,
+    rule: &Rule,
+) -> Result<()> {
     let mut state: (Option<bool>, Option<bool>, String, bool) =
         serde_json::from_str(&job.local_state).map_err(err)?;
     match rule.action.as_str() {
         "read" | "unread" => state.0 = m.local_read_override,
         "star" => state.1 = m.local_star_override,
         "folder" | "saveFolder" => state.2 = m.local_folder.clone(),
+        "localCopy" => {}
         "trash" => state.3 = m.trashed,
         _ => {}
     }
     job.local_state = serde_json::to_string(&state).map_err(err)?;
+    if matches!(rule.action.as_str(), "localCopy" | "folder" | "saveFolder") {
+        job.local_memberships = crate::local_folders::memberships(db, &m.id)?;
+    }
     Ok(())
 }
 const COLUMNS: &str = "data,status,cursor,revision,error,updated_at";
@@ -282,6 +299,7 @@ impl Store {
             cursor: 0,
             applied: 0,
             local_state: local_state(&m)?,
+            local_memberships: crate::local_folders::memberships(&tx, &m.id)?,
             operations: Vec::new(),
             status: if failure.is_some() {
                 "blocked"
@@ -380,6 +398,7 @@ impl Store {
                 job.source = read_plan(&tx, &m)?;
                 archive_jobs::proof(&tx, &job.source)?;
                 job.local_state = local_state(&m)?;
+                job.local_memberships = crate::local_folders::memberships(&tx, &m.id)?;
                 job.retry_queues = true;
                 job.status = "queued".into();
             }
@@ -508,7 +527,7 @@ impl Store {
                         m = serde_json::from_str(&data).map_err(err)?;
                     }
                 }
-                if let Err(error) = check_local_intent(&job, &m, &r) {
+                if let Err(error) = check_local_intent(&tx, &job, &m, &r) {
                     if r.action == "saveFolder" {
                         job.status = "blocked".into();
                         job.error = format!("完整原件已保存，但归类未执行：{error}");
@@ -554,8 +573,32 @@ impl Store {
                     m.has_attachments = parsed.has_attachments;
                     m.attachment_metadata_known = true;
                     match r.action.as_str() {
-                        "folder" => m.local_folder = r.destination.clone(),
-                        "saveFolder" if !job.remote_only => m.local_folder = r.destination.clone(),
+                        "localCopy" => {
+                            applied = crate::local_folders::copy_mail_in(
+                                &tx,
+                                &m.id,
+                                &m.local_folder,
+                                &r.destination,
+                            )?;
+                        }
+                        "folder" => {
+                            applied = crate::local_folders::move_mail_in(
+                                &tx,
+                                &m.id,
+                                &m.local_folder,
+                                &r.destination,
+                            )?;
+                            m.local_folder = r.destination.clone();
+                        }
+                        "saveFolder" if !job.remote_only => {
+                            applied = crate::local_folders::move_mail_in(
+                                &tx,
+                                &m.id,
+                                &m.local_folder,
+                                &r.destination,
+                            )?;
+                            m.local_folder = r.destination.clone();
+                        }
                         "tag" => {
                             applied =
                                 crate::mail_tags::apply_rule_tag(&tx, &mut m, &r.destination)?;
@@ -582,7 +625,7 @@ impl Store {
                 }
                 if applied {
                     job.applied += 1;
-                    advance_local_intent(&mut job, &m, &r)?;
+                    advance_local_intent(&tx, &mut job, &m, &r)?;
                 }
             }
             job.cursor += 1;
@@ -1338,7 +1381,7 @@ mod tests {
         ];
         store.save_rules(&[combined]).unwrap();
         assert_eq!(store.run_rules().unwrap(), 2);
-        assert_eq!(store.run_rules().unwrap(), 2);
+        assert_eq!(store.run_rules().unwrap(), 0);
 
         let mail = store.mail(&id).unwrap();
         assert_eq!(mail.local_folder, "项目协作");

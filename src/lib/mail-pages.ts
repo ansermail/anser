@@ -9,6 +9,20 @@ export function compareMail(a: Mail, b: Mail) {
   };
   return instant(b) - instant(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
+export function localFolderNames(base: Snapshot) {
+  const names = new Map<string, string>();
+  for (const folder of [
+    ...base.folders,
+    ...base.messages.map((mail) => mail.localFolder),
+  ]) {
+    if (!folder || folder === "全部存档") continue;
+    const key = folder.toLowerCase();
+    if (!names.has(key)) names.set(key, folder);
+  }
+  return [...names.values()].sort((left, right) =>
+    left.localeCompare(right, undefined, { sensitivity: "base" }),
+  );
+}
 function bounds(query: Query) {
   const from = query.dateFrom ? Date.parse(query.dateFrom) : -Infinity;
   const before = query.dateBefore ? Date.parse(query.dateBefore) : Infinity;
@@ -201,9 +215,7 @@ export class DemoPager {
       revision: this.revision,
       reset,
       bodyCoverage: { known, unknown: covered.length - known },
-      folders: [
-        ...new Set(base.messages.map((mail) => mail.localFolder)),
-      ].filter((folder) => folder !== "全部存档"),
+      folders: localFolderNames(base),
       stats: {
         total: base.messages.length,
         saved: saved.length,
