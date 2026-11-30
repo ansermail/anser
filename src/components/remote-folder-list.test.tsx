@@ -124,6 +124,91 @@ it("uses an existing flagged folder as the account's starred view", async () => 
   await act(async () => root.unmount());
   host.remove();
 });
+
+it("offers rename and delete only for selectable custom server folders", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const onRenameFolder = vi.fn();
+  const onDeleteFolder = vi.fn();
+  const custom: RemoteFolder = {
+    accountId: "a",
+    name: "Projects",
+    displayName: "Projects",
+    delimiter: "/",
+    selectable: true,
+  };
+  const sent: RemoteFolder = {
+    accountId: "a",
+    name: "Sent",
+    displayName: "已发送",
+    delimiter: "/",
+    selectable: true,
+    roles: ["sent"],
+  };
+  await act(async () =>
+    root.render(
+      <RemoteFolderList
+        folders={[custom, sent]}
+        selected=""
+        onSelect={vi.fn()}
+        onMarkRead={vi.fn()}
+        onRenameFolder={onRenameFolder}
+        onDeleteFolder={onDeleteFolder}
+      />,
+    ),
+  );
+  const buttons = [...host.querySelectorAll<HTMLElement>(".folder-item")];
+  const customButton = buttons.find(
+    (button) => button.querySelector("span")?.textContent === "Projects",
+  )!;
+  const sentButton = buttons.find(
+    (button) => button.querySelector("span")?.textContent === "已发送",
+  )!;
+  const openMenu = async (button: HTMLElement) =>
+    act(async () => {
+      button.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          button: 2,
+        }),
+      );
+    });
+  await openMenu(customButton);
+  let items = [
+    ...document.querySelectorAll<HTMLElement>(
+      '[data-slot="context-menu-item"]',
+    ),
+  ];
+  expect(items.map((item) => item.textContent?.trim())).toEqual([
+    "标记为已读",
+    "重命名远程文件夹",
+    "删除远程文件夹…",
+  ]);
+  await act(async () => items[1].click());
+  expect(onRenameFolder).toHaveBeenCalledWith(custom);
+  await openMenu(customButton);
+  items = [
+    ...document.querySelectorAll<HTMLElement>(
+      '[data-slot="context-menu-item"]',
+    ),
+  ];
+  await act(async () => items[2].click());
+  expect(onDeleteFolder).toHaveBeenCalledWith(custom);
+
+  await openMenu(sentButton);
+  items = [
+    ...document.querySelectorAll<HTMLElement>(
+      '[data-slot="context-menu-item"]',
+    ),
+  ];
+  expect(items).toEqual([]);
+  await act(async () => root.unmount());
+  host.remove();
+});
+
 it("does not show unread badges for sent or drafts folders", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const host = document.createElement("div");

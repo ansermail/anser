@@ -39,6 +39,8 @@
 ## 账号操作与规则目标动作（2026-11-30）
 
 - 侧栏账号行使用 shadcn `ContextMenu` 提供编辑账号、新建远程文件夹、特殊文件夹、立即检查收件箱、暂停/启用收取、本地保存设置和移除账号。`create_remote_folder` 在 IMAP `CREATE` 后执行完整 `LIST` 替换缓存；创建响应结果不明时只重新连接观察目录是否存在，不自动重放。
+- 远程文件夹行继续使用 shadcn `ContextMenu`，对可选、无系统角色的自定义目录提供重命名和删除。`rename_remote_folder` / `delete_remote_folder` 按缓存中的精确服务器路径校验，拒绝 INBOX、特殊文件夹、不可选目录、POP3 和停用账号。新名称按 IMAP modified UTF-7 编码并与现有目录做大小写不敏感去重。`RENAME` / `DELETE` 成功后执行完整 `LIST` 替换缓存；传输结果不明时只重连观察，确认目标状态后才报告成功，不自动重放。删除采用 shadcn `Dialog`、`Checkbox` 和 destructive `Button` 二次确认，明确服务器邮件可能永久删除、子目录由服务器处理，本机原件不受影响。
+- 规则中的远程来源与目标使用同一行两个 shadcn `Select`，中间显示方向图标，窄窗回退为上下排列。说明压缩为一行小字；“对已有邮件执行”改用 Lucide `CirclePlay` 圆形播放图标，替代尖角三角形。
 - 规则目标动作覆盖本地复制、本地移动、远程复制和远程移动。本地复制新增 `mail_local_folders` 归属，不复制邮件行或 MIME 原件；本地移动移除旧归属。远程复制/移动分别进入既有 `kind="copy"` / `kind="move"` 任务，远程移动保持目标全文核对通过后才移除精确来源的保护。
 - IMAP 连接测试中，认证会话建立后退出为 best effort。服务器返回未标记 `BYE` 后关闭、缺少 tagged `LOGOUT` completion，以及退出解析或传输错误均不否决已成功的认证结果；认证、TLS 与 SMTP 错误仍独立失败。
 

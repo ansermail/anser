@@ -1,11 +1,10 @@
 import { t } from "@/lib/i18n";
 import { useEffect, useId, useState } from "react";
+import { ArrowRight, CircleAlert, Info } from "lucide-react";
 import { call } from "@/lib/api";
 import type { Account, FolderSettings, Rule } from "@/lib/types";
-import { Field, FieldGroup, FieldLabel, FieldDescription } from "./ui/field";
 import { SelectGroup } from "./ui/select";
 import { SelectField, SelectOption } from "./ui/select-field";
-import { Alert, AlertDescription } from "./ui/alert";
 
 export function RuleServerFolders({
   rule,
@@ -42,91 +41,99 @@ export function RuleServerFolders({
   const folders =
     settings?.folders.filter((f) => f.selectable && !f.syncError) || [];
   return (
-    <FieldGroup>
+    <div className="grid gap-2">
       {!supported && (
-        <Alert>
-          <AlertDescription>
-            {t("rules.folder.chooseEnabledImapAccount")}
-          </AlertDescription>
-        </Alert>
+        <p
+          role="status"
+          className="flex items-start gap-2 text-xs leading-5 text-muted-foreground"
+        >
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span>{t("rules.folder.chooseEnabledImapAccount")}</span>
+        </p>
       )}
       {error && (
-        <Alert variant="destructive">
-          <AlertDescription>
+        <p
+          role="alert"
+          className="flex items-start gap-2 text-xs leading-5 text-destructive"
+        >
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span>
             {t("rules.folder.loadServerFoldersFailed")}
             {error}
-          </AlertDescription>
-        </Alert>
+          </span>
+        </p>
       )}
       {supported && settings && !folders.length && (
-        <Alert>
-          <AlertDescription>
-            {t("rules.folder.noAvailableFoldersExpand")}
-          </AlertDescription>
-        </Alert>
+        <p
+          role="status"
+          className="flex items-start gap-2 text-xs leading-5 text-muted-foreground"
+        >
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span>{t("rules.folder.noAvailableFoldersExpand")}</span>
+        </p>
       )}
-      <Field>
-        <FieldLabel htmlFor={`${id}-source`}>
-          {t("rules.folder.sourceFolder")}
-        </FieldLabel>
-        <SelectField
-          id={`${id}-source`}
-          aria-label={t("rules.folder.ruleSourceFolder")}
-          value={rule.sourceFolder || ""}
-          disabled={!supported || !settings}
-          onValueChange={(sourceFolder) =>
-            onChange({
-              ...rule,
-              sourceFolder,
-              destination:
-                rule.destination === sourceFolder ? "" : rule.destination,
-            })
-          }
-        >
-          <SelectGroup>
-            <SelectOption value="">
-              {t("rules.folder.selectSourceFolder")}
-            </SelectOption>
-            {folders.map((f) => (
-              <SelectOption key={f.name} value={f.name}>
-                {f.displayName}
+      <>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">
+          <SelectField
+            id={`${id}-source`}
+            className="w-full min-w-0"
+            aria-label={t("rules.folder.ruleSourceFolder")}
+            value={rule.sourceFolder || ""}
+            disabled={!supported || !settings}
+            onValueChange={(sourceFolder) =>
+              onChange({
+                ...rule,
+                sourceFolder,
+                destination:
+                  rule.destination === sourceFolder ? "" : rule.destination,
+              })
+            }
+          >
+            <SelectGroup>
+              <SelectOption value="">
+                {t("rules.folder.selectSourceFolder")}
               </SelectOption>
-            ))}
-          </SelectGroup>
-        </SelectField>
-        <FieldDescription>{t("rules.folder.scopeHelp")}</FieldDescription>
-      </Field>
-      <Field>
-        <FieldLabel htmlFor={`${id}-target`}>
-          {t("rules.folder.destinationFolder")}
-        </FieldLabel>
-        <SelectField
-          id={`${id}-target`}
-          aria-label={t("rules.folder.ruleDestinationFolder")}
-          value={rule.destination}
-          disabled={!supported || !settings}
-          onValueChange={(destination) => onChange({ ...rule, destination })}
-        >
-          <SelectGroup>
-            <SelectOption value="">
-              {t("rules.folder.selectDestinationFolder")}
-            </SelectOption>
-            {folders
-              .filter((f) => f.name !== rule.sourceFolder)
-              .map((f) => (
+              {folders.map((f) => (
                 <SelectOption key={f.name} value={f.name}>
                   {f.displayName}
                 </SelectOption>
               ))}
-          </SelectGroup>
-        </SelectField>
-        <FieldDescription>
-          {rule.action === "serverMove"
-            ? t("rules.folder.moveVerificationSourceRemoved")
-            : t("rules.folder.keepMessagesSourceFolder")}
-          {t("rules.folder.messagesAlreadyMatchedRule")}
-        </FieldDescription>
-      </Field>
-    </FieldGroup>
+            </SelectGroup>
+          </SelectField>
+          <ArrowRight
+            className="mx-auto size-4 rotate-90 text-muted-foreground sm:rotate-0"
+            aria-hidden="true"
+          />
+          <SelectField
+            id={`${id}-target`}
+            className="w-full min-w-0"
+            aria-label={t("rules.folder.ruleDestinationFolder")}
+            value={rule.destination}
+            disabled={!supported || !settings}
+            onValueChange={(destination) => onChange({ ...rule, destination })}
+          >
+            <SelectGroup>
+              <SelectOption value="">
+                {t("rules.folder.selectDestinationFolder")}
+              </SelectOption>
+              {folders
+                .filter((f) => f.name !== rule.sourceFolder)
+                .map((f) => (
+                  <SelectOption key={f.name} value={f.name}>
+                    {f.displayName}
+                  </SelectOption>
+                ))}
+            </SelectGroup>
+          </SelectField>
+        </div>
+        {supported && settings && !!folders.length && (
+          <p className="text-xs leading-5 text-muted-foreground">
+            {rule.action === "serverMove"
+              ? t("rules.folder.remoteMoveSummary")
+              : t("rules.folder.remoteCopySummary")}
+          </p>
+        )}
+      </>
+    </div>
   );
 }

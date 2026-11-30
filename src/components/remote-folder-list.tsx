@@ -10,6 +10,7 @@ import {
   Inbox,
   MailWarning,
   Mail,
+  Pencil,
   Send,
   ShieldAlert,
   Star,
@@ -20,6 +21,7 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuSeparator,
   ContextMenuTrigger,
 } from "./ui/context-menu";
 import {
@@ -45,6 +47,8 @@ export const RemoteFolderList = memo(function RemoteFolderList({
   onSelect,
   onSelectStarred,
   onMarkRead,
+  onRenameFolder,
+  onDeleteFolder,
 }: {
   folders: RemoteFolder[];
   selected: string;
@@ -60,6 +64,8 @@ export const RemoteFolderList = memo(function RemoteFolderList({
     delimiter: string,
     starred: boolean,
   ) => void;
+  onRenameFolder?: (folder: RemoteFolder) => void;
+  onDeleteFolder?: (folder: RemoteFolder) => void;
 }) {
   const language = useLanguage();
   const tree = useMemo(() => remoteFolderTree(folders), [folders, language]);
@@ -114,6 +120,8 @@ export const RemoteFolderList = memo(function RemoteFolderList({
             onSelect={onSelect}
             onSelectStarred={onSelectStarred}
             onMarkRead={onMarkRead}
+            onRenameFolder={onRenameFolder}
+            onDeleteFolder={onDeleteFolder}
           />
           {node.folder?.roles?.includes("inbox") && starred}
         </Fragment>
@@ -132,6 +140,8 @@ function FolderBranch({
   onSelect,
   onSelectStarred,
   onMarkRead,
+  onRenameFolder,
+  onDeleteFolder,
 }: {
   node: FolderNode;
   selected: string;
@@ -147,6 +157,8 @@ function FolderBranch({
     delimiter: string,
     starred: boolean,
   ) => void;
+  onRenameFolder?: (folder: RemoteFolder) => void;
+  onDeleteFolder?: (folder: RemoteFolder) => void;
 }) {
   const containsSelected = (node: FolderNode): boolean =>
     node.path === selected || node.children.some(containsSelected);
@@ -182,6 +194,12 @@ function FolderBranch({
   const showMarkRead = !node.folder?.roles?.some(
     (role) => role === "inbox" || role === "drafts" || role === "sent",
   );
+  const manageFolder =
+    !!node.folder?.selectable &&
+    !node.folder.roles?.length &&
+    node.folder.name.toUpperCase() !== "INBOX";
+  const hasFolderMenu =
+    showMarkRead || (manageFolder && (onRenameFolder || onDeleteFolder));
   const active = flagged
     ? starredSelected
     : node.path === selected && hasChildren === selectedTree;
@@ -248,20 +266,38 @@ function FolderBranch({
             )}
           </Button>
         </ContextMenuTrigger>
-        {showMarkRead && (
+        {hasFolderMenu && (
           <ContextMenuContent>
-            <ContextMenuItem
-              onSelect={() =>
-                onMarkRead?.(
-                  flagged ? "" : node.path,
-                  !flagged && hasChildren,
-                  flagged ? "" : node.delimiter || "",
-                  flagged,
-                )
-              }
-            >
-              {t("common.markRead")}
-            </ContextMenuItem>
+            {showMarkRead && (
+              <ContextMenuItem
+                onSelect={() =>
+                  onMarkRead?.(
+                    flagged ? "" : node.path,
+                    !flagged && hasChildren,
+                    flagged ? "" : node.delimiter || "",
+                    flagged,
+                  )
+                }
+              >
+                {t("common.markRead")}
+              </ContextMenuItem>
+            )}
+            {showMarkRead && manageFolder && <ContextMenuSeparator />}
+            {manageFolder && onRenameFolder && (
+              <ContextMenuItem onSelect={() => onRenameFolder(node.folder!)}>
+                <Pencil />
+                {t("account.renameRemoteFolder")}
+              </ContextMenuItem>
+            )}
+            {manageFolder && onDeleteFolder && (
+              <ContextMenuItem
+                variant="destructive"
+                onSelect={() => onDeleteFolder(node.folder!)}
+              >
+                <Trash2 />
+                {t("account.deleteRemoteFolderShort")}
+              </ContextMenuItem>
+            )}
           </ContextMenuContent>
         )}
       </ContextMenu>
@@ -284,6 +320,8 @@ function FolderBranch({
             onSelect={onSelect}
             onSelectStarred={onSelectStarred}
             onMarkRead={onMarkRead}
+            onRenameFolder={onRenameFolder}
+            onDeleteFolder={onDeleteFolder}
           />
         ))}
       </CollapsibleContent>

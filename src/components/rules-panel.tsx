@@ -21,13 +21,13 @@ import {
   LoaderCircle,
   SlidersHorizontal,
   Trash2,
-  Play,
   Folder,
   Tag,
   Star,
   MailCheck,
   Pencil,
 } from "lucide-react";
+import { RoundedPlayIcon } from "./rounded-play-icon";
 import { SidebarTrigger } from "./ui/sidebar";
 import { Badge } from "./ui/badge";
 import { Button, ButtonLabel } from "./ui/button";
@@ -450,7 +450,7 @@ export function RulesPanel({
                   onClick={run}
                   disabled={busy || !hasEnabledRule}
                 >
-                  <Play size={14} />
+                  <RoundedPlayIcon size={14} />
                   {busy
                     ? t("rules.editor.running")
                     : t("rules.editor.runExistingMail")}

@@ -4405,24 +4405,62 @@ pub fn folder_list(store: &Store, a: &Account) -> Result<Vec<RemoteFolder>> {
     })
 }
 
-fn validate_remote_folder_name(
+fn encode_remote_folder_name(value: &str) -> String {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let mut encoded = String::new();
+    let mut run = Vec::<u16>::new();
+    let flush = |encoded: &mut String, run: &mut Vec<u16>| {
+        if run.is_empty() {
+            return;
+        }
+        let bytes = run.drain(..).flat_map(u16::to_be_bytes).collect::<Vec<_>>();
+        let base64 = STANDARD
+            .encode(bytes)
+            .trim_end_matches('=')
+            .replace('/', ",");
+        encoded.push('&');
+        encoded.push_str(&base64);
+        encoded.push('-');
+    };
+    for character in value.chars() {
+        if character.is_ascii() && character != '&' {
+            flush(&mut encoded, &mut run);
+            encoded.push(character);
+        } else if character == '&' {
+            flush(&mut encoded, &mut run);
+            encoded.push_str("&-");
+        } else {
+            let mut units = [0_u16; 2];
+            run.extend_from_slice(character.encode_utf16(&mut units));
+        }
+    }
+    flush(&mut encoded, &mut run);
+    encoded
+}
+
+fn validate_remote_folder_target(
     a: &Account,
     cached: &[RemoteFolder],
     value: &str,
+    action: &str,
 ) -> Result<String> {
     if a.protocol != "imap" {
-        return Err("POP3 账号不能创建服务器文件夹".into());
+        return Err(format!("POP3 账号不能{action}服务器文件夹"));
     }
     if !a.enabled {
-        return Err("请先启用此账号，再创建服务器文件夹".into());
+        return Err(format!("请先启用此账号，再{action}服务器文件夹"));
     }
-    let name = value.trim();
-    if name.is_empty() || name.chars().count() > 120 || name.chars().any(char::is_control) {
+    let display_name = value.trim();
+    if display_name.is_empty()
+        || display_name.chars().count() > 120
+        || display_name.chars().any(char::is_control)
+    {
         return Err("请输入 1–120 个字符的服务器文件夹名称".into());
     }
-    if name.eq_ignore_ascii_case("INBOX") {
-        return Err("收件箱由服务器定义，不能重复创建".into());
+    if display_name.eq_ignore_ascii_case("INBOX") {
+        return Err("收件箱由服务器定义，不能重复创建或重命名".into());
     }
+    let name = encode_remote_folder_name(display_name);
     let delimiters = cached
         .iter()
         .filter_map(|folder| folder.delimiter.as_deref())
@@ -4438,11 +4476,44 @@ fn validate_remote_folder_name(
     }
     if cached
         .iter()
-        .any(|folder| folder.name.eq_ignore_ascii_case(name))
+        .any(|folder| folder.name.eq_ignore_ascii_case(&name))
     {
         return Err("服务器已有同名文件夹".into());
     }
-    Ok(name.into())
+    Ok(name)
+}
+
+fn validate_remote_folder_name(
+    a: &Account,
+    cached: &[RemoteFolder],
+    value: &str,
+) -> Result<String> {
+    validate_remote_folder_target(a, cached, value, "创建")
+}
+
+fn validate_existing_remote_folder<'a>(
+    a: &Account,
+    cached: &'a [RemoteFolder],
+    value: &str,
+    action: &str,
+) -> Result<&'a RemoteFolder> {
+    if a.protocol != "imap" {
+        return Err(format!("POP3 账号不能{action}服务器文件夹"));
+    }
+    if !a.enabled {
+        return Err(format!("请先启用此账号，再{action}服务器文件夹"));
+    }
+    let folder = cached
+        .iter()
+        .find(|folder| folder.name == value)
+        .ok_or_else(|| "服务器目录中未找到该文件夹，请刷新后重试".to_string())?;
+    if !folder.selectable {
+        return Err(format!("该服务器文件夹不可选，不能{action}"));
+    }
+    if folder.name.eq_ignore_ascii_case("INBOX") || !folder.roles.is_empty() {
+        return Err("收件箱和特殊文件夹由服务器管理，不能重命名或删除".into());
+    }
+    Ok(folder)
 }
 
 pub fn create_remote_folder(
@@ -4495,6 +4566,147 @@ pub fn create_remote_folder(
                 } else {
                     Err(format!(
                         "创建文件夹结果未确认（{error}），未自动重试；请重新加载目录后核对"
+                    ))
+                }
+            }
+        }
+    })
+}
+
+pub fn rename_remote_folder(
+    store: &Store,
+    account: &Account,
+    folder_name: &str,
+    value: &str,
+) -> Result<Vec<RemoteFolder>> {
+    let cached = store.remote_folders(Some(&account.id))?;
+    let source = validate_existing_remote_folder(account, &cached, folder_name, "重命名")?;
+    let siblings = cached
+        .iter()
+        .filter(|folder| folder.name != source.name)
+        .cloned()
+        .collect::<Vec<_>>();
+    let name = validate_remote_folder_target(account, &siblings, value, "重命名")?;
+    if name == source.name {
+        return Err("新名称与当前名称相同".into());
+    }
+    let source_name = source.name.clone();
+    let secret =
+        auth::credentials(account).map_err(|error| format!("读取或刷新邮箱授权失败：{error}"))?;
+    guard_imap(|| {
+        let mut session = imap_session(account, &secret)
+            .map_err(|error| format!("连接或登录邮件服务器失败：{error}"))?;
+        match session.rename(&source_name, &name) {
+            Ok(()) => {
+                let folders = discover_remote_folders(&account.id, &mut session)
+                    .map_err(|error| format!("文件夹已重命名，但刷新服务器目录失败：{error}"))?;
+                drop(session);
+                if !store.account(&account.id)?.same_connection(account) {
+                    return Err("文件夹已重命名，但账号连接配置已变化；请重新加载目录".into());
+                }
+                store.save_remote_folders(&account.id, &folders)?;
+                store.log(&format!(
+                    "{} 已将服务器文件夹“{}”重命名为“{}”",
+                    account.email,
+                    crate::remote::display_name(&source_name),
+                    crate::remote::display_name(&name)
+                ))?;
+                store.remote_folders(Some(&account.id))
+            }
+            Err(imap::error::Error::No(message) | imap::error::Error::Bad(message)) => {
+                Err(format!("服务器拒绝重命名文件夹：{message}"))
+            }
+            Err(error) => {
+                // RENAME is not safe to replay after an uncertain transport
+                // result. Reconnect once only to observe the resulting names.
+                drop(session);
+                let mut check = imap_session(account, &secret).map_err(|_| {
+                    "重命名结果未确认，未自动重试；请重新加载服务器目录".to_string()
+                })?;
+                let folders = discover_remote_folders(&account.id, &mut check).map_err(|_| {
+                    "重命名结果未确认，未自动重试；请重新加载服务器目录".to_string()
+                })?;
+                drop(check);
+                if !store.account(&account.id)?.same_connection(account) {
+                    return Err("重命名结果未确认，且账号连接配置已变化；请重新加载目录".into());
+                }
+                let source_exists = folders.iter().any(|folder| folder.name == source_name);
+                let target_exists = folders.iter().any(|folder| folder.name == name);
+                store.save_remote_folders(&account.id, &folders)?;
+                if target_exists && !source_exists {
+                    store.log(&format!(
+                        "{} 已将服务器文件夹“{}”重命名为“{}”（重连后确认）",
+                        account.email,
+                        crate::remote::display_name(&source_name),
+                        crate::remote::display_name(&name)
+                    ))?;
+                    store.remote_folders(Some(&account.id))
+                } else {
+                    Err(format!(
+                        "重命名文件夹结果未确认（{error}），未自动重试；请重新加载目录后核对"
+                    ))
+                }
+            }
+        }
+    })
+}
+
+pub fn delete_remote_folder(
+    store: &Store,
+    account: &Account,
+    folder_name: &str,
+) -> Result<Vec<RemoteFolder>> {
+    let cached = store.remote_folders(Some(&account.id))?;
+    let source = validate_existing_remote_folder(account, &cached, folder_name, "删除")?;
+    let source_name = source.name.clone();
+    let secret =
+        auth::credentials(account).map_err(|error| format!("读取或刷新邮箱授权失败：{error}"))?;
+    guard_imap(|| {
+        let mut session = imap_session(account, &secret)
+            .map_err(|error| format!("连接或登录邮件服务器失败：{error}"))?;
+        match session.delete(&source_name) {
+            Ok(()) => {
+                let folders = discover_remote_folders(&account.id, &mut session)
+                    .map_err(|error| format!("文件夹已删除，但刷新服务器目录失败：{error}"))?;
+                drop(session);
+                if !store.account(&account.id)?.same_connection(account) {
+                    return Err("文件夹已删除，但账号连接配置已变化；请重新加载目录".into());
+                }
+                store.save_remote_folders(&account.id, &folders)?;
+                store.log(&format!(
+                    "{} 已删除服务器文件夹“{}”",
+                    account.email,
+                    crate::remote::display_name(&source_name)
+                ))?;
+                store.remote_folders(Some(&account.id))
+            }
+            Err(imap::error::Error::No(message) | imap::error::Error::Bad(message)) => {
+                Err(format!("服务器拒绝删除文件夹：{message}"))
+            }
+            Err(error) => {
+                // DELETE is also unsafe to replay. Observe the directory
+                // instead of issuing a second destructive command.
+                drop(session);
+                let mut check = imap_session(account, &secret)
+                    .map_err(|_| "删除结果未确认，未自动重试；请重新加载服务器目录".to_string())?;
+                let folders = discover_remote_folders(&account.id, &mut check)
+                    .map_err(|_| "删除结果未确认，未自动重试；请重新加载服务器目录".to_string())?;
+                drop(check);
+                if !store.account(&account.id)?.same_connection(account) {
+                    return Err("删除结果未确认，且账号连接配置已变化；请重新加载目录".into());
+                }
+                let source_exists = folders.iter().any(|folder| folder.name == source_name);
+                store.save_remote_folders(&account.id, &folders)?;
+                if !source_exists {
+                    store.log(&format!(
+                        "{} 已删除服务器文件夹“{}”（重连后确认）",
+                        account.email,
+                        crate::remote::display_name(&source_name)
+                    ))?;
+                    store.remote_folders(Some(&account.id))
+                } else {
+                    Err(format!(
+                        "删除文件夹结果未确认（{error}），未自动重试；请重新加载目录后核对"
                     ))
                 }
             }
@@ -7886,6 +8098,19 @@ mod saving_inventory_tests {
             validate_remote_folder_name(&account, &cached, "  Archive 2026  ").unwrap(),
             "Archive 2026"
         );
+        let unicode = validate_remote_folder_name(&account, &cached, "  项目 2026  ").unwrap();
+        assert_eq!(crate::remote::display_name(&unicode), "项目 2026");
+        let unicode_cached = vec![RemoteFolder {
+            account_id: account.id.clone(),
+            name: unicode,
+            display_name: "项目 2026".into(),
+            delimiter: Some("/".into()),
+            selectable: true,
+            sync_error: None,
+            detected_roles: None,
+            roles: Vec::new(),
+        }];
+        assert!(validate_remote_folder_name(&account, &unicode_cached, "项目 2026").is_err());
         for invalid in [
             "", "INBOX", "inbox", "projects", "/Archive", "Archive/", "A//B",
         ] {
@@ -7900,5 +8125,43 @@ mod saving_inventory_tests {
         account.enabled = true;
         account.protocol = "pop3".into();
         assert!(validate_remote_folder_name(&account, &cached, "Archive").is_err());
+    }
+
+    #[test]
+    fn only_selectable_custom_folders_can_be_renamed_or_deleted() {
+        let mut account = crate::tests::account();
+        let folder = |name: &str, selectable: bool, roles: Vec<FolderRole>| RemoteFolder {
+            account_id: account.id.clone(),
+            name: name.into(),
+            display_name: name.into(),
+            delimiter: Some("/".into()),
+            selectable,
+            sync_error: None,
+            detected_roles: None,
+            roles,
+        };
+        let cached = vec![
+            folder("Projects", true, Vec::new()),
+            folder("INBOX", true, vec![FolderRole::Inbox]),
+            folder("Sent", true, vec![FolderRole::Sent]),
+            folder("Container", false, Vec::new()),
+        ];
+        assert_eq!(
+            validate_existing_remote_folder(&account, &cached, "Projects", "重命名")
+                .unwrap()
+                .name,
+            "Projects"
+        );
+        for invalid in ["INBOX", "Sent", "Container", "Missing"] {
+            assert!(
+                validate_existing_remote_folder(&account, &cached, invalid, "删除").is_err(),
+                "{invalid} should be rejected"
+            );
+        }
+        account.enabled = false;
+        assert!(validate_existing_remote_folder(&account, &cached, "Projects", "删除").is_err());
+        account.enabled = true;
+        account.protocol = "pop3".into();
+        assert!(validate_existing_remote_folder(&account, &cached, "Projects", "删除").is_err());
     }
 }

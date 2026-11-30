@@ -1529,6 +1529,35 @@ async fn create_remote_folder(
     .map_err(err)?
 }
 #[tauri::command]
+async fn rename_remote_folder(
+    state: tauri::State<'_, AppState>,
+    id: String,
+    folder: String,
+    name: String,
+) -> Result<Vec<RemoteFolder>> {
+    let store = state.store.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let account = store.account(&id)?;
+        network::rename_remote_folder(&store, &account, &folder, &name)
+    })
+    .await
+    .map_err(err)?
+}
+#[tauri::command]
+async fn delete_remote_folder(
+    state: tauri::State<'_, AppState>,
+    id: String,
+    folder: String,
+) -> Result<Vec<RemoteFolder>> {
+    let store = state.store.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let account = store.account(&id)?;
+        network::delete_remote_folder(&store, &account, &folder)
+    })
+    .await
+    .map_err(err)?
+}
+#[tauri::command]
 async fn folder_settings(state: tauri::State<'_, AppState>, id: String) -> Result<FolderSettings> {
     let store = state.store.clone();
     tauri::async_runtime::spawn_blocking(move || store.folder_settings(&id))
@@ -2780,6 +2809,8 @@ pub fn run() {
             save_mail_signature,
             account_folders,
             create_remote_folder,
+            rename_remote_folder,
+            delete_remote_folder,
             folder_settings,
             retention_settings,
             inspect_retention_budget,

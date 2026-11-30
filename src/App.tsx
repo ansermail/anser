@@ -212,6 +212,11 @@ import {
 import { Toaster, toast } from "sonner";
 import { AccountDialog } from "./components/account-dialog";
 import { CreateRemoteFolderDialog } from "./components/create-remote-folder-dialog";
+import {
+  DeleteRemoteFolderDialog,
+  RenameRemoteFolderDialog,
+  type RemoteFolderTarget,
+} from "./components/remote-folder-actions";
 import { MailProviderIcon } from "./components/mail-provider-icon";
 import { RulesPanel } from "./components/rules-panel";
 import { ComposeDialog } from "./components/compose-dialog";
@@ -377,6 +382,10 @@ export default function App({
     [editingAccount, setEditingAccount] = useState<Account | null>(null),
     [createRemoteFolderAccount, setCreateRemoteFolderAccount] =
       useState<Account | null>(null),
+    [renameRemoteFolderTarget, setRenameRemoteFolderTarget] =
+      useState<RemoteFolderTarget | null>(null),
+    [deleteRemoteFolderTarget, setDeleteRemoteFolderTarget] =
+      useState<RemoteFolderTarget | null>(null),
     [mappingAccount, setMappingAccount] = useState<Account | null>(null),
     [retentionAccount, setRetentionAccount] = useState<Account | null>(null),
     [retentionIntro, setRetentionIntro] = useState(false),
@@ -1711,6 +1720,35 @@ export default function App({
     setExpandedAccounts((ids) =>
       ids.includes(accountId) ? ids : [...ids, accountId],
     );
+  }
+  function chooseRemoteFolderAction(
+    folder: RemoteFolder,
+    action: "rename" | "delete",
+  ) {
+    const account = data.accounts.find((item) => item.id === folder.accountId);
+    if (!account) return;
+    const target = { account, folder };
+    if (action === "rename") setRenameRemoteFolderTarget(target);
+    else setDeleteRemoteFolderTarget(target);
+  }
+  function remoteFolderWasActive(folder: RemoteFolder) {
+    if (query.accountId !== folder.accountId) return false;
+    const selectedPath = query.remoteFolder || "";
+    return (
+      selectedPath === folder.name ||
+      (!!folder.delimiter &&
+        selectedPath.startsWith(`${folder.name}${folder.delimiter}`))
+    );
+  }
+  function finishRemoteFolderChange(
+    accountId: string,
+    folders: RemoteFolder[],
+    previousFolder: RemoteFolder,
+  ) {
+    const active = remoteFolderWasActive(previousFolder);
+    updateRemoteFolders(accountId, folders);
+    if (active) navigate("all", accountId);
+    void refresh();
   }
   function demoMode() {
     localChanges.current = new Map();
@@ -3143,6 +3181,24 @@ export default function App({
                                         delimiter,
                                         starred,
                                       )
+                                    }
+                                    onRenameFolder={
+                                      publicPreview || demo
+                                        ? undefined
+                                        : (folder) =>
+                                            chooseRemoteFolderAction(
+                                              folder,
+                                              "rename",
+                                            )
+                                    }
+                                    onDeleteFolder={
+                                      publicPreview || demo
+                                        ? undefined
+                                        : (folder) =>
+                                            chooseRemoteFolderAction(
+                                              folder,
+                                              "delete",
+                                            )
                                     }
                                   />
                                 )}
@@ -5481,6 +5537,16 @@ export default function App({
           if (accountId) updateRemoteFolders(accountId, folders);
           void refresh();
         }}
+      />
+      <RenameRemoteFolderDialog
+        target={renameRemoteFolderTarget}
+        onClose={() => setRenameRemoteFolderTarget(null)}
+        onRenamed={finishRemoteFolderChange}
+      />
+      <DeleteRemoteFolderDialog
+        target={deleteRemoteFolderTarget}
+        onClose={() => setDeleteRemoteFolderTarget(null)}
+        onDeleted={finishRemoteFolderChange}
       />
       <RetentionDialog
         account={retentionAccount}
