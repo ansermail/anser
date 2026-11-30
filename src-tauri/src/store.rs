@@ -193,6 +193,7 @@ impl Store {
         crate::paging::initialize(&db)?;
         crate::local_folders::initialize(&db)?;
         crate::mail_tags::initialize(&db)?;
+        crate::netease_tags::initialize(&db)?;
         crate::compose_files::initialize(&db)?;
         crate::notification_open::initialize(&db)?;
         s.migrate_folder_roles()?;
@@ -449,6 +450,7 @@ impl Store {
             .map_err(err)?;
         Self::remove_account_in(&tx, id, false)?;
         tx.commit().map_err(err)?;
+        crate::netease_tags::forget(self, id);
         self.log("已移除账号，所有本地存档均已保留")
     }
     pub(crate) fn remove_account_in(
@@ -479,6 +481,7 @@ impl Store {
         crate::rule_runs::cancel_account_in(db, id)?;
         db.execute("UPDATE eml_import_jobs SET status='cancelled',revision=revision+1,error='accountRemoved' WHERE account_id=?1 AND status IN ('prepared','queued','running')",[id]).map_err(err)?;
         db.execute("UPDATE eml_import_items SET path='',fingerprint='' WHERE job_id IN (SELECT id FROM eml_import_jobs WHERE account_id=?1)",[id]).map_err(err)?;
+        crate::netease_tags::forget_in(db, id)?;
         db.execute("UPDATE server_operations SET status='blocked',revision=revision+1,error='账号已移除' WHERE account_id=?1 AND status NOT IN ('completed','dismissed')", [id]).map_err(err)?;
         db.execute("DELETE FROM accounts WHERE id=?1", [id])
             .map_err(err)?;
@@ -1192,6 +1195,9 @@ impl Store {
             messages,
             folders,
             tags: crate::mail_tags::names(db)?,
+            netease_tag_accounts: crate::netease_tags::statuses(db)?,
+            netease_tags: crate::netease_tags::catalog(db)?,
+            netease_tag_plugin_state: crate::netease_tags::plugin_state(db, &self.preferences()?)?,
             stats,
             logs,
             data_dir: crate::archive_location::display_path(&self.root),

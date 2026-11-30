@@ -149,6 +149,7 @@ it("pauses polling in an inactive settings tab while preserving the mounted pane
           accounts={null}
           archive={null}
           preferences={null}
+          plugins={null}
           composing={null}
           tasks={
             <>

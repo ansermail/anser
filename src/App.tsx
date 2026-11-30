@@ -245,6 +245,9 @@ import { hasDraftContent, sanitizeComposeHtml } from "./lib/compose-format";
 import { saveContactAddress } from "./lib/contact-actions";
 import { parseMailtoLink } from "./lib/mailto";
 import { tagColorClass } from "./lib/tag-colors";
+import { groupRemoteTags, mailTagNames } from "./lib/mail-tags";
+import { NeteaseTagSync } from "./components/netease-tag-sync";
+import { NeteaseTagPluginSettings } from "./components/netease-tag-plugin";
 import {
   mailPage,
   mailNeighbor,
@@ -413,6 +416,7 @@ export default function App({
       accounts: true,
       saved: true,
       tags: true,
+      neteaseTags: true,
     }),
     [tagNameDialog, setTagNameDialog] = useState<{
       mode: "create" | "rename";
@@ -2189,6 +2193,43 @@ export default function App({
       new Map(data.accounts.map((account, index) => [account.id, index % 4])),
     [data.accounts],
   );
+  const importedTagNames = useMemo(
+    () =>
+      new Set(
+        (data.neteaseTagPluginState?.importedTags || []).map((tag) =>
+          tag.toLowerCase(),
+        ),
+      ),
+    [data.neteaseTagPluginState?.importedTags],
+  );
+  const localTagCatalog = useMemo(
+    () =>
+      (data.tags || []).filter(
+        (tag) => !importedTagNames.has(tag.toLowerCase()),
+      ),
+    [data.tags, importedTagNames],
+  );
+  const remoteTagCatalog = useMemo(() => {
+    if (data.neteaseTagPluginState && !data.neteaseTagPluginState.enabled) {
+      return [];
+    }
+    const local = new Set(localTagCatalog.map((tag) => tag.toLowerCase()));
+    const seen = new Set<string>();
+    return (data.neteaseTags || []).filter((tag) => {
+      const key = tag.name.toLowerCase();
+      if (tag.isHidden || local.has(key) || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [localTagCatalog, data.neteaseTags, data.neteaseTagPluginState]);
+  const remoteTagGroups = useMemo(
+    () => groupRemoteTags(remoteTagCatalog, t("app.neteaseTags.defaultGroup")),
+    [remoteTagCatalog, t],
+  );
+  const neteasePluginConnected =
+    (data.neteaseTagPluginState?.connectedAccounts ??
+      (data.neteaseTagAccounts || []).filter((account) => account.connected)
+        .length) > 0;
   useEffect(() => {
     document.body.classList.toggle("account-dragging", !!accountDrag);
     return () => {
@@ -3403,7 +3444,7 @@ export default function App({
                   </Button>
                 </div>
                 <CollapsibleContent className="sidebar-tag-nav">
-                  {(data.tags || []).map((tag) => (
+                  {localTagCatalog.map((tag) => (
                     <ContextMenu key={tag}>
                       <ContextMenuTrigger asChild>
                         <Button
@@ -3444,7 +3485,7 @@ export default function App({
                       </ContextMenuContent>
                     </ContextMenu>
                   ))}
-                  {!(data.tags || []).length && (
+                  {!localTagCatalog.length && !(data.tags || []).length && (
                     <Button
                       variant="ghost"
                       className="sidebar-tag-empty"
@@ -3462,6 +3503,66 @@ export default function App({
                   )}
                 </CollapsibleContent>
               </Collapsible>
+              {neteasePluginConnected && !!remoteTagCatalog.length && (
+                <Collapsible
+                  open={sidebarSections.neteaseTags}
+                  onOpenChange={(open) =>
+                    setSidebarSections((current) => ({
+                      ...current,
+                      neteaseTags: open,
+                    }))
+                  }
+                >
+                  <div className="nav-section-heading">
+                    <CollapsibleTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        className="sidebar-section-trigger"
+                        aria-label={t("app.neteaseTags")}
+                      >
+                        <ChevronRight
+                          size={13}
+                          className={
+                            sidebarSections.neteaseTags ? "rotate-90" : ""
+                          }
+                        />
+                        <span>{t("app.neteaseTags")}</span>
+                      </Button>
+                    </CollapsibleTrigger>
+                  </div>
+                  <CollapsibleContent className="sidebar-tag-nav">
+                    {remoteTagGroups.map((group) => (
+                      <div key={group.name}>
+                        <div className="px-3 pb-1 pt-2 text-[11px] font-medium text-muted-foreground">
+                          {group.name}
+                        </div>
+                        {group.tags.map((tag) => (
+                          <Button
+                            key={`${tag.accountId}:${tag.name}`}
+                            variant="ghost"
+                            className={`nav-item folder-item tag-item ${query.tag === tag.name && page === "mail" ? "active" : ""}`}
+                            title={tag.name}
+                            onClick={() =>
+                              navigate("all", "", "", "", false, "", tag.name)
+                            }
+                          >
+                            <span
+                              className={`tag-dot ${tagColorClass(tag.name)}`}
+                              style={
+                                /^#[0-9a-f]{6}$/i.test(tag.color)
+                                  ? { background: tag.color }
+                                  : undefined
+                              }
+                              aria-hidden="true"
+                            />
+                            <span>{tag.name}</span>
+                          </Button>
+                        ))}
+                      </div>
+                    ))}
+                  </CollapsibleContent>
+                </Collapsible>
+              )}
             </SidebarContent>
             <SidebarFooter className="mail-sidebar-footer">
               <div className="sidebar-bottom">
@@ -3908,6 +4009,24 @@ export default function App({
                       <NetworkProxySettings />
                       <FileAssociations />
                     </div>
+                  </>
+                }
+                plugins={
+                  <>
+                    <div className="settings-section-heading">
+                      <h2>{t("app.plugins")}</h2>
+                    </div>
+                    <NeteaseTagPluginSettings
+                      state={data.neteaseTagPluginState}
+                      onChanged={() => void refresh()}
+                    />
+                    <NeteaseTagSync
+                      accounts={data.accounts}
+                      statuses={data.neteaseTagAccounts}
+                      tags={data.neteaseTags}
+                      enabled={data.neteaseTagPluginState?.enabled ?? true}
+                      onChanged={() => void refresh()}
+                    />
                   </>
                 }
                 composing={
@@ -4557,21 +4676,24 @@ export default function App({
                                       {m.localFolder}
                                     </small>
                                   )}
-                                  {!!m.tags?.length && (
-                                    <span
-                                      className="mail-row-tags"
-                                      title={m.tags.join(" · ")}
-                                    >
+                                  {(() => {
+                                    const tags = mailTagNames(m);
+                                    return tags.length ? (
                                       <span
-                                        className={`tag-dot ${tagColorClass(m.tags[0])}`}
-                                        aria-hidden="true"
-                                      />
-                                      <span>{m.tags[0]}</span>
-                                      {m.tags.length > 1 && (
-                                        <em>+{m.tags.length - 1}</em>
-                                      )}
-                                    </span>
-                                  )}
+                                        className="mail-row-tags"
+                                        title={tags.join(" · ")}
+                                      >
+                                        <span
+                                          className={`tag-dot ${tagColorClass(tags[0])}`}
+                                          aria-hidden="true"
+                                        />
+                                        <span>{tags[0]}</span>
+                                        {tags.length > 1 && (
+                                          <em>+{tags.length - 1}</em>
+                                        )}
+                                      </span>
+                                    ) : null;
+                                  })()}
                                   <span className="row-spacer" />
                                   {m.starred && (
                                     <Star size={13} className="star-on" />
@@ -5212,30 +5334,32 @@ export default function App({
                           onAddContact={saveContactAddress}
                         />
                         <div className="message-metadata">
-                          {!!activeMail.tags?.length && (
+                          {mailTagNames(activeMail).length > 0 && (
                             <div
                               className="message-tags"
-                              title={activeMail.tags.join(" · ")}
+                              title={mailTagNames(activeMail).join(" · ")}
                             >
-                              {activeMail.tags.slice(0, 2).map((tag) => (
+                              {mailTagNames(activeMail)
+                                .slice(0, 2)
+                                .map((tag) => (
+                                  <Badge
+                                    key={tag}
+                                    variant="secondary"
+                                    className="message-tag"
+                                  >
+                                    <span
+                                      className={`tag-dot ${tagColorClass(tag)}`}
+                                      aria-hidden="true"
+                                    />
+                                    <span>{tag}</span>
+                                  </Badge>
+                                ))}
+                              {mailTagNames(activeMail).length > 2 && (
                                 <Badge
-                                  key={tag}
                                   variant="secondary"
                                   className="message-tag"
                                 >
-                                  <span
-                                    className={`tag-dot ${tagColorClass(tag)}`}
-                                    aria-hidden="true"
-                                  />
-                                  <span>{tag}</span>
-                                </Badge>
-                              ))}
-                              {activeMail.tags.length > 2 && (
-                                <Badge
-                                  variant="secondary"
-                                  className="message-tag"
-                                >
-                                  +{activeMail.tags.length - 2}
+                                  +{mailTagNames(activeMail).length - 2}
                                 </Badge>
                               )}
                             </div>

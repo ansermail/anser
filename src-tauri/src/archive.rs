@@ -539,6 +539,7 @@ pub fn parse(
         is_read: false,
         starred: false,
         tags: Vec::new(),
+        remote_tags: Vec::new(),
         local_read_override: None,
         local_star_override: None,
         local_folder: "全部存档".into(),

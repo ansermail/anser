@@ -28,6 +28,7 @@ mod mail_tags;
 mod mailto_entry;
 mod models;
 mod msg_format;
+mod netease_tags;
 mod network;
 mod notification_open;
 mod notifications;
@@ -232,6 +233,63 @@ async fn set_mail_tag(
 ) -> Result<()> {
     let store = state.store.clone();
     tauri::async_runtime::spawn_blocking(move || store.set_mail_tag(&id, &name, enabled))
+        .await
+        .map_err(err)?
+}
+#[tauri::command]
+async fn connect_netease_web(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    account_id: String,
+) -> Result<netease_tags::NeteaseTagAccount> {
+    let store = state.store.clone();
+    let account = store.account(&account_id)?;
+    netease_tags::connect(&app, &store, &account).await
+}
+#[tauri::command]
+async fn sync_netease_tags(
+    state: tauri::State<'_, AppState>,
+    account_id: String,
+) -> Result<netease_tags::NeteaseTagAccount> {
+    let store = state.store.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let account = store.account(&account_id)?;
+        let result = netease_tags::sync(&store, &account);
+        if let Err(error) = &result {
+            netease_tags::mark_sync_error(&store, &account_id, error);
+        }
+        result
+    })
+    .await
+    .map_err(err)?
+}
+#[tauri::command]
+async fn disconnect_netease_tags(
+    state: tauri::State<'_, AppState>,
+    account_id: String,
+) -> Result<()> {
+    let store = state.store.clone();
+    tauri::async_runtime::spawn_blocking(move || netease_tags::disconnect(&store, &account_id))
+        .await
+        .map_err(err)?
+}
+#[tauri::command]
+async fn set_netease_tag_plugin(
+    state: tauri::State<'_, AppState>,
+    enabled: bool,
+) -> Result<netease_tags::NeteaseTagPlugin> {
+    let store = state.store.clone();
+    tauri::async_runtime::spawn_blocking(move || netease_tags::set_plugin(&store, enabled))
+        .await
+        .map_err(err)?
+}
+#[tauri::command]
+async fn set_netease_tag_local_sync(
+    state: tauri::State<'_, AppState>,
+    enabled: bool,
+) -> Result<netease_tags::NeteaseTagPlugin> {
+    let store = state.store.clone();
+    tauri::async_runtime::spawn_blocking(move || netease_tags::set_local_sync(&store, enabled))
         .await
         .map_err(err)?
 }
@@ -2832,6 +2890,11 @@ pub fn run() {
             rename_mail_tag,
             delete_mail_tag,
             set_mail_tag,
+            connect_netease_web,
+            sync_netease_tags,
+            disconnect_netease_tags,
+            set_netease_tag_plugin,
+            set_netease_tag_local_sync,
             mark_folder_read,
             folder_health,
             sync_failures,

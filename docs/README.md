@@ -51,7 +51,7 @@ docs/
   - [architecture-and-security.md](guidelines/architecture-and-security.md)：跨平台与官网架构、持久身份/签名、OAuth 装包核对、凭据隐私与许可索引。
   - [performance.md](guidelines/performance.md)：并发锁边界、分页游标与 WAL 快照、FTS 候选检索、正文加载防抖与统计像素过滤。
   - [testing-and-release.md](guidelines/testing-and-release.md)：分层门禁、jsdom 测试定界、真实收发授权边界、原生实机验收与发版流水线。
-- **设计方案（[`plans/`](plans/)）**：专项功能的架构与交互设计方案（`*_PLAN.md`），当前包含 [写信编辑器升级方案](plans/COMPOSE_EDITOR_PLAN.md) 与 [EML 邮件导入方案](plans/EML_IMPORT_PLAN.md)。
+- **设计方案（[`plans/`](plans/)）**：专项功能的架构与交互设计方案（`*_PLAN.md`），当前包含 [写信编辑器升级方案](plans/COMPOSE_EDITOR_PLAN.md)、[EML 邮件导入方案](plans/EML_IMPORT_PLAN.md) 与 [OpenPGP 方案](plans/OPENPGP_PLAN.md)。
 - **正式发布说明（[`releases/`](releases/)）**：按版本号 `v<主>.<次>.<修订>.md` 归档，由 `scripts/release-assets.mjs` 与 `scripts/release-draft.mjs` 读取并同步至更新清单和 GitHub Release。
 - **阶段工作点（[`working/`](working/)）**：
   - [`working/features/`](working/features/)：功能开发、联调、UI/UX 走查与故障排查的过程工作点（`*_WORKING.md`）。

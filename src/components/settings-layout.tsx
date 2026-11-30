@@ -14,6 +14,7 @@ import {
   History,
   Info,
   Mail,
+  Puzzle,
   SlidersHorizontal,
   SquarePen,
 } from "lucide-react";
@@ -41,6 +42,13 @@ const sections = [
       return t("app.preferences");
     },
     icon: SlidersHorizontal,
+  },
+  {
+    value: "plugins",
+    get label() {
+      return t("app.plugins");
+    },
+    icon: Puzzle,
   },
   {
     value: "composing",

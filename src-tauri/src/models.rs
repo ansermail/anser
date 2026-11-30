@@ -165,6 +165,9 @@ pub struct Mail {
     pub starred: bool,
     #[serde(default)]
     pub tags: Vec<String>,
+    /// Read-only tags mirrored from a provider web session, currently Netease.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remote_tags: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_read_override: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -288,6 +291,12 @@ pub struct Snapshot {
     pub folders: Vec<String>,
     #[serde(default)]
     pub tags: Vec<String>,
+    #[serde(default)]
+    pub netease_tag_accounts: Vec<crate::netease_tags::NeteaseTagAccount>,
+    #[serde(default)]
+    pub netease_tags: Vec<crate::netease_tags::NeteaseRemoteTag>,
+    #[serde(default)]
+    pub netease_tag_plugin_state: crate::netease_tags::NeteaseTagPlugin,
     pub stats: Stats,
     pub logs: Vec<String>,
     pub data_dir: String,
@@ -459,6 +468,10 @@ pub struct Preferences {
     pub reading_cache_limit_mb: u64,
     #[serde(default)]
     pub english_quote_header: bool,
+    #[serde(default = "default_true")]
+    pub netease_tag_plugin: bool,
+    #[serde(default)]
+    pub netease_tag_local_sync: bool,
 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -473,6 +486,8 @@ impl Default for Preferences {
             reading_cache_days: default_reading_cache_days(),
             reading_cache_limit_mb: default_reading_cache_limit_mb(),
             english_quote_header: false,
+            netease_tag_plugin: true,
+            netease_tag_local_sync: false,
         }
     }
 }
