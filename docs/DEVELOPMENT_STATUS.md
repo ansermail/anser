@@ -2,6 +2,14 @@
 
 依据 PRD 第 5、8、9 节、实施记录和当前代码核查。当前仍为 Alpha；功能代码已存在与真实场景验收通过分别记录。早期回归使用临时存储/演示数据；2026-10-05 用户授权后增加当前腾讯企业邮箱与 QQ 邮箱互发测试，未向其他地址发送，未删除真实邮件。
 
+## 已发布 · 0.1.54（2026-11-30，源码 `f1451e8`）
+
+- **代码完成**。四处版本同步至 `0.1.54`，用户可见改动见 [0.1.54 发布说明](releases/v0.1.54.md)。
+- **自动测试通过**。完整前端套件通过（`App.test.tsx` 103 项）、Rust 536 项通过且 5 项既定手工用例忽略、桌面脚本 52 项、vendored IMAP 解析器通过；格式、UI、双语、生产构建、Pages 预览构建与发布资源检查通过。
+- **云端构建通过**。[Release desktop 46384647667](https://github.com/ansermail/anser/actions/runs/46384647667) 在 `f1451e8` 完成 Apple Silicon、Intel Mac、Windows x64 与草稿汇总。九项资源与 Actions 产物逐字节一致，三份更新签名、双架构固定签名、应用版本/标识及 DMG 与更新归档内二进制一致性通过。
+- **正式发布通过**。2026-11-30 09:02:30（UTC）将 [v0.1.54 Alpha](https://github.com/ansermail/anser/releases/tag/v0.1.54) 公开为 latest（Release ID `463116672`），三份安装器与标准更新端点匿名访问均返回 HTTP 200。[Homebrew 46386866486](https://github.com/ansermail/anser/actions/runs/46386866486) 成功并在 `0600d83` 更新 Cask，双架构摘要与正式资源一致；[Preview Pages 46387043873](https://github.com/ansermail/anser/actions/runs/46387043873) 部署成功，官网返回 HTTP 200 且线上版本为 `0.1.54`。
+- **未验证边界**。本机 `/Applications/雁信.app` 未执行原位升级，Windows 与 Intel Mac 实机覆盖升级未验证。
+
 ## 已完成 · 远程文件夹重命名/删除与规则文件夹同行（2026-11-30，待发布）
 
 - **代码完成**。远程 IMAP 自定义目录右键新增重命名和删除，复用 shadcn `Dialog`、`Checkbox` 与 destructive 按钮。后端新增 `rename_remote_folder`、`delete_remote_folder`，补齐 RFC 3501 modified UTF-7 文件夹名编码，只允许精确匹配的可选非特殊目录；成功后重新 `LIST` 替换缓存，结果不明时只重连观察、不重放命令。删除必须勾选服务器永久删除确认，文案同时说明本机原件保留。规则编辑弹窗的远程来源/目标文件夹改为同行等宽，窄屏上下排列；“对已有邮件执行”使用三角轮廓、圆角顶点和圆角线端的自定义播放图标。账号不可用和暂无目录提示改为图标加弱化文字，加载错误改为图标加红色文字，均不再使用 Alert 卡片。
