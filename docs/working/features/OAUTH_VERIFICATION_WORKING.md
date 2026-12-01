@@ -1,6 +1,6 @@
 # Google OAuth 应用验证 · 工作点
 
-状态：代码完成、本地检查通过；自有域名 `anser.chaizhou.cn` 已部署并通过 HTTPS 上线；品牌信息已改用自有域名并重新提交验证；受限范围验证与 CASA 待执行。
+状态：代码完成、本地检查通过；自有域名 `anser.chaizhou.cn` 已部署并通过 HTTPS 上线；品牌验证已通过并发布，控制台显示“正在向用户显示”；受限范围验证与 CASA 待执行。
 
 ## 背景
 
@@ -46,16 +46,19 @@
 ## 品牌重新提交
 
 - 品牌塑造已保存：首页 `https://anser.chaizhou.cn/`、隐私政策 `https://anser.chaizhou.cn/privacy/`、服务条款 `https://anser.chaizhou.cn/terms/`、已获授权网域 `chaizhou.cn`。
-- 选择“我已解决相关问题”并提交重新验证，控制台进入 “Verification in progress…”，结果未验证。
+- 第一次重新提交后，隐私政策“内容不足”已消失；首页仍被判定为“在登录页面之后显示”“未说明应用用途”，且应用名称与首页不一致。
+- 原因判断：站点为纯客户端渲染，审核抓取看不到正文。`vite.config.ts` 新增 `preview-static-content` 构建插件，把首页用途与隐私政策/服务条款全文写入 `#root` 静态 HTML；隐私页与条款页的不执行脚本抓取内容已验证。
+- 应用名称改为 `雁信 Anser`，首页品牌链接 `aria-label`、首屏眉题与首段文案同步显示 `雁信 Anser`，并补充 `og:site_name` 与 `SoftwareApplication` JSON-LD。
+- 第三次重新提交后验证通过，控制台提示 7 天内发布品牌；已在品牌塑造页点击“发布品牌”，验证状态变为“您的品牌已经过验证，正在向用户显示”。
 
 ## 未验证
 
-- 品牌验证结果；Google 建议域名所有权验证后等待 24 小时再重试，本次提交距 Search Console 验证不足 24 小时，存在再次被驳回的可能。
-- 数据访问范围登记、受限范围验证、CASA 评估均未执行。
+- 数据访问范围登记、受限范围验证、CASA 评估均未执行；`https://mail.google.com/` 属受限范围，未完成前外部用户授权仍可能看到“未经 Google 验证”提示，并受未验证应用用户数上限约束。
+- 发布后真实新用户授权页的品牌展示、Windows 与 Intel Mac 客户端未验证。
 
 ## 下一步
 
 1. 部署并验证 `https://anser.chaizhou.cn/`、`/privacy/`、`/terms/`、`/demo/` 与 HTTPS。
 2. Google Cloud Console → 品牌塑造：首页填 `https://anser.chaizhou.cn/`，隐私政策填 `https://anser.chaizhou.cn/privacy/`，服务条款填 `https://anser.chaizhou.cn/terms/`，已获授权网域填 `chaizhou.cn`，保存后点击“我已解决相关问题”重新提交品牌验证。
-3. 品牌通过后登记 `https://mail.google.com/`，提交受限范围验证（用途说明 + 演示视频）并完成 CASA Tier 2。
+3. 品牌已通过；如需对外部用户完全去除提示，登记 `https://mail.google.com/`，提交受限范围验证（用途说明 + 演示视频）并完成 CASA Tier 2（付费、年度复审）。
 4. 仅个人自用时可继续在提示页选择继续授权，或改用 Gmail 应用专用密码。
