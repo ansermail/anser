@@ -11,12 +11,13 @@
 - **未解决边界**。Gmail `https://mail.google.com/` 属受限范围，后续还需数据访问登记、受限范围验证与 CASA 年度评估。详见 [OAuth 验证工作点](working/features/OAUTH_VERIFICATION_WORKING.md)。
 - **云端构建 / 正式发布**未验证。
 
-## 待发布 · 0.1.55 外置插件平台（2026-12-01）
+## 已发布 · 0.1.55 外置插件平台（2026-12-01）
 
 - **代码完成**。外置插件中心、GitHub Topic 发现、仓库/ZIP 安装与升级、受限 Wasm 沙箱、品牌化网页登录窗口和通用标签投影已实现，内建网易标签模块移除。四处版本同步至 `0.1.55`，用户可见改动见 [0.1.55 发布说明](releases/v0.1.55.md)。
 - **插件发布**。网易邮箱标签 v2.0.1 已提交 `55ec1a8` 并以标签 `v2.0.1` 推送，云端 [Publish plugin 46567597494](https://github.com/ansermail/anser-plugin-netease-tags/actions/runs/46567597494) 成功发布正式 ZIP，匿名下载 SHA-256 为 `05318bfa81dbec7914a5ed2ba194037ad2b1cd22f710cf0df200e580fbb7cd39`，包含 `plugin.json`、`LICENSE` 与 `module.wasm`。
 - **自动测试通过**。完整前端 91 个文件 692 项、Rust 531 项通过与 8 项忽略、桌面脚本 52 项、vendored IMAP 40 项；UI、2,246 条双语、Prettier、Rust 格式、生产与 Pages 预览构建、`release:check` 和差异检查通过；正式 v2.0.1 ZIP 的宿主安装/投影与公开 Release 安装测试通过。
-- **真实场景验收**。沿用 [外置插件工作点](working/features/EXTERNAL_PLUGINS_WORKING.md) 的 Apple Silicon 原生验收，本轮未新增真实收发。云端构建与正式发布结果见 [0.1.55 发布工作点](working/releases/RELEASE_0_1_55_WORKING.md)，未执行项在该文档标注“未验证”。
+- **真实场景验收**。沿用 [外置插件工作点](working/features/EXTERNAL_PLUGINS_WORKING.md) 的 Apple Silicon 原生验收，本轮未新增真实收发。
+- **云端构建 / 正式发布通过**。[v0.1.55](https://github.com/ansermail/anser/releases/tag/v0.1.55) 已公开为 latest，9 项资源、三平台签名、更新清单与发布说明核验一致；Homebrew Cask 更新至 `0.1.55`，官网已部署并显示 `0.1.55`。未验证项见 [0.1.55 发布工作点](working/releases/RELEASE_0_1_55_WORKING.md)。
 
 ## 外置插件 · 网易标签独立实现（2026-11-30）
 
