@@ -12,6 +12,11 @@ on:
       - "pnpm-lock.yaml"
       - ".github/workflows/preview.yml"
   workflow_dispatch:
+    inputs:
+      force:
+        description: Deploy even when the package version is not the latest release
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -39,7 +44,7 @@ jobs:
         run: |
           tag="v$(node -p 'require("./package.json").version')"
           latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
-          if [[ "$tag" == "$latest" ]]; then
+          if [[ "$tag" == "$latest" || "${{ inputs.force }}" == "true" ]]; then
             echo 'published=true' >> "$GITHUB_OUTPUT"
           else
             echo "::notice title=Pages deployment deferred::$tag will deploy after its installers are published."

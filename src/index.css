@@ -7034,6 +7034,98 @@ body.site-body #root {
   padding-top: 20px;
   gap: 20px;
 }
+.anser-site.legal-site {
+  overflow: visible;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.legal-site .site-legal-header {
+  flex-shrink: 0;
+}
+.site-legal-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.site-legal-back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #a7b1a9;
+}
+.site-legal-back:hover {
+  color: #fff;
+}
+.site-legal {
+  width: 100%;
+  max-width: 780px;
+  padding: 64px 0 80px;
+  flex: 1;
+}
+.site-legal-eyebrow {
+  font-size: 10px !important;
+  letter-spacing: 0.22em;
+  color: #8fa383 !important;
+  margin-bottom: 18px !important;
+}
+.site-legal h1 {
+  font-size: 42px;
+  line-height: 1.15;
+  letter-spacing: -1.2px;
+  font-weight: 600;
+}
+.site-legal-meta {
+  margin-top: 14px !important;
+  font-size: 12px;
+  color: #7c8a7f !important;
+}
+.site-legal-intro {
+  margin-top: 30px !important;
+  font-size: 15px;
+  line-height: 1.95;
+  color: #cfd6cf !important;
+}
+.site-legal section {
+  margin-top: 36px;
+}
+.site-legal h2 {
+  font-size: 17px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  color: #f1eee5;
+}
+.site-legal section p {
+  font-size: 14px;
+  line-height: 1.95;
+  color: #b9c3ba;
+  margin-bottom: 12px;
+}
+.site-legal-contact {
+  margin-top: 44px !important;
+  padding-top: 24px;
+  border-top: 1px solid #ffffff12;
+  font-size: 12px;
+  color: #8e9c84 !important;
+  word-break: break-all;
+}
+.site-legal-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  border-top: 1px solid #ffffff12;
+  padding: 26px 0 38px;
+  font-size: 11px;
+  color: #6b7963;
+}
+.site-legal-footer > div {
+  display: flex;
+  gap: 22px;
+}
+.site-legal-footer a:hover {
+  color: #fff;
+}
 @media (min-width: 1600px) {
   .site-hero {
     padding-top: 92px;
@@ -7078,6 +7170,12 @@ body.site-body #root {
   .site-film-section {
     gap: 40px;
   }
+  .site-legal {
+    padding: 48px 0 64px;
+  }
+  .site-legal h1 {
+    font-size: 34px;
+  }
 }
 @media (max-width: 700px) {
   .site-container {
@@ -7096,6 +7194,23 @@ body.site-body #root {
   }
   .site-wordmark {
     font-size: 16px;
+  }
+  .site-legal-header {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .site-legal-actions {
+    gap: 6px;
+  }
+  .site-legal h1 {
+    font-size: 29px;
+  }
+  .site-legal section p {
+    font-size: 13.5px;
+  }
+  .site-legal-footer {
+    flex-direction: column;
+    gap: 14px;
   }
   .site-nav {
     display: none;

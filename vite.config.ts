@@ -4,7 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 export default defineConfig(({ mode }) => ({
   root: mode === "preview" ? path.resolve(__dirname, "preview") : __dirname,
-  base: mode === "preview" ? "/anser/" : "/",
+  base: "/",
   publicDir: path.resolve(__dirname, "public"),
   build: {
     outDir: path.resolve(
@@ -18,6 +18,8 @@ export default defineConfig(({ mode }) => ({
             input: {
               home: path.resolve(__dirname, "preview/index.html"),
               demo: path.resolve(__dirname, "preview/demo/index.html"),
+              privacy: path.resolve(__dirname, "preview/privacy/index.html"),
+              terms: path.resolve(__dirname, "preview/terms/index.html"),
             },
           },
         }

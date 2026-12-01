@@ -1,0 +1,125 @@
+{
+  "privacyTitle": "Privacy Policy",
+  "termsTitle": "Terms of Service",
+  "updated": "Last updated: December 1, 2026",
+  "back": "Back to the Anser website",
+  "language": "简体中文",
+  "contact": "Contact: https://github.com/ansermail/anser/issues",
+  "privacyIntro": "This policy explains what data Anser (\"we\" or \"us\") processes when you use the Anser desktop app and website, how we process it, and how you can manage it. Anser is a local-first mail client: messages, attachments and account credentials stay on your own device by default, and we do not operate a cloud service that stores your mail.",
+  "privacySections": [
+    {
+      "heading": "1. Scope",
+      "body": [
+        "This policy covers the Anser desktop app for macOS and Windows (bundle identifier dev.maildesk.desktop) and the Anser website and online demo. Third-party websites, your mail provider, and any model or proxy service you configure are outside this policy; please read their own privacy policies."
+      ]
+    },
+    {
+      "heading": "2. Data we process",
+      "body": [
+        "Account information: the mail addresses you add, display names, server addresses and ports, and authentication method. Passwords, app passwords and OAuth access or refresh tokens are stored in the local encrypted vault credentials.vault; the encryption key is protected by the system credential manager (such as the macOS Keychain) and is never uploaded to any server.",
+        "Mail data: messages, attachments and sent records retrieved over IMAP or POP3. To provide local search and archiving, Anser stores the original MIME source, derived indexes and attachments in the app data directory on your device.",
+        "Local settings and logs: interface language, appearance, rules, signatures, keyboard shortcuts, local paths, and diagnostic logs used to troubleshoot problems. Logs stay on your device by default.",
+        "Optional features you enable: translation or the writing assistant sends the visible body text you choose to translate or process to the model service you configure; the network proxy forwards connections according to your settings; update checks contact GitHub for version information."
+      ]
+    },
+    {
+      "heading": "3. Google user data",
+      "body": [
+        "When you sign in with a Google account, Anser obtains authorization to access Gmail through Google OAuth (scope https://mail.google.com/, used for IMAP and SMTP). We use that authorization only to receive, sync and send your own mail on your device, and to keep you signed in.",
+        "We do not use Google user data for advertising or profiling, and we do not sell or transfer it to third parties. We do not allow humans to read your mail unless you request support and explicitly agree to share the relevant content. We do not use Google user data to train general-purpose AI models.",
+        "Anser's use and transfer of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements."
+      ]
+    },
+    {
+      "heading": "4. Storage and security",
+      "body": [
+        "Mail, attachments, indexes and settings are stored on your device. Credentials are encrypted with AES-256-GCM before being written to the local vault, and the key is kept only in the system credential manager. Anser does not run a central server that collects user mail.",
+        "Network transfers use the TLS encryption required by your mail provider. You can back up or delete local data at any time. Uninstalling the app does not automatically remove saved mail archives; clean them up as described in the user guide."
+      ]
+    },
+    {
+      "heading": "5. Sharing",
+      "body": [
+        "We do not sell your data or share it with advertisers. Data is transmitted only as needed to: retrieve or send mail through your chosen mail provider; send content you explicitly translate or process to the model service you configured; forward connections through your configured proxy; contact GitHub for update checks; or comply with applicable law and valid legal process."
+      ]
+    },
+    {
+      "heading": "6. Retention and deletion",
+      "body": [
+        "Local mail and archives are kept until you delete them. When removing an account you can choose whether to delete its local archive as well, or you can delete the app data directory directly.",
+        "To revoke Gmail access, remove Anser from the third-party apps page of your Google Account, or remove the account in the app. After revocation, Anser can no longer access your Gmail data."
+      ]
+    },
+    {
+      "heading": "7. Your rights",
+      "body": [
+        "You can view, export, modify or delete the mail and settings stored on your device at any time, turn off optional features such as translation, proxy and notifications, and ask us to explain this policy or delete support information you provided to us."
+      ]
+    },
+    {
+      "heading": "8. Children",
+      "body": [
+        "Anser is not designed for children and does not knowingly collect personal information from children."
+      ]
+    },
+    {
+      "heading": "9. Changes",
+      "body": [
+        "We may update this policy as features or regulations change, and will post the update date on this page. Material changes will be announced in the app or on the website."
+      ]
+    },
+    {
+      "heading": "10. Contact",
+      "body": [
+        "If you have questions about this policy, contact us by opening an issue at https://github.com/ansermail/anser/issues."
+      ]
+    }
+  ],
+  "termsIntro": "These terms govern your use of the Anser desktop app and website. By downloading, installing or using Anser, you confirm that you have read and agree to these terms. If you do not agree, please stop using Anser.",
+  "termsSections": [
+    {
+      "heading": "1. License and scope",
+      "body": [
+        "Anser is source-available and free for personal use, including handling your own work mail. Enterprise deployment, commercial integration, resale, or bundling with a product requires written authorization. The authoritative scope is defined in the LICENSE file and docs/LICENSING.md in the repository.",
+        "You may not remove copyright or license notices, use Anser for unlawful activity, or interfere with or bypass the security mechanisms of your mail provider."
+      ]
+    },
+    {
+      "heading": "2. Your responsibilities",
+      "body": [
+        "You are responsible for safeguarding your device, system account and mail credentials, and for actions taken with your accounts. You are responsible for evaluating and accepting the risks of third-party mail, model and proxy services, and for following their terms.",
+        "You manage your own archives and backups. We recommend backing up before important operations. Anser is not liable for data loss caused by device failure, accidental deletion or changes in a provider's policies."
+      ]
+    },
+    {
+      "heading": "3. Third-party services",
+      "body": [
+        "Anser connects to the mail providers you choose (such as Gmail, Outlook, QQ Mail, Tencent Exmail or iCloud) and to any model or proxy service you configure. Those services are provided by third parties under their own terms, and Anser cannot guarantee their availability or freedom from errors."
+      ]
+    },
+    {
+      "heading": "4. Provided as is",
+      "body": [
+        "Anser is currently in Alpha and is provided \"as is\", without any express or implied warranty, including merchantability, fitness for a particular purpose or non-infringement. The project uses a self-signed certificate and is not notarized by Apple, so the first launch may require confirmation in your system settings."
+      ]
+    },
+    {
+      "heading": "5. Limitation of liability",
+      "body": [
+        "To the maximum extent permitted by law, the Anser authors are not liable for indirect, incidental, special or consequential damages arising from the use of or inability to use the software, including data loss, business interruption or lost profits."
+      ]
+    },
+    {
+      "heading": "6. Changes and termination",
+      "body": [
+        "We may update these terms and will post the date on this page. You may stop using Anser and uninstall it at any time. The limitations of liability and license restrictions survive termination."
+      ]
+    },
+    {
+      "heading": "7. Contact",
+      "body": [
+        "If you have questions about these terms, contact us by opening an issue at https://github.com/ansermail/anser/issues."
+      ]
+    }
+  ]
+}

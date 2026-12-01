@@ -616,6 +616,8 @@ export function Website() {
             >
               {copy.license}
             </a>
+            <a href={`${base}privacy/`}>{copy.privacy}</a>
+            <a href={`${base}terms/`}>{copy.terms}</a>
           </div>
         </div>
         <p>{copy.footerPrivacy}</p>
