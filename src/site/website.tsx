@@ -126,7 +126,11 @@ export function Website() {
         {language === "en" ? "Skip to content" : "跳到正文"}
       </a>
       <header className="site-header site-container">
-        <a className="site-brand" href={base} aria-label={copy.home}>
+        <a
+          className="site-brand"
+          href={base}
+          aria-label={language === "en" ? "Anser" : "雁信 Anser"}
+        >
           <img
             src={`${base}app-icon.png`}
             alt={copy.appAlt}
