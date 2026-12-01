@@ -38,6 +38,19 @@ const termsHtml = await readFile(join(root, "terms/index.html"), "utf8");
 assert.match(privacyHtml, /\/assets\//);
 assert.match(termsHtml, /\/assets\//);
 assert.ok(
+  privacyHtml.includes("Limited Use"),
+  "隐私政策静态 HTML 必须包含 Limited Use 声明，供不执行脚本的审核抓取",
+);
+assert.ok(
+  privacyHtml.includes("https://mail.google.com/"),
+  "隐私政策静态 HTML 必须说明 Gmail 授权范围",
+);
+assert.ok(termsHtml.includes("服务条款"), "服务条款静态 HTML 必须包含正文");
+assert.ok(
+  html.includes("雁信 Anser") && html.includes("本地优先"),
+  "首页静态 HTML 必须说明应用名称与用途，供不执行脚本的审核抓取",
+);
+assert.ok(
   js.includes("Google API 服务用户数据政策"),
   "隐私政策必须声明遵守 Google API 服务用户数据政策",
 );

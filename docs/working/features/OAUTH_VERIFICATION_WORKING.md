@@ -1,6 +1,6 @@
 # Google OAuth 应用验证 · 工作点
 
-状态：代码完成、本地检查通过；自有域名 `anser.chaizhou.cn` 已绑定 GitHub Pages 并完成 Search Console 域验证；线上部署、HTTPS、品牌验证提交、受限范围验证与 CASA 待执行。
+状态：代码完成、本地检查通过；自有域名 `anser.chaizhou.cn` 已部署并通过 HTTPS 上线；品牌信息已改用自有域名并重新提交验证；受限范围验证与 CASA 待执行。
 
 ## 背景
 
@@ -37,10 +37,21 @@
 - GitHub Pages 自定义域名已设为 `anser.chaizhou.cn`，站点从根路径提供；`http://anser.chaizhou.cn/` 已返回 200。
 - 预览流水线新增手动 `force` 输入：`package.json` 为 `0.1.55`、最新正式版为 `0.1.54` 时默认为防误发而推迟部署，验证期间可用 `force=true` 手动部署。
 
+## 部署验证
+
+- 提交 `feat(site): add privacy and terms pages for OAuth verification`（`f89ef53`）并推送 `main`；推送触发的 Pages 因并发被手动部署取代，手动 `force=true` 运行 `46571933883` 成功。
+- `https://anser.chaizhou.cn/`、`/privacy/`、`/terms/`、`/demo/` 均返回 HTTP 200，页面资源使用根路径 `/assets/` 并返回 200；隐私页实际渲染包含 Limited Use、`https://mail.google.com/` 与 GitHub 联系方式。
+- GitHub Pages 自定义域名 `anser.chaizhou.cn` 已签发证书并开启 `https_enforced`；旧地址 `ansermail.github.io/anser/` 返回 301 跳转到新域名。
+
+## 品牌重新提交
+
+- 品牌塑造已保存：首页 `https://anser.chaizhou.cn/`、隐私政策 `https://anser.chaizhou.cn/privacy/`、服务条款 `https://anser.chaizhou.cn/terms/`、已获授权网域 `chaizhou.cn`。
+- 选择“我已解决相关问题”并提交重新验证，控制台进入 “Verification in progress…”，结果未验证。
+
 ## 未验证
 
-- 线上页面（首页、`/privacy/`、`/terms/`、`/demo/`）的部署结果与 HTTPS 证书、强制 HTTPS 未验证。
-- 品牌重新提交、数据访问范围登记、受限范围验证、CASA 评估均未执行。
+- 品牌验证结果；Google 建议域名所有权验证后等待 24 小时再重试，本次提交距 Search Console 验证不足 24 小时，存在再次被驳回的可能。
+- 数据访问范围登记、受限范围验证、CASA 评估均未执行。
 
 ## 下一步
 
