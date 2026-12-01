@@ -119,6 +119,11 @@ impl Store {
             params![current, replacement],
         )
         .map_err(err)?;
+        tx.execute(
+            "DELETE FROM plugin_tag_local_owned WHERE name=?1",
+            [&current],
+        )
+        .map_err(err)?;
         let rows = {
             let mut query = tx
                 .prepare(
@@ -188,6 +193,8 @@ impl Store {
         }
         tx.execute("DELETE FROM mail_tags WHERE name=?1", [&name])
             .map_err(err)?;
+        tx.execute("DELETE FROM plugin_tag_local_owned WHERE name=?1", [&name])
+            .map_err(err)?;
         tx.commit().map_err(err)?;
         Ok(affected)
     }
@@ -201,6 +208,11 @@ impl Store {
         let rows = Self::related_mail_ids(&tx, id)?;
         for id in rows {
             let mut mail = Self::mail_in(&tx, &id)?;
+            tx.execute(
+                "DELETE FROM plugin_tag_local_owned WHERE mail_id=?1 AND name=?2",
+                params![id, name],
+            )
+            .map_err(err)?;
             mail.tags.retain(|tag| !tag.eq_ignore_ascii_case(&name));
             if enabled {
                 mail.tags.push(name.clone());

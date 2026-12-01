@@ -1,4 +1,5 @@
 import { CalendarDays } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Workbench } from "@/components/workbench";
 import type { WorkItem } from "@/lib/workbench";
 import { AiEnabledContext, useAiPreference } from "@/hooks/use-ai-preference";
@@ -246,8 +247,7 @@ import { saveContactAddress } from "./lib/contact-actions";
 import { parseMailtoLink } from "./lib/mailto";
 import { tagColorClass } from "./lib/tag-colors";
 import { groupRemoteTags, mailTagNames } from "./lib/mail-tags";
-import { NeteaseTagSync } from "./components/netease-tag-sync";
-import { NeteaseTagPluginSettings } from "./components/netease-tag-plugin";
+import { PluginsCenter } from "./components/plugins-center";
 import {
   mailPage,
   mailNeighbor,
@@ -416,7 +416,7 @@ export default function App({
       accounts: true,
       saved: true,
       tags: true,
-      neteaseTags: true,
+      externalTags: true,
     }),
     [tagNameDialog, setTagNameDialog] = useState<{
       mode: "create" | "rename";
@@ -2193,43 +2193,28 @@ export default function App({
       new Map(data.accounts.map((account, index) => [account.id, index % 4])),
     [data.accounts],
   );
-  const importedTagNames = useMemo(
-    () =>
-      new Set(
-        (data.neteaseTagPluginState?.importedTags || []).map((tag) =>
-          tag.toLowerCase(),
-        ),
-      ),
-    [data.neteaseTagPluginState?.importedTags],
-  );
-  const localTagCatalog = useMemo(
-    () =>
-      (data.tags || []).filter(
-        (tag) => !importedTagNames.has(tag.toLowerCase()),
-      ),
-    [data.tags, importedTagNames],
-  );
+  const localTagCatalog = data.tags || [];
   const remoteTagCatalog = useMemo(() => {
-    if (data.neteaseTagPluginState && !data.neteaseTagPluginState.enabled) {
-      return [];
-    }
     const local = new Set(localTagCatalog.map((tag) => tag.toLowerCase()));
     const seen = new Set<string>();
-    return (data.neteaseTags || []).filter((tag) => {
+    return (data.externalTags || []).filter((tag) => {
       const key = tag.name.toLowerCase();
       if (tag.isHidden || local.has(key) || seen.has(key)) return false;
       seen.add(key);
       return true;
     });
-  }, [localTagCatalog, data.neteaseTags, data.neteaseTagPluginState]);
+  }, [localTagCatalog, data.externalTags]);
+  const remoteTagSidebarTitle = t(
+    remoteTagCatalog.every(
+      (tag) => tag.pluginId === "io.github.ansermail.netease-tags",
+    )
+      ? "plugin.tagSidebarNetEase"
+      : "plugin.tagSidebar",
+  );
   const remoteTagGroups = useMemo(
-    () => groupRemoteTags(remoteTagCatalog, t("app.neteaseTags.defaultGroup")),
+    () => groupRemoteTags(remoteTagCatalog, t("plugin.tagDefaultGroup")),
     [remoteTagCatalog, t],
   );
-  const neteasePluginConnected =
-    (data.neteaseTagPluginState?.connectedAccounts ??
-      (data.neteaseTagAccounts || []).filter((account) => account.connected)
-        .length) > 0;
   useEffect(() => {
     document.body.classList.toggle("account-dragging", !!accountDrag);
     return () => {
@@ -3503,13 +3488,13 @@ export default function App({
                   )}
                 </CollapsibleContent>
               </Collapsible>
-              {neteasePluginConnected && !!remoteTagCatalog.length && (
+              {!!remoteTagCatalog.length && (
                 <Collapsible
-                  open={sidebarSections.neteaseTags}
+                  open={sidebarSections.externalTags}
                   onOpenChange={(open) =>
                     setSidebarSections((current) => ({
                       ...current,
-                      neteaseTags: open,
+                      externalTags: open,
                     }))
                   }
                 >
@@ -3518,15 +3503,15 @@ export default function App({
                       <Button
                         variant="ghost"
                         className="sidebar-section-trigger"
-                        aria-label={t("app.neteaseTags")}
+                        aria-label={remoteTagSidebarTitle}
                       >
                         <ChevronRight
                           size={13}
                           className={
-                            sidebarSections.neteaseTags ? "rotate-90" : ""
+                            sidebarSections.externalTags ? "rotate-90" : ""
                           }
                         />
-                        <span>{t("app.neteaseTags")}</span>
+                        <span>{remoteTagSidebarTitle}</span>
                       </Button>
                     </CollapsibleTrigger>
                   </div>
@@ -3599,7 +3584,7 @@ export default function App({
                 </Button>
                 <Button
                   variant="ghost"
-                  className={`nav-item ${page === "settings" ? "active" : ""}`}
+                  className={cn("nav-item", { active: page === "settings" })}
                   onClick={() => setPage("settings")}
                 >
                   <Settings size={17} />
@@ -4012,22 +3997,12 @@ export default function App({
                   </>
                 }
                 plugins={
-                  <>
-                    <div className="settings-section-heading">
-                      <h2>{t("app.plugins")}</h2>
-                    </div>
-                    <NeteaseTagPluginSettings
-                      state={data.neteaseTagPluginState}
+                  settingsSection === "plugins" && (
+                    <PluginsCenter
+                      data={data}
                       onChanged={() => void refresh()}
                     />
-                    <NeteaseTagSync
-                      accounts={data.accounts}
-                      statuses={data.neteaseTagAccounts}
-                      tags={data.neteaseTags}
-                      enabled={data.neteaseTagPluginState?.enabled ?? true}
-                      onChanged={() => void refresh()}
-                    />
-                  </>
+                  )
                 }
                 composing={
                   <>

@@ -193,7 +193,7 @@ impl Store {
         crate::paging::initialize(&db)?;
         crate::local_folders::initialize(&db)?;
         crate::mail_tags::initialize(&db)?;
-        crate::netease_tags::initialize(&db)?;
+        crate::plugins::initialize(&db)?;
         crate::compose_files::initialize(&db)?;
         crate::notification_open::initialize(&db)?;
         s.migrate_folder_roles()?;
@@ -450,7 +450,7 @@ impl Store {
             .map_err(err)?;
         Self::remove_account_in(&tx, id, false)?;
         tx.commit().map_err(err)?;
-        crate::netease_tags::forget(self, id);
+        crate::plugins::tag_actions::forget_credentials(self, id);
         self.log("已移除账号，所有本地存档均已保留")
     }
     pub(crate) fn remove_account_in(
@@ -481,7 +481,7 @@ impl Store {
         crate::rule_runs::cancel_account_in(db, id)?;
         db.execute("UPDATE eml_import_jobs SET status='cancelled',revision=revision+1,error='accountRemoved' WHERE account_id=?1 AND status IN ('prepared','queued','running')",[id]).map_err(err)?;
         db.execute("UPDATE eml_import_items SET path='',fingerprint='' WHERE job_id IN (SELECT id FROM eml_import_jobs WHERE account_id=?1)",[id]).map_err(err)?;
-        crate::netease_tags::forget_in(db, id)?;
+        crate::plugins::tag_actions::forget_in(db, id)?;
         db.execute("UPDATE server_operations SET status='blocked',revision=revision+1,error='账号已移除' WHERE account_id=?1 AND status NOT IN ('completed','dismissed')", [id]).map_err(err)?;
         db.execute("DELETE FROM accounts WHERE id=?1", [id])
             .map_err(err)?;
@@ -1195,9 +1195,7 @@ impl Store {
             messages,
             folders,
             tags: crate::mail_tags::names(db)?,
-            netease_tag_accounts: crate::netease_tags::statuses(db)?,
-            netease_tags: crate::netease_tags::catalog(db)?,
-            netease_tag_plugin_state: crate::netease_tags::plugin_state(db, &self.preferences()?)?,
+            external_tags: crate::plugins::tag_projection::catalog(db)?,
             stats,
             logs,
             data_dir: crate::archive_location::display_path(&self.root),
@@ -1425,7 +1423,7 @@ impl Store {
             )?;
         }
         drop(stmt);
-        snap.execute_batch("DELETE FROM eml_import_items; DELETE FROM eml_import_jobs; DELETE FROM accounts; DELETE FROM folder_retention; DELETE FROM archive_jobs; DELETE FROM rule_runs; DELETE FROM drafts; DELETE FROM compose_files; DELETE FROM compose_sessions; DELETE FROM outbox; DELETE FROM sent_uploads; DELETE FROM logs; DELETE FROM server_operations; DELETE FROM folder_health; DELETE FROM sync_failures; DELETE FROM directory_operations; DELETE FROM rule_executions; VACUUM;").map_err(err)?;
+        snap.execute_batch("DELETE FROM eml_import_items; DELETE FROM eml_import_jobs; DELETE FROM accounts; DELETE FROM folder_retention; DELETE FROM archive_jobs; DELETE FROM rule_runs; DELETE FROM drafts; DELETE FROM compose_files; DELETE FROM compose_sessions; DELETE FROM outbox; DELETE FROM sent_uploads; DELETE FROM logs; DELETE FROM server_operations; DELETE FROM folder_health; DELETE FROM sync_failures; DELETE FROM directory_operations; DELETE FROM rule_executions; DELETE FROM desktop_plugins; DELETE FROM desktop_plugin_runtime; DELETE FROM plugin_tag_accounts; DELETE FROM plugin_tag_catalog; DELETE FROM plugin_tag_links; DELETE FROM plugin_tag_local_options; DELETE FROM plugin_tag_local_owned; UPDATE messages SET data=json_remove(data,'$.remoteTags') WHERE json_array_length(data,'$.remoteTags')>0; DROP TABLE IF EXISTS netease_tag_accounts; VACUUM;").map_err(err)?;
         archive::atomic_write(
             &folder.join("manifest.json"),
             br#"{"format":"mail-desktop-archive","version":1}"#,

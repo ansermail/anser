@@ -4,6 +4,7 @@ fn main() {
             .file("src/macos_notifications.m")
             .file("src/macos_file_associations.m")
             .file("src/macos_print.m")
+            .file("src/plugins/macos_cookies.m")
             .flag("-fobjc-arc")
             .flag("-fblocks")
             .compile("anser_notifications");
@@ -15,6 +16,7 @@ fn main() {
         println!("cargo:rustc-link-lib=framework=UserNotifications");
         println!("cargo:rerun-if-changed=src/macos_notifications.m");
         println!("cargo:rerun-if-changed=src/macos_print.m");
+        println!("cargo:rerun-if-changed=src/plugins/macos_cookies.m");
     }
     tauri_build::build()
 }

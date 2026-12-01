@@ -29,17 +29,18 @@ docs/
 
 ## 核心长期文档
 
-| 文档 | 用途 |
-| --- | --- |
-| [USAGE.md](USAGE.md) | 面向用户与开发者的功能说明、数据行为、邮箱配置及本地开发运行方式 |
-| [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) | 当前开发执行检查点、验收记录、剩余限制与下一步入口 |
-| [IMPLEMENTATION.md](IMPLEMENTATION.md) | 架构设计、协议/存储实现细节与阶段验收状态 |
+| 文档                                               | 用途                                                               |
+| -------------------------------------------------- | ------------------------------------------------------------------ |
+| [USAGE.md](USAGE.md)                               | 面向用户与开发者的功能说明、数据行为、邮箱配置及本地开发运行方式   |
+| [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)     | 当前开发执行检查点、验收记录、剩余限制与下一步入口                 |
+| [IMPLEMENTATION.md](IMPLEMENTATION.md)             | 架构设计、协议/存储实现细节与阶段验收状态                          |
 | [UI_DESIGN_GUIDELINES.md](UI_DESIGN_GUIDELINES.md) | 桌面客户端与共用演示界面的通用 UI 设计基线、视觉排版规则与验收清单 |
-| [UPDATES.md](UPDATES.md) | 版本构建、代码签名、发布流水线与应用内更新说明 |
-| [HOMEBREW.md](HOMEBREW.md) | Homebrew Cask 同仓库分发、迁移与校验维护流程 |
-| [KEYCHAIN.md](KEYCHAIN.md) | `credentials.vault` 加密凭据库与项目固定签名设计 |
-| [WINDOWS.md](WINDOWS.md) | Windows 10/11 客户端适配边界与真实桌面验收清单 |
-| [LICENSING.md](LICENSING.md) | 个人自用许可边界与商业授权说明（同时随安装包分发） |
+| [PLUGIN_API.md](PLUGIN_API.md)                     | 外置插件清单、扩展点与 GitHub 发布规范                             |
+| [UPDATES.md](UPDATES.md)                           | 版本构建、代码签名、发布流水线与应用内更新说明                     |
+| [HOMEBREW.md](HOMEBREW.md)                         | Homebrew Cask 同仓库分发、迁移与校验维护流程                       |
+| [KEYCHAIN.md](KEYCHAIN.md)                         | `credentials.vault` 加密凭据库与项目固定签名设计                   |
+| [WINDOWS.md](WINDOWS.md)                           | Windows 10/11 客户端适配边界与真实桌面验收清单                     |
+| [LICENSING.md](LICENSING.md)                       | 个人自用许可边界与商业授权说明（同时随安装包分发）                 |
 
 ## 分类目录
 
@@ -51,7 +52,7 @@ docs/
   - [architecture-and-security.md](guidelines/architecture-and-security.md)：跨平台与官网架构、持久身份/签名、OAuth 装包核对、凭据隐私与许可索引。
   - [performance.md](guidelines/performance.md)：并发锁边界、分页游标与 WAL 快照、FTS 候选检索、正文加载防抖与统计像素过滤。
   - [testing-and-release.md](guidelines/testing-and-release.md)：分层门禁、jsdom 测试定界、真实收发授权边界、原生实机验收与发版流水线。
-- **设计方案（[`plans/`](plans/)）**：专项功能的架构与交互设计方案（`*_PLAN.md`），当前包含 [写信编辑器升级方案](plans/COMPOSE_EDITOR_PLAN.md)、[EML 邮件导入方案](plans/EML_IMPORT_PLAN.md) 与 [OpenPGP 方案](plans/OPENPGP_PLAN.md)。
+- **设计方案（[`plans/`](plans/)）**：专项功能的架构与交互设计方案（`*_PLAN.md`），包含 [写信编辑器升级方案](plans/COMPOSE_EDITOR_PLAN.md)、[EML 邮件导入方案](plans/EML_IMPORT_PLAN.md)、[OpenPGP 方案](plans/OPENPGP_PLAN.md) 和 [外置插件平台方案](plans/PLUGIN_PLATFORM_PLAN.md)。
 - **正式发布说明（[`releases/`](releases/)）**：按版本号 `v<主>.<次>.<修订>.md` 归档，由 `scripts/release-assets.mjs` 与 `scripts/release-draft.mjs` 读取并同步至更新清单和 GitHub Release。
 - **阶段工作点（[`working/`](working/)）**：
   - [`working/features/`](working/features/)：功能开发、联调、UI/UX 走查与故障排查的过程工作点（`*_WORKING.md`）。

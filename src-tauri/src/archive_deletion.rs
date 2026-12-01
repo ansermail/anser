@@ -591,7 +591,7 @@ impl Store {
                 Some(account),
             )?
         };
-        crate::netease_tags::forget(self, account);
+        crate::plugins::tag_actions::forget_credentials(self, account);
         Ok(AccountRemovalResult {
             deleted: result.deleted,
             offline_removed: result.offline_removed,

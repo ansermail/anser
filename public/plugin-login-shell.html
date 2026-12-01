@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>连接网页邮箱</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Microsoft YaHei", sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #f6f7f4;
+        color: #18201c;
+      }
+      body {
+        border-bottom: 1px solid rgba(28, 60, 47, 0.14);
+      }
+      .shell {
+        width: 100%;
+        height: 100%;
+        padding: 18px 22px 16px;
+        background: linear-gradient(
+          135deg,
+          #f6f8f5 0%,
+          #eef4ef 62%,
+          #e9f0eb 100%
+        );
+      }
+      .top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 18px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .mark {
+        display: grid;
+        flex: none;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        border-radius: 11px;
+        background: #2d5f4d;
+        color: #fff;
+        box-shadow: 0 7px 18px rgba(31, 74, 57, 0.16);
+      }
+      .mark svg {
+        width: 19px;
+        height: 19px;
+      }
+      .names {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        min-width: 0;
+      }
+      .names strong {
+        font-size: 15px;
+        letter-spacing: -0.01em;
+      }
+      .names span {
+        color: #6b756f;
+        font-size: 11px;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+      }
+      .close {
+        display: grid;
+        flex: none;
+        width: 30px;
+        height: 30px;
+        place-items: center;
+        border: 1px solid rgba(31, 65, 51, 0.12);
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.6);
+        color: #5f6b64;
+        text-decoration: none;
+        transition:
+          background 0.16s ease,
+          color 0.16s ease;
+      }
+      .close:hover {
+        background: #fff;
+        color: #18201c;
+      }
+      .close:focus-visible {
+        outline: 2px solid #2d5f4d;
+        outline-offset: 2px;
+      }
+      .close svg {
+        width: 15px;
+        height: 15px;
+      }
+      .content {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        margin-top: 13px;
+      }
+      .copy {
+        min-width: 0;
+      }
+      h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 650;
+        letter-spacing: -0.025em;
+        line-height: 1.25;
+      }
+      .account {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        margin-top: 8px;
+        font-size: 13px;
+      }
+      .avatar {
+        display: grid;
+        flex: none;
+        width: 24px;
+        height: 24px;
+        place-items: center;
+        border-radius: 50%;
+        background: #dbe8df;
+        color: #315b49;
+        font-size: 10px;
+        font-weight: 700;
+      }
+      .identity {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .identity-secondary {
+        margin-left: 7px;
+        color: #7a857f;
+      }
+      .note {
+        flex: 0 1 225px;
+        color: #66736c;
+        font-size: 12px;
+        line-height: 1.55;
+        text-align: right;
+      }
+      .security {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 5px;
+        margin-top: 7px;
+        color: #4f6b5d;
+      }
+      .security svg {
+        flex: none;
+        width: 12px;
+        height: 12px;
+      }
+      @media (max-width: 480px) {
+        .shell {
+          padding-inline: 16px;
+        }
+        .content {
+          gap: 12px;
+        }
+        .note {
+          flex-basis: 42%;
+        }
+      }
+      @media (prefers-color-scheme: dark) {
+        html,
+        body {
+          background: #151a17;
+          color: #edf3ef;
+        }
+        body {
+          border-bottom-color: rgba(220, 240, 228, 0.1);
+        }
+        .shell {
+          background: linear-gradient(
+            135deg,
+            #151a17 0%,
+            #1a211d 62%,
+            #1c2a23 100%
+          );
+        }
+        .mark {
+          background: #79b697;
+          color: #102018;
+          box-shadow: none;
+        }
+        .names span,
+        .note,
+        .identity-secondary {
+          color: #9ba8a0;
+        }
+        .close {
+          border-color: rgba(255, 255, 255, 0.11);
+          background: rgba(255, 255, 255, 0.04);
+          color: #b8c4bd;
+        }
+        .close:hover {
+          background: rgba(255, 255, 255, 0.09);
+          color: #fff;
+        }
+        .avatar {
+          background: #253b30;
+          color: #a7d5bd;
+        }
+        .security {
+          color: #9bc6ae;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <div class="top">
+        <div class="brand">
+          <div class="mark" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M3.5 7.5 11 13a1.7 1.7 0 0 0 2 0l7.5-5.5" />
+              <path
+                d="M4 5.5h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1Z"
+              />
+            </svg>
+          </div>
+          <div class="names">
+            <strong id="shell-brand">雁信</strong>
+            <span>Mail</span>
+          </div>
+        </div>
+        <a
+          id="shell-close"
+          class="close"
+          href="https://anser.invalid/plugin-login/cancel"
+          aria-label="取消连接"
+          title="取消连接"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <path d="m7 7 10 10M17 7 7 17" />
+          </svg>
+        </a>
+      </div>
+      <div class="content">
+        <div class="copy">
+          <h1 id="shell-title">连接网页邮箱</h1>
+          <div class="account">
+            <span class="avatar" aria-hidden="true">@</span>
+            <span class="identity">
+              <span id="shell-name"></span>
+              <span id="shell-email" class="identity-secondary"></span>
+            </span>
+          </div>
+        </div>
+        <div class="note">
+          <div id="shell-hint"></div>
+          <div class="security">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="M12 3 5 6v5c0 4.5 2.9 8 7 10 4.1-2 7-5.5 7-10V6l-7-3Z" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+            <span id="shell-security"></span>
+          </div>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

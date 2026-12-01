@@ -9,7 +9,11 @@
 - Windows 验证只监听 `main` 与 Pull Request，已移除 `codex/windows-support`；Windows 验证和发版共享按平台区分的 Rust 构建缓存。
 - 依据 2026-11-28 的 `Release desktop 46138791359`：原流程 `check` 约 10 分钟、Windows 构建/回归/冒烟约 25 分钟、Mac 最长约 13 分钟，总耗时约 36 分钟。此次为代码与脚本验证完成，**新流程云端构建、实际提速幅度和正式发布均未验证**。长期约束见 [测试、验收与发布规范](guidelines/testing-and-release.md#1-分层检查命令与发布全量门槛)。
 
-## 当前版本：0.1.50（2026-11-28）
+## 当前版本：0.1.55（2026-12-01）
+
+0.1.55 Alpha 加入外置插件平台，可从 GitHub `anser-plugin` 社区、仓库地址或本地 ZIP 安装插件，插件模块在受限 WebAssembly 沙箱中运行。网易邮箱标签改为独立仓库发布的 v2 插件，网页登录窗口改为雁信品牌壳层加服务商官方页面，会话失效时提示重新连接。详细改动见 [0.1.55 发布说明](releases/v0.1.55.md)。
+
+## 前一正式版本：0.1.50（2026-11-28）
 
 0.1.50 Alpha 于 2026-11-28 19:53:52（Asia/Shanghai）公开为 [latest](https://github.com/ansermail/anser/releases/tag/v0.1.50)，固定源码 `c7b96df1e2159a1acc1bc88b6592b2041b0df1d8`、注释标签 `v0.1.50`、Release ID `461519524`。本版完善 Windows 安装器图标与覆盖升级、增加 AI 总开关与过滤规则「添加标签」动作，并修正阅读与界面排版；用户反馈条目末尾保留 `@xbcmzaa`。详细改动见 [0.1.50 发布说明](releases/v0.1.50.md)。
 

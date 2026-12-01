@@ -292,11 +292,7 @@ pub struct Snapshot {
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(default)]
-    pub netease_tag_accounts: Vec<crate::netease_tags::NeteaseTagAccount>,
-    #[serde(default)]
-    pub netease_tags: Vec<crate::netease_tags::NeteaseRemoteTag>,
-    #[serde(default)]
-    pub netease_tag_plugin_state: crate::netease_tags::NeteaseTagPlugin,
+    pub external_tags: Vec<crate::plugins::tag_projection::CatalogTag>,
     pub stats: Stats,
     pub logs: Vec<String>,
     pub data_dir: String,
@@ -468,10 +464,6 @@ pub struct Preferences {
     pub reading_cache_limit_mb: u64,
     #[serde(default)]
     pub english_quote_header: bool,
-    #[serde(default = "default_true")]
-    pub netease_tag_plugin: bool,
-    #[serde(default)]
-    pub netease_tag_local_sync: bool,
 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -486,8 +478,6 @@ impl Default for Preferences {
             reading_cache_days: default_reading_cache_days(),
             reading_cache_limit_mb: default_reading_cache_limit_mb(),
             english_quote_header: false,
-            netease_tag_plugin: true,
-            netease_tag_local_sync: false,
         }
     }
 }

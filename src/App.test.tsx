@@ -459,6 +459,20 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+it("renders plugin management directly in the settings category", async () => {
+  expect(nav("插件")).toBeNull();
+
+  await click(nav("设置与账号"));
+  const pluginsTab = [...host.querySelectorAll('[role="tab"]')].find(
+    (tab) => tab.textContent?.trim() === "插件",
+  );
+  await click(pluginsTab ?? null);
+  const panel = host.querySelector('[role="tabpanel"]:not([hidden])');
+  expect(panel?.getAttribute("aria-labelledby")).toBe(pluginsTab?.id);
+  expect(panel?.textContent).toContain("桌面客户端支持安装插件");
+  expect(panel?.textContent).not.toContain("打开插件中心");
+  expect(host.querySelector("main h1")?.textContent).toBe("设置与账号");
+});
 it("hides the optional workbench and restores it from persisted preferences", async () => {
   await vi.waitFor(() => expect(nav("工作台")).not.toBeNull());
   await click(nav("设置与账号"));

@@ -1,4 +1,4 @@
-import type { NeteaseRemoteTag } from "./types";
+import type { ExternalMailTag } from "./types";
 
 // Match SQLite's NOCASE collation, which folds ASCII characters only.
 const foldTagName = (name: string) =>
@@ -20,11 +20,11 @@ export function mailTagNames(mail: { tags?: string[]; remoteTags?: string[] }) {
 export interface RemoteTagGroup {
   name: string;
   position: number;
-  tags: NeteaseRemoteTag[];
+  tags: ExternalMailTag[];
 }
 
 export function groupRemoteTags(
-  tags: readonly NeteaseRemoteTag[],
+  tags: readonly ExternalMailTag[],
   fallbackName: string,
 ): RemoteTagGroup[] {
   const groups = new Map<string, RemoteTagGroup>();

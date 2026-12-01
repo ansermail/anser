@@ -38,16 +38,6 @@ function readDemoPreferences(): Preferences {
       '{"syncIntervalMinutes":5,"showWorkbench":true,"newMailNotifications":true,"sendResultNotifications":true,"readingCacheDays":30,"readingCacheLimitMb":1024,"englishQuoteHeader":false}',
   );
 }
-function demoNeteasePluginState() {
-  const preferences = readDemoPreferences();
-  return {
-    enabled: preferences.neteaseTagPlugin ?? true,
-    localSync: preferences.neteaseTagLocalSync ?? false,
-    connectedAccounts: 0,
-    importedTagCount: 0,
-    importedTags: [],
-  };
-}
 function workItemForStorage(item: WorkItem) {
   const stored = { ...item };
   delete stored.mailSubject;
@@ -130,9 +120,7 @@ const empty = (): Snapshot => ({
   rules: [],
   folders: [],
   tags: [],
-  neteaseTagAccounts: [],
-  neteaseTags: [],
-  neteaseTagPluginState: demoNeteasePluginState(),
+  externalTags: [],
   stats: { total: 0, unread: 0, saved: 0, bytes: 0, indexBytes: 0 },
   logs: [],
   dataDir: "请在桌面客户端中管理本地存档",
@@ -195,7 +183,6 @@ export async function snapshot(query: Query): Promise<Snapshot> {
       messages: structuredClone(summaries.slice(0, query.limit)),
       matched: summaries.length,
       folders: localFolderNames(demo),
-      neteaseTagPluginState: demoNeteasePluginState(),
       stats: {
         total: all.length,
         saved: all.filter((m) => m.savedLocally !== false).length,
@@ -1509,26 +1496,6 @@ export async function call<T = void>(
             aiEnabled: args.enabled === true,
           }),
         );
-        break;
-      case "set_netease_tag_plugin":
-        demoStorage.setItem(
-          key + "-preferences",
-          JSON.stringify({
-            ...readDemoPreferences(),
-            neteaseTagPlugin: args.enabled === true,
-          }),
-        );
-        result = demoNeteasePluginState();
-        break;
-      case "set_netease_tag_local_sync":
-        demoStorage.setItem(
-          key + "-preferences",
-          JSON.stringify({
-            ...readDemoPreferences(),
-            neteaseTagLocalSync: args.enabled === true,
-          }),
-        );
-        result = demoNeteasePluginState();
         break;
       case "reading_cache_status":
       case "clear_reading_cache": {

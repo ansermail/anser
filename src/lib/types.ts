@@ -127,9 +127,7 @@ export interface Snapshot {
   rules: Rule[];
   folders: string[];
   tags?: string[];
-  neteaseTagAccounts?: NeteaseTagAccount[];
-  neteaseTags?: NeteaseRemoteTag[];
-  neteaseTagPluginState?: NeteaseTagPlugin;
+  externalTags?: ExternalMailTag[];
   stats: {
     total: number;
     unread: number;
@@ -149,18 +147,8 @@ export interface Snapshot {
   }[];
   accountStarredUnread?: { accountId: string; unread: number }[];
 }
-export interface NeteaseTagAccount {
-  accountId: string;
-  connected: boolean;
-  baseUrl: string;
-  lastSync: string;
-  lastError: string;
-  tagCount: number;
-  remoteMailCount: number;
-  matchedMailCount: number;
-  truncated: boolean;
-}
-export interface NeteaseRemoteTag {
+export interface ExternalMailTag {
+  pluginId: string;
   accountId: string;
   name: string;
   remoteId?: string;
@@ -170,13 +158,6 @@ export interface NeteaseRemoteTag {
   isSystem: boolean;
   isHidden: boolean;
   position: number;
-}
-export interface NeteaseTagPlugin {
-  enabled: boolean;
-  localSync: boolean;
-  connectedAccounts: number;
-  importedTagCount: number;
-  importedTags: string[];
 }
 export interface PgpKeyInfo {
   fingerprint: string;
@@ -371,8 +352,6 @@ export interface Preferences {
   readingCacheDays?: number;
   readingCacheLimitMb?: number;
   englishQuoteHeader?: boolean;
-  neteaseTagPlugin?: boolean;
-  neteaseTagLocalSync?: boolean;
 }
 export interface NetworkProxy {
   name: string;
