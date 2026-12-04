@@ -113,6 +113,18 @@ test("Linux release matrix builds both Debian architectures before drafting", ()
   assert.match(source, /needs: \[build, build-windows, build-linux\]/);
 });
 
+test("Linux arm64 packaging finds Tauri's aarch64 AppImage source", () => {
+  const source = fs.readFileSync("scripts/linux-build.mjs", "utf8");
+  assert.match(
+    source,
+    /arm64:\s*\{[\s\S]*?architecture: "arm64",[\s\S]*?appImageArchitecture: "aarch64",[\s\S]*?target: "aarch64-unknown-linux-gnu"/,
+  );
+  assert.match(
+    source,
+    /appImageSourceName = `Anser_\$\{version\}_\$\{appImageArchitecture\}\.AppImage`/,
+  );
+});
+
 test("missing, failed, cancelled, and skipped validations stop the release", () => {
   const requirements = requiredValidations();
   assert.throws(

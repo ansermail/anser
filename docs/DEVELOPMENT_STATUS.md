@@ -11,6 +11,12 @@
 - **收件排行修正**。本地索引只读核对发现共用通知地址合计被冠以其中一个显示名，已改为按 From 地址和显示名分别计数。固定签名桌面预览的收件前三名逐项与独立只读查询相符。见 [邮件活动工作点](working/features/MAIL_ACTIVITY_WORKING.md)。
 - **排行显示**。收发榜单统一显示完整的小写邮箱地址，继续按既有口径忽略大小写统计。生产构建和前端专项通过，桌面预览已核对两组各三行。
 
+## 发布候选 · 0.1.57 Linux 双架构（2026-12-04）
+
+- **发布流程修复**。`v0.1.56` 的 Linux arm64 云端构建已成功生成 `.deb`、`.AppImage` 与更新签名，但打包脚本按公开名 `arm64` 查找 Tauri 实际给出的 `aarch64` AppImage，导致作业在产物收集前误报失败。现分开映射源文件架构与公开产物架构，并增加桌面脚本回归。原标签 `v0.1.56` 保持不动，候选版本提升为 `0.1.57`。
+- **本地检查通过**。四处版本同步至 `0.1.57`；`pnpm release:check`、`pnpm format:check`、`pnpm test:desktop`（57 项）、`pnpm build` 与 `git diff --check` 通过。
+- **云端构建、正式发布**待执行。详见 [0.1.57 发布工作点](working/releases/RELEASE_0_1_57_WORKING.md)。
+
 ## Linux 首版本地验收（2026-12-04）
 
 - **已定范围**。参考 [Motty v0.4.59](https://github.com/t8y2/motty/releases/tag/v0.4.59)，雁信 Linux 首版面向 `amd64` 和 `arm64`，每个架构提供 `.AppImage`、`.deb` 和 `.tar.gz`。`.AppImage` 支持应用内自动更新，另外两种保持手动更新。

@@ -13,15 +13,23 @@ import { join, resolve } from "node:path";
 import { loadOAuthEnvironment } from "./oauth-env.mjs";
 
 const platforms = {
-  x64: { architecture: "amd64", target: "x86_64-unknown-linux-gnu" },
-  arm64: { architecture: "arm64", target: "aarch64-unknown-linux-gnu" },
+  x64: {
+    architecture: "amd64",
+    appImageArchitecture: "amd64",
+    target: "x86_64-unknown-linux-gnu",
+  },
+  arm64: {
+    architecture: "arm64",
+    appImageArchitecture: "aarch64",
+    target: "aarch64-unknown-linux-gnu",
+  },
 };
 const platform = platforms[process.arch];
 if (process.platform !== "linux" || !platform) {
   throw new Error("Build the Linux packages on an amd64 or arm64 Linux host.");
 }
 
-const { architecture, target } = platform;
+const { architecture, appImageArchitecture, target } = platform;
 const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 const env = await loadOAuthEnvironment(process.cwd());
 const targetDir = resolve(env.CARGO_TARGET_DIR || "src-tauri/target");
@@ -58,13 +66,13 @@ if (packageNames.length !== 1)
   throw new Error(`Expected one ${architecture} Debian package in ${debDir}.`);
 const [packageName] = packageNames;
 const deb = join(debDir, packageName);
-const appImageName = `Anser_${version}_${architecture}.AppImage`;
+const appImageSourceName = `Anser_${version}_${appImageArchitecture}.AppImage`;
 const appImages = readdirSync(appImageDir).filter(
-  (name) => name === appImageName,
+  (name) => name === appImageSourceName,
 );
 if (appImages.length !== 1)
   throw new Error(`Expected one ${architecture} AppImage in ${appImageDir}.`);
-const appImage = join(appImageDir, appImageName);
+const appImage = join(appImageDir, appImageSourceName);
 const signature = appImage + ".sig";
 if (signed) {
   const value = readFileSync(signature, "utf8").trim();
@@ -72,6 +80,7 @@ if (signed) {
     throw new Error(`Missing AppImage update signature: ${signature}`);
 }
 const archiveName = `anser-${version}-linux-${architecture}`;
+const appImageName = `Anser_${version}_${architecture}.AppImage`;
 const temporary = mkdtempSync(join(tmpdir(), "anser-linux-"));
 try {
   rmSync(outputDir, { recursive: true, force: true });
