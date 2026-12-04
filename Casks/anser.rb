@@ -1,9 +1,9 @@
 cask "anser" do
   arch arm: "aarch64", intel: "x86_64"
 
-  version "0.1.55"
-  sha256 arm:   "9fcdf145a57b77dc6b2d142500755e3e2c18210e59423989ab0647780d6ce855",
-         intel: "db710985f5c8bd33c1ddae61fa1f40372e7a80933c5c372027e90152d2556d44"
+  version "0.1.57"
+  sha256 arm:   "01e490f0730db48f6a874994e356e39327c873c3886538d76e586c372e2dc436",
+         intel: "fbaf2d5717c152b0ed22779e8538e2f537273732f393b174e809c1f8428d7d87"
 
   url "https://github.com/ansermail/anser/releases/download/v#{version}/Anser_#{version}_#{arch}.dmg"
   name "Anser (雁信)"
