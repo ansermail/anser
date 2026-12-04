@@ -15,6 +15,17 @@ export async function listen() {
 export function getCurrentWebview() {
   return { onDragDropEvent: async () => () => {} };
 }
+export enum BundleType {
+  App = "app",
+  AppImage = "appimage",
+  Deb = "deb",
+  Msi = "msi",
+  Nsis = "nsis",
+  Rpm = "rpm",
+}
+export async function getBundleType() {
+  return BundleType.App;
+}
 export async function getVersion() {
   return t("demo.pagePreview");
 }
