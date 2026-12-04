@@ -84,7 +84,7 @@ Windows 使用 `tauri.windows.conf.json` 合并原生窗口、HTTPS scheme、Web
 
 凭据库继续 AES-256-GCM 加密文件，Windows 启用 keyring 的 windows-native 后端保存密钥。文件内容刷新并关闭句柄后再原子替换；目录 fsync 仅在 Unix 执行。Windows 通知通过 WinRT 显示，`anser://notification/<token>` 只携带既有数据库绑定的不透明令牌；单实例与冷启动复用同一定位入口，不接收任意邮件 ID 或文件路径。
 
-发布收集器支持三平台九资源，Windows 使用 NSIS EXE 和 Tauri 更新签名。Windows CI 包含原生安装/首屏/外部 EML/外链点击冒烟，真实账号与升级另验。详见 [Windows 工作点](working/features/WINDOWS_SUPPORT_WORKING.md)。
+发布收集器支持 macOS 双架构、Windows x64 与 Linux `amd64` / `arm64` 共十三份资源。macOS 与 Windows 使用 Tauri 更新归档及签名，Linux 提供各架构 `.deb` 和 `.tar.gz` 并通过 GitHub Releases 手动更新。Windows CI 包含原生安装/首屏/外部 EML/外链点击冒烟，Linux 云端双架构构建已接入但仍待首次运行验收，真实账号与升级另验。详见 [Windows 工作点](working/features/WINDOWS_SUPPORT_WORKING.md) 与 [Linux 客户端](LINUX.md)。
 
 Windows 覆盖配置不使用默认 fileAssociations 安装宏；NSIS hooks 只注册可选邮件处理程序、OpenWithProgids 和系统设置候选，不修改扩展名默认值及 UserChoice。附件预览在调用系统关联前拒绝 Windows 脚本、快捷方式、控制面板和安装器类型，另存原附件仍保留。
 

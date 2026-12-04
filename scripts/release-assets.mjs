@@ -3,13 +3,40 @@ import path from "node:path";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 export const repository = "ansermail/anser";
-export const targets = [
+export const updaterTargets = [
   "aarch64-apple-darwin",
   "x86_64-apple-darwin",
   "x86_64-pc-windows-msvc",
 ];
+export const linuxTargets = [
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+];
+export const targets = [...updaterTargets, ...linuxTargets];
 export function targetAssets(target, version) {
   assert.ok(targets.includes(target), "Unsupported release target");
+  if (target === "x86_64-unknown-linux-gnu") {
+    const architecture = "amd64";
+    return {
+      platform: null,
+      updater: null,
+      files: [
+        `Anser_${version}_${architecture}.deb`,
+        `anser-${version}-linux-${architecture}.tar.gz`,
+      ],
+    };
+  }
+  if (target === "aarch64-unknown-linux-gnu") {
+    const architecture = "arm64";
+    return {
+      platform: null,
+      updater: null,
+      files: [
+        `Anser_${version}_${architecture}.deb`,
+        `anser-${version}-linux-${architecture}.tar.gz`,
+      ],
+    };
+  }
   if (target === "x86_64-pc-windows-msvc") {
     const updater = `Anser_${version}_x86_64-setup.exe`;
     return {
@@ -71,7 +98,7 @@ export function validateVersion(root = ".") {
   return config.version;
 }
 export function collect(target, output, root = ".") {
-  assert.ok(targets.includes(target));
+  assert.ok(updaterTargets.includes(target));
   const version = validateVersion(root),
     arch = target.split("-")[0];
   const bundles = path.join(root, "src-tauri/target", target, "release/bundle");
@@ -111,7 +138,7 @@ export function collect(target, output, root = ".") {
 export function manifest(output, root = ".") {
   const version = validateVersion(root),
     platforms = {};
-  for (const target of targets) {
+  for (const target of updaterTargets) {
     const { updater: name, files, platform } = targetAssets(target, version);
     for (const file of files)
       assert.ok(fs.statSync(path.join(output, file)).size > 0);

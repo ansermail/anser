@@ -7,6 +7,7 @@ import {
   repository,
   targets,
   targetAssets,
+  updaterTargets,
   validateVersion,
 } from "./release-assets.mjs";
 
@@ -206,9 +207,11 @@ export function releaseFiles(root, output, version) {
   assert.equal(manifest.version, version);
   assert.deepEqual(
     Object.keys(manifest.platforms).sort(),
-    targets.map((target) => targetAssets(target, version).platform).sort(),
+    updaterTargets
+      .map((target) => targetAssets(target, version).platform)
+      .sort(),
   );
-  for (const target of targets) {
+  for (const target of updaterTargets) {
     const { updater: name, platform } = targetAssets(target, version);
     assert.equal(
       manifest.platforms[platform].url,

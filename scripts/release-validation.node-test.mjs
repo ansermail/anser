@@ -79,19 +79,35 @@ test("release builds install frontend dependencies before invoking Tauri", () =>
   const source = fs.readFileSync(".github/workflows/release.yml", "utf8");
   const blocks = [
     source.match(/\n  build:\n([\s\S]*?)\n  build-windows:\n/)?.[1],
-    source.match(/\n  build-windows:\n([\s\S]*?)\n  draft:\n/)?.[1],
+    source.match(/\n  build-windows:\n([\s\S]*?)\n  build-linux:\n/)?.[1],
+    source.match(/\n  build-linux:\n([\s\S]*?)\n  draft:\n/)?.[1],
   ];
   for (const block of blocks) {
     assert.ok(block, "Missing release build job");
     const install = block.indexOf("run: pnpm install --frozen-lockfile");
-    const tauri = block.indexOf("tauri-apps/tauri-action@");
+    const build = Math.max(
+      block.indexOf("tauri-apps/tauri-action@"),
+      block.indexOf("run: pnpm desktop:build:linux"),
+    );
     assert.ok(install >= 0, "Release build must install frontend dependencies");
-    assert.ok(tauri >= 0, "Release build must invoke Tauri");
+    assert.ok(build >= 0, "Release build must invoke a native builder");
     assert.ok(
-      install < tauri,
-      "Frontend dependencies must be installed before invoking Tauri",
+      install < build,
+      "Frontend dependencies must be installed before the native builder",
     );
   }
+});
+
+test("Linux release matrix builds both Debian architectures before drafting", () => {
+  const source = fs.readFileSync(".github/workflows/release.yml", "utf8");
+  const block = source.match(/\n  build-linux:\n([\s\S]*?)\n  draft:\n/)?.[1];
+  assert.ok(block, "Missing Linux release job");
+  assert.match(block, /runner: ubuntu-22\.04/);
+  assert.match(block, /architecture: amd64/);
+  assert.match(block, /runner: ubuntu-22\.04-arm/);
+  assert.match(block, /architecture: arm64/);
+  assert.match(block, /name: release-linux-\$\{\{ matrix\.architecture \}\}/);
+  assert.match(source, /needs: \[build, build-windows, build-linux\]/);
 });
 
 test("missing, failed, cancelled, and skipped validations stop the release", () => {
@@ -205,7 +221,7 @@ test("record mode binds validation evidence to the tag before building", (t) => 
         /if: needs.validations.outputs.validated_source == github.sha/g,
       ) ?? []
     ).length,
-    2,
+    3,
   );
   const env = {
     ...process.env,

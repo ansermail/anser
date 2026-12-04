@@ -177,8 +177,89 @@ jobs:
           path: release-assets/*
           if-no-files-found: error
           retention-days: 14
+  build-linux:
+    needs: validations
+    if: needs.validations.outputs.validated_source == github.sha
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            architecture: amd64
+          - runner: ubuntu-22.04-arm
+            architecture: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@1.91.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: release-rust-linux-${{ matrix.architecture }}
+          cache-on-failure: true
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            build-essential \
+            curl \
+            file \
+            libayatana-appindicator3-dev \
+            libdbus-1-dev \
+            libgtk-3-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            libxdo-dev \
+            librsvg2-dev \
+            patchelf
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Require desktop OAuth configuration
+        env:
+          MAIL_GOOGLE_CLIENT_ID: ${{ secrets.MAIL_GOOGLE_CLIENT_ID }}
+          MAIL_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIL_GOOGLE_CLIENT_SECRET }}
+          MAIL_MICROSOFT_CLIENT_ID: ${{ secrets.MAIL_MICROSOFT_CLIENT_ID }}
+        run: node -e "for (const k of ['MAIL_GOOGLE_CLIENT_ID','MAIL_GOOGLE_CLIENT_SECRET','MAIL_MICROSOFT_CLIENT_ID']) if (!process.env[k]) throw new Error('Missing ' + k)"
+      - name: Build Linux deb and portable archive
+        env:
+          MAIL_GOOGLE_CLIENT_ID: ${{ secrets.MAIL_GOOGLE_CLIENT_ID }}
+          MAIL_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIL_GOOGLE_CLIENT_SECRET }}
+          MAIL_MICROSOFT_CLIENT_ID: ${{ secrets.MAIL_MICROSOFT_CLIENT_ID }}
+        run: pnpm desktop:build:linux
+      - name: Verify Linux release packages
+        env:
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          node --input-type=module -e "
+            import fs from 'node:fs';
+            import path from 'node:path';
+            const version = JSON.parse(fs.readFileSync('package.json')).version;
+            const directory = 'src-tauri/target/linux-artifacts';
+            const expected = [
+              'Anser_' + version + '_' + process.env.ARCHITECTURE + '.deb',
+              'anser-' + version + '-linux-' + process.env.ARCHITECTURE + '.tar.gz',
+            ].sort();
+            const actual = fs.readdirSync(directory).sort();
+            if (JSON.stringify(actual) !== JSON.stringify(expected))
+              throw new Error('Expected ' + expected.join(', ') + '; got ' + actual.join(', '));
+            for (const name of actual)
+              if (fs.statSync(path.join(directory, name)).size === 0)
+                throw new Error('Empty Linux release asset: ' + name);
+          "
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-linux-${{ matrix.architecture }}
+          path: src-tauri/target/linux-artifacts/*
+          if-no-files-found: error
+          retention-days: 14
   draft:
-    needs: [build, build-windows]
+    needs: [build, build-windows, build-linux]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { manifest, validateVersion, collect } from "./release-assets.mjs";
+import {
+  manifest,
+  validateVersion,
+  collect,
+  targetAssets,
+} from "./release-assets.mjs";
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "anser-release-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -85,6 +90,19 @@ test("manifest requires both Mac architectures and the signed Windows installer"
     m.platforms["darwin-x86_64"].url,
     /releases\/download\/v1.2.3\/Anser_1.2.3_x86_64.app.tar.gz$/,
   );
+});
+test("release assets include both Linux architectures without updater entries", () => {
+  const version = "1.2.3";
+  assert.deepEqual(targetAssets("x86_64-unknown-linux-gnu", version), {
+    platform: null,
+    updater: null,
+    files: ["Anser_1.2.3_amd64.deb", "anser-1.2.3-linux-amd64.tar.gz"],
+  });
+  assert.deepEqual(targetAssets("aarch64-unknown-linux-gnu", version), {
+    platform: null,
+    updater: null,
+    files: ["Anser_1.2.3_arm64.deb", "anser-1.2.3-linux-arm64.tar.gz"],
+  });
 });
 test("collects the Windows executable and its matching updater signature without renaming bytes", (t) => {
   const root = fixture(t),

@@ -35,6 +35,21 @@ pnpm desktop:build:linux
 
 如需在带凭据的构建环境验证桌面 OAuth，沿用现有仓库外的 OAuth 配置。两个包输出到 `src-tauri/target/linux-artifacts/`。构建基线决定最低可运行的 glibc 版本。
 
+## 云端发布流水线
+
+`Release desktop` 在版本标签构建阶段并行执行 Linux 双架构任务。`amd64` 与 `arm64` 均使用 Ubuntu 22.04 runner，以统一降低构建产物的 glibc 基线；任务安装 WebKitGTK 4.1、Ayatana AppIndicator、D-Bus、OpenSSL 和 Tauri 构建依赖后运行 `pnpm desktop:build:linux`。
+
+每个架构上传 `.deb` 与 `.tar.gz` 两个资源，统一交给 `draft` 作业和 macOS、Windows 资源一起生成草稿 Release。发布资源校验要求以下四份 Linux 包完整存在：
+
+```text
+Anser_<version>_amd64.deb
+anser-<version>-linux-amd64.tar.gz
+Anser_<version>_arm64.deb
+anser-<version>-linux-arm64.tar.gz
+```
+
+Linux 版继续使用「关于雁信」跳转 GitHub Releases 的手动更新方式，因此不会新增 `latest.json` 平台签名项。Linux 云端双架构构建尚未首次运行，runner、依赖、产物和真实草稿发布结果仍需在下一版本标签构建时验收。
+
 ## 本地验收记录
 
 2026 年 12 月 4 日，`0.1.55` 的两套包分别在以下原生环境构建：
