@@ -2,6 +2,7 @@ import { useAiEnabled } from "@/hooks/use-ai-preference";
 import { TimeSpinbox } from "./time-spinbox";
 import {
   createContext,
+  Fragment,
   useContext,
   useEffect,
   useId,
@@ -106,6 +107,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Button, ButtonLabel } from "./ui/button";
+import { Separator } from "./ui/separator";
 import { Skeleton } from "./ui/skeleton";
 import { Calendar, CalendarDayButton } from "./ui/calendar";
 import {
@@ -2533,45 +2535,43 @@ export function Workbench({
       return left.localeCompare(right, undefined, { numeric: true });
     };
     const ProjectTitle = kind === "timed" ? "h5" : "h4";
-    return [...projectGroups].sort(compareProjects).map(([project, items]) => (
-      <div
-        className={`wb-agenda-project${
-          project ? "" : " wb-agenda-project-unassigned"
-        }`}
-        key={project || "\0"}
-      >
-        {project && (
-          <ProjectTitle
-            className="wb-agenda-project-title wb-task-project"
-            data-project-tone={projectTone(project)}
-          >
-            <span className="workbench-project-dot" />
-            <span>{project}</span>
-          </ProjectTitle>
-        )}
-        <div className="wb-agenda-project-items wb-agenda-project-items-indented">
-          {items.map((item) => renderAgendaEntry(item, kind))}
-        </div>
+    return (
+      <div className="wb-agenda-projects">
+        {[...projectGroups]
+          .sort(compareProjects)
+          .map(([project, items], index) => (
+            <Fragment key={project || "\0"}>
+              {index > 0 && <Separator className="wb-agenda-project-divider" />}
+              <div className="wb-agenda-project">
+                {project && (
+                  <ProjectTitle
+                    className="wb-agenda-project-title wb-task-project"
+                    data-project-tone={projectTone(project)}
+                  >
+                    <span className="workbench-project-dot" />
+                    <span>{project}</span>
+                  </ProjectTitle>
+                )}
+                <div className="wb-agenda-project-items wb-agenda-project-items-indented">
+                  {items.map((item) => renderAgendaEntry(item, kind))}
+                </div>
+              </div>
+            </Fragment>
+          ))}
       </div>
-    ));
+    );
   }
   function renderAgendaItems() {
     const allDay: WorkItem[] = [];
-    const hourGroups = new Map<string, Map<string, WorkItem[]>>();
+    const timeGroups = new Map<string, WorkItem[]>();
     for (const item of daily) {
       if (!item.time || item.date !== date) {
         allDay.push(item);
         continue;
       }
-      const hour = `${item.time.slice(0, 2)}:00`;
-      let slots = hourGroups.get(hour);
-      if (!slots) {
-        slots = new Map();
-        hourGroups.set(hour, slots);
-      }
-      const slot = slots.get(item.time);
+      const slot = timeGroups.get(item.time);
       if (slot) slot.push(item);
-      else slots.set(item.time, [item]);
+      else timeGroups.set(item.time, [item]);
     }
     return (
       <>
@@ -2586,7 +2586,7 @@ export function Workbench({
             {renderAgendaProjects(allDay, "all-day")}
           </section>
         )}
-        {hourGroups.size > 0 && (
+        {timeGroups.size > 0 && (
           <section
             className="wb-agenda-section"
             aria-label={t("workbench.calendar.schedule")}
@@ -2595,28 +2595,22 @@ export function Workbench({
               {t("workbench.calendar.schedule")}
             </h3>
             <div className="wb-agenda-timeline wb-timeline">
-              {[...hourGroups].map(([hour, slots]) => (
-                <div className="wb-agenda-hour wb-timeline-entry" key={hour}>
-                  <h4 className="wb-agenda-hour-title">
-                    <time dateTime={hour}>{hour}</time>
+              {[...timeGroups].map(([time, items]) => (
+                <div
+                  className="wb-agenda-time-group wb-timeline-entry"
+                  key={time}
+                >
+                  <h4 className="wb-agenda-time-title">
+                    <time dateTime={time}>{time}</time>
                   </h4>
-                  {[...slots].map(([time, items]) => (
-                    <div className="wb-agenda-time-group" key={time}>
-                      {time !== hour && (
-                        <time className="wb-agenda-time-title" dateTime={time}>
-                          {time}
-                        </time>
-                      )}
-                      {renderAgendaProjects(
-                        items.sort((left, right) =>
-                          left.title.localeCompare(right.title, undefined, {
-                            numeric: true,
-                          }),
-                        ),
-                        "timed",
-                      )}
-                    </div>
-                  ))}
+                  {renderAgendaProjects(
+                    items.sort((left, right) =>
+                      left.title.localeCompare(right.title, undefined, {
+                        numeric: true,
+                      }),
+                    ),
+                    "timed",
+                  )}
                 </div>
               ))}
             </div>

@@ -4,16 +4,17 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { native } from "../lib/api";
 import { t, useLanguage } from "../lib/i18n";
-import { isWindows } from "../lib/platform";
+import { isLinux, isWindows } from "../lib/platform";
 import { Button } from "./ui/button";
 
 export function DesktopTitlebar() {
   useLanguage();
   const windows = native && isWindows();
+  const customChrome = windows || (native && isLinux());
   const [maximized, setMaximized] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (!windows) return;
+    if (!customChrome) return;
     let live = true;
     let stop: (() => void) | undefined;
     const current = getCurrentWindow();
@@ -35,7 +36,26 @@ export function DesktopTitlebar() {
       live = false;
       stop?.();
     };
-  }, [windows]);
+  }, [customChrome]);
+  useEffect(() => {
+    if (!customChrome) return;
+    document.documentElement.dataset.windowMaximized = String(maximized);
+    return () => {
+      delete document.documentElement.dataset.windowMaximized;
+    };
+  }, [customChrome, maximized]);
+  useEffect(() => {
+    if (!customChrome) return;
+    const releaseCaptionFocus = () => {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active.closest(".window-controls")) {
+        active.blur();
+      }
+    };
+    releaseCaptionFocus();
+    const frame = requestAnimationFrame(releaseCaptionFocus);
+    return () => cancelAnimationFrame(frame);
+  }, [customChrome]);
 
   function run(action: () => Promise<void>) {
     if (busy) return;
@@ -46,7 +66,7 @@ export function DesktopTitlebar() {
       .finally(() => setBusy(false));
   }
 
-  if (!windows)
+  if (!customChrome)
     return <div className="desktop-titlebar" data-tauri-drag-region />;
   const maximizeLabel = t(
     maximized ? "window.restoreWindow" : "window.maximizeWindow",

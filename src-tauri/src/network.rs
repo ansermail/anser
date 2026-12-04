@@ -785,6 +785,150 @@ fn mailbox_uid_validity<T: std::io::Read + Write>(
     Ok(validity)
 }
 
+fn uid_search_response_shape(data: &[u8], offset: Option<usize>) -> String {
+    // Preserve only fixed IMAP syntax. Visible space markers survive the log
+    // sanitizer, which collapses consecutive spaces and strips line breaks.
+    const EDGE_BYTES: usize = 48;
+    const FULL_BYTES: usize = 160;
+    const SYNTAX: &[&str] = &[
+        "SEARCH",
+        "ESEARCH",
+        "TAG",
+        "UID",
+        "ALL",
+        "MIN",
+        "MAX",
+        "COUNT",
+        "MODSEQ",
+        "OK",
+        "NO",
+        "BAD",
+        "BYE",
+        "EXISTS",
+        "RECENT",
+        "EXPUNGE",
+        "FETCH",
+        "CAPABILITY",
+        "FLAGS",
+        "ALERT",
+        "PARSE",
+        "SERVERBUG",
+        "CLIENTBUG",
+        "UNAVAILABLE",
+        "LIMIT",
+        "UIDVALIDITY",
+        "UIDNEXT",
+    ];
+    const DELIMITERS: &[u8] = b"*+()[]{}\",:";
+    let is_atom =
+        |byte: u8| byte != b' ' && !byte.is_ascii_control() && !DELIMITERS.contains(&byte);
+    // A server can send unsolicited FETCH data even during SEARCH. Stop the
+    // sample at the first literal marker so no payload bytes are sampled.
+    let mut sample_end = 0;
+    for line in data.split_inclusive(|byte| *byte == b'\n') {
+        sample_end += line.len();
+        let line = line.strip_suffix(b"\n").unwrap_or(line);
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        if let Some(prefix) = line.strip_suffix(b"}") {
+            if let Some(start) = prefix.iter().rposition(|byte| *byte == b'{') {
+                let size = &prefix[start + 1..];
+                let size = size.strip_suffix(b"+").unwrap_or(size);
+                if !size.is_empty() && size.iter().all(u8::is_ascii_digit) {
+                    break;
+                }
+            }
+        }
+    }
+    let sample = &data[..sample_end];
+    let mut shape = String::new();
+    let append_sample = |shape: &mut String, sample: &[u8]| {
+        for token in sample.chunk_by(|a, b| is_atom(*a) && is_atom(*b)) {
+            match token {
+                b" " => shape.push('␠'),
+                b"\t" => shape.push_str("\\t"),
+                b"\r" => shape.push_str("\\r"),
+                b"\n" => shape.push_str("\\n"),
+                [byte] if DELIMITERS.contains(byte) => shape.push(*byte as char),
+                [byte] if byte.is_ascii_control() => shape.push_str("<control>"),
+                atom if atom.iter().all(u8::is_ascii_digit) => shape.push_str("<n>"),
+                atom => match SYNTAX
+                    .iter()
+                    .find(|syntax| atom.eq_ignore_ascii_case(syntax.as_bytes()))
+                {
+                    Some(_) => shape.push_str(&String::from_utf8_lossy(atom)),
+                    None if std::str::from_utf8(atom).is_err() => shape.push_str("<non-UTF-8>"),
+                    None => shape.push_str("<text>"),
+                },
+            }
+        }
+    };
+    if sample.len() <= FULL_BYTES {
+        append_sample(&mut shape, sample);
+    } else {
+        let tail_start = sample.len() - EDGE_BYTES;
+        append_sample(&mut shape, &sample[..EDGE_BYTES]);
+        let mut next = EDGE_BYTES;
+        if let Some(offset) = offset.filter(|offset| (EDGE_BYTES..tail_start).contains(offset)) {
+            let start = offset.saturating_sub(16).max(EDGE_BYTES);
+            let end = (offset + 48).min(tail_start);
+            if start > next {
+                shape.push_str(&format!("<omitted:{}B>", start - next));
+            }
+            append_sample(&mut shape, &sample[start..end]);
+            next = end;
+        }
+        if tail_start > next {
+            shape.push_str(&format!("<omitted:{}B>", tail_start - next));
+        }
+        append_sample(&mut shape, &sample[tail_start..]);
+    }
+    if sample_end < data.len() {
+        shape.push_str("<literal-omitted>");
+    }
+    shape
+}
+
+fn uid_search_failure_detail(
+    stage: imap::UidSearchStage,
+    error: &imap::Error,
+    data: &[u8],
+    offset: Option<usize>,
+) -> String {
+    use imap::{error::ParseError, Error, UidSearchStage};
+    let reason = match (stage, error) {
+        (_, Error::Parse(ParseError::Invalid(_))) => "invalid-response".into(),
+        (UidSearchStage::Response, Error::Parse(ParseError::Unexpected(_))) => {
+            "tag-mismatch".into()
+        }
+        (_, Error::Parse(ParseError::Unexpected(_))) => "unexpected-result".into(),
+        (_, Error::No(_)) => "server-NO".into(),
+        (_, Error::Bad(_)) => "server-BAD".into(),
+        (_, Error::ConnectionLost) => "connection-lost".into(),
+        (_, Error::Io(error)) => format!("io-{:?}", error.kind()),
+        (_, Error::Parse(_)) => "parse-error".into(),
+        _ => "other-error".into(),
+    };
+    let position = |offset: Option<usize>| offset.map_or("none".into(), |n| n.to_string());
+    let line_count = data.iter().filter(|byte| **byte == b'\n').count();
+    let double_space = data.windows(2).position(|pair| pair == b"  ");
+    let ending = if data.ends_with(b"\r\n") {
+        "CRLF"
+    } else if data.ends_with(b"\n") {
+        "LF"
+    } else if data.is_empty() {
+        "none"
+    } else {
+        "unterminated"
+    };
+    let shape = uid_search_response_shape(data, offset);
+    format!(
+        "phase={stage:?} reason={reason} bytes={} newlines={line_count} frameOffset={} firstDoubleSpace={} ending={ending} response={shape}",
+        data.len(),
+        position(offset),
+        position(double_space),
+    )
+}
+
 fn response_outline(data: &[u8]) -> String {
     let mut out = String::new();
     let mut i = 0;
@@ -1095,8 +1239,33 @@ fn sync_imap_scope_controlled<T: std::io::Read + Write>(
         let mut sync_folder = || -> Result<()> {
             let mailbox = examine_verified(session, &folder)?;
             stage = "查询邮件 UID".into();
+            let search_started = std::time::Instant::now();
             let mut ids = session
-                .uid_search("ALL")
+                .uid_search_with_diagnostics("ALL", |phase, error, data, offset| {
+                    let folder_scope = if folder.eq_ignore_ascii_case("INBOX") {
+                        "INBOX"
+                    } else {
+                        "other"
+                    };
+                    let selection_scope = if only.is_some() { "single" } else { "sweep" };
+                    let failure = if matches!(error, imap::Error::Parse(_)) {
+                        "parse failure"
+                    } else {
+                        "failure"
+                    };
+                    let elapsed_ms = search_started.elapsed().as_millis();
+                    let detail = uid_search_failure_detail(phase, error, data, offset);
+                    store.log_diagnostic(
+                        "WARN",
+                        "imap",
+                        &format!(
+                            "UID SEARCH ALL {failure} folder={folder_scope} scope={selection_scope} EXAMINE=OK exists={} uidNextPresent={} uidValidityPresent={} elapsedMs={elapsed_ms} {detail}",
+                            mailbox.exists,
+                            mailbox.uid_next.is_some(),
+                            mailbox.uid_validity.is_some(),
+                        ),
+                    );
+                })
                 .map_err(err)?
                 .into_iter()
                 .collect::<Vec<_>>();
@@ -2818,6 +2987,90 @@ mod tests {
         assert!(
             !written.contains("FETCH") && !written.contains("STORE") && !written.contains("CLOSE")
         );
+    }
+
+    #[test]
+    fn uid_search_failure_is_exported_without_raw_response_or_follow_up_commands() {
+        for (response, expected_message, expected_detail, expected_shape) in [
+            (
+                "* SEARCH 71234567  82345678 private@example.invalid\r\na5 OK Searched\r\n",
+                "Unable to parse status response",
+                "phase=Response reason=invalid-response",
+                "*␠SEARCH␠<n>␠␠<n>␠<text>\\r\\n",
+            ),
+            (
+                "* SEARCH 71234567\r\na5 OK\r\n",
+                "Unable to parse status response",
+                "phase=Response reason=invalid-response",
+                "*␠SEARCH␠<n>\\r\\n<text>␠OK\\r\\n",
+            ),
+            (
+                "* SEARCH 71234567\r\n* CAPABILITY IMAP4rev1\r\na5 OK Searched\r\n",
+                "Encountered unexpected parse response",
+                "phase=Results reason=unexpected-result",
+                "*␠SEARCH␠<n>\\r\\n*␠CAPABILITY␠<text>\\r\\n",
+            ),
+            (
+                "* SEARCH 71234567\r\na99 OK Searched\r\n",
+                "Encountered unexpected parse response",
+                "phase=Response reason=tag-mismatch",
+                "*␠SEARCH␠<n>\\r\\n<text>␠OK␠<text>\\r\\n",
+            ),
+            (
+                "* SEARCH 71234567\r\na5 NO [UNAVAILABLE] private@example.invalid\r\n",
+                "No Response:",
+                "phase=Response reason=server-NO",
+                "<text>␠NO␠[UNAVAILABLE]␠<text>\\r\\n",
+            ),
+            (
+                "* SEARCH 71234567\r\n",
+                "Connection Lost",
+                "phase=Response reason=connection-lost",
+                "*␠SEARCH␠<n>\\r\\n",
+            ),
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let store = Store::new(temp.path().into()).unwrap();
+            let account = crate::tests::account();
+            store.save_account(&account).unwrap();
+            let commands = Arc::new(Mutex::new(Vec::new()));
+            let mut session = imap::Client::new(ImapTranscript {
+                responses: Cursor::new(format!(
+                    "a1 OK Login\r\n* CAPABILITY IMAP4rev1\r\na2 OK Caps\r\n* LIST () \"/\" \"INBOX\"\r\n* LIST () \"/\" \"Archive\"\r\na3 OK Listed\r\n* 1 EXISTS\r\n* OK [UIDVALIDITY 98765432] Valid\r\n* OK [UIDNEXT 88776655] Next\r\na4 OK Opened\r\n{response}"
+                ).into_bytes()),
+                commands: commands.clone(),
+            })
+            .login("test", "fixture-only")
+            .unwrap();
+
+            let error = sync_imap(&store, &account, &mut session).unwrap_err();
+            assert!(error.contains("查询邮件 UID失败"), "{error}");
+            assert!(error.contains(expected_message), "{error}");
+            let report = crate::diagnostics::build_report(&store).unwrap();
+            let diagnostic = report
+                .lines()
+                .find(|line| line.contains("[WARN] [imap] UID SEARCH ALL"))
+                .expect("UID query diagnostics must appear in the export");
+            assert!(diagnostic.contains("folder=INBOX scope=sweep EXAMINE=OK exists=1 uidNextPresent=true uidValidityPresent=true"));
+            assert!(diagnostic.contains(expected_detail), "{diagnostic}");
+            assert!(diagnostic.contains(expected_shape), "{diagnostic}");
+            if response.starts_with("* SEARCH 71234567\r\n") {
+                assert!(diagnostic.contains("frameOffset=19 "), "{diagnostic}");
+            }
+            for private_value in [
+                "71234567",
+                "82345678",
+                "98765432",
+                "88776655",
+                "private@example.invalid",
+                "fixture-only",
+                "a99",
+            ] {
+                assert!(!report.contains(private_value));
+            }
+            let written = String::from_utf8(commands.lock().unwrap().clone()).unwrap();
+            assert!(written.ends_with("a5 UID SEARCH ALL\r\n"));
+        }
     }
 
     #[test]
@@ -5535,6 +5788,29 @@ mod remote_tests {
 #[cfg(test)]
 mod diagnostic_tests {
     use super::*;
+    #[test]
+    fn uid_search_response_shape_keeps_bounded_edges_and_failure_context() {
+        let mut response = b"* SEARCH ".to_vec();
+        response.extend(b"888888 ".repeat(512));
+        response.extend_from_slice(b"\r\n");
+        let failed_frame = response.len();
+        response.extend_from_slice(b"* eSeArCh (TAG \"private-tag\") UID ALL 999999\r\n");
+        response.extend(b"888888 ".repeat(512));
+        response.extend_from_slice(b"\t\r\na5 BAD \xffprivate\n");
+        let shape = uid_search_response_shape(&response, Some(failed_frame));
+        assert!(shape.starts_with("*␠SEARCH␠<n>"));
+        assert_eq!(shape.matches("<omitted:").count(), 2);
+        assert!(shape.contains("*␠eSeArCh␠(TAG␠\"<text>\")␠UID␠ALL␠<n>"));
+        assert!(shape.ends_with("\\t\\r\\n<text>␠BAD␠<non-UTF-8>\\n"));
+        assert!(!shape.contains("888888"));
+        assert!(!shape.contains("private"));
+        assert!(shape.chars().count() < 400);
+        let literal =
+            b"* 1 FETCH (BODY[] {25+}\r\nprivate MAIL OK NO SEARCH\r\n)\r\na5 OK finished\r\n";
+        let shape = uid_search_response_shape(literal, Some(literal.len() - 16));
+        assert!(shape.ends_with("{<n>+}\\r\\n<literal-omitted>"));
+        assert!(!shape.contains("SEARCH"));
+    }
     #[test]
     fn protocol_outline_redacts_private_strings_and_mime_literals() {
         let data = b"* 3 FETCH (UID 42 BODYSTRUCTURE (\"TEXT\" \"private@example.com\" NIL) BODY[HEADER] {22}\r\nprivate mail content!! INTERNALDATE \"secret date\")\r\n";

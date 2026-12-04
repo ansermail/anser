@@ -376,7 +376,7 @@ it("copies the selected day's work records as numbered plain text", async () => 
   }
 });
 
-it("groups the agenda timeline by hour and keeps precise times and projects in order", async () => {
+it("groups the agenda timeline by exact time and separates adjacent projects", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal(
     "ResizeObserver",
@@ -388,6 +388,7 @@ it("groups the agenda timeline by hour and keeps precise times and projects in o
   );
   const date = workDate(new Date());
   const previousDate = workDate(addDays(new Date(), -1));
+  const nextDate = workDate(addDays(new Date(), 1));
   backend.projects = [
     { id: "project-client", revision: 1, name: "客户协作" },
     { id: "project-product", revision: 1, name: "产品设计" },
@@ -423,6 +424,12 @@ it("groups the agenda timeline by hour and keeps precise times and projects in o
       id: "unassigned",
       revision: 1,
       title: "整理发票",
+    },
+    {
+      ...newWorkItem(nextDate),
+      id: "only-unassigned",
+      revision: 1,
+      title: "仅有未分配事项",
     },
     {
       ...newWorkItem(date),
@@ -519,6 +526,11 @@ it("groups the agenda timeline by hour and keeps precise times and projects in o
       ),
     ).toEqual(["客户协作", "产品设计"]);
     expect(
+      [...allDaySection.querySelector(".wb-agenda-projects")!.children].map(
+        (node) => node.matches('[data-slot="separator"]'),
+      ),
+    ).toEqual([false, true, false, true, false]);
+    expect(
       [...timedSection.querySelectorAll(".wb-agenda-project-title")].map(
         (node) => node.textContent,
       ),
@@ -544,10 +556,10 @@ it("groups the agenda timeline by hour and keeps precise times and projects in o
     ).toBe(true);
     expect(agenda.textContent).not.toContain("未分配项目");
     expect(
-      [...timedSection.querySelectorAll(".wb-timeline-entry > h4 > time")].map(
-        (node) => node.getAttribute("datetime"),
+      [...timedSection.querySelectorAll("time")].map((node) =>
+        node.getAttribute("datetime"),
       ),
-    ).toEqual(["00:00", "09:00", "10:00", "11:00"]);
+    ).toEqual(["00:00", "09:00", "10:30", "10:45", "11:00"]);
     expect(
       [...timedSection.querySelectorAll(".wb-agenda-task-heading-text")].map(
         (node) => node.textContent,
@@ -560,23 +572,23 @@ it("groups the agenda timeline by hour and keeps precise times and projects in o
       "整理评审反馈",
       "已完成定时",
     ]);
-    const tenOClock = [
-      ...timedSection.querySelectorAll(".wb-agenda-hour"),
-    ].find((node) => node.querySelector("h4 > time")?.textContent === "10:00")!;
-    const [tenThirty, tenFortyFive] = tenOClock.querySelectorAll(
-      ".wb-agenda-time-group",
-    );
-    expect(tenThirty.querySelector(".wb-agenda-time-title")?.textContent).toBe(
-      "10:30",
-    );
-    expect(
-      tenFortyFive.querySelector(".wb-agenda-time-title")?.textContent,
-    ).toBe("10:45");
+    const timeGroups = timedSection.querySelectorAll(".wb-timeline-entry");
+    expect(timeGroups).toHaveLength(5);
+    const [tenThirty, tenFortyFive] = [timeGroups[2], timeGroups[3]];
+    expect(tenThirty.firstElementChild?.textContent).toBe("10:30");
+    expect(tenFortyFive.firstElementChild?.textContent).toBe("10:45");
     expect(
       [...tenThirty.querySelectorAll(".wb-agenda-project-title")].map(
         (node) => node.textContent,
       ),
     ).toEqual(["客户协作", "产品设计"]);
+    expect(tenThirty.querySelectorAll('[data-slot="separator"]')).toHaveLength(
+      1,
+    );
+    expect(
+      tenFortyFive.querySelector(".wb-agenda-project")?.firstElementChild
+        ?.classList,
+    ).toContain("wb-agenda-project-items");
     const rowStatus = timedSection.querySelector(".wb-agenda-row-status");
     expect(rowStatus?.textContent).toBe("待开始");
     expect(rowStatus?.closest(".wb-task-title")).toBeNull();
@@ -605,6 +617,22 @@ it("groups the agenda timeline by hour and keeps precise times and projects in o
     expect(doneTimed.textContent).toContain("已完成定时");
     expect(doneTimed.querySelector(".wb-agenda-time")).toBeNull();
     expect(agenda.querySelector(".wb-done-group")).toBeNull();
+
+    const nextDay = host.querySelector<HTMLButtonElement>(
+      `.workbench-day[aria-label="${nextDate} · 1 个事项"]`,
+    )!;
+    await act(async () => nextDay.click());
+    const onlyProject = agenda.querySelector(".wb-agenda-project")!;
+    expect(onlyProject.textContent).toContain("仅有未分配事项");
+    expect(onlyProject.parentElement?.children).toHaveLength(1);
+    expect(onlyProject.children).toHaveLength(1);
+    expect(onlyProject.firstElementChild?.classList).toContain(
+      "wb-agenda-project-items",
+    );
+    const today = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent === "今天",
+    )!;
+    await act(async () => today.click());
 
     const designRow = () =>
       [...agenda.querySelectorAll(".wb-agenda-all-day")].find((node) =>

@@ -12,6 +12,7 @@
     "tauri": "tauri",
     "desktop": "node scripts/desktop.mjs",
     "desktop:build": "node scripts/build-release.mjs",
+    "desktop:build:linux": "node scripts/linux-build.mjs",
     "test": "vitest run",
     "test:changed": "vitest run --changed --passWithNoTests",
     "test:related": "vitest related --run --passWithNoTests",

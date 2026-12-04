@@ -117,6 +117,17 @@ pub struct Session<T: Read + Write> {
     pub unsolicited_responses: mpsc::Receiver<UnsolicitedResponse>,
 }
 
+/// Phase in which a UID SEARCH failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UidSearchStage {
+    /// The command could not be written or flushed.
+    Send,
+    /// A response could not be read through a matching tagged OK.
+    Response,
+    /// The tagged OK arrived, but the untagged results could not be parsed.
+    Results,
+}
+
 /// An (unauthenticated) handle to talk to an IMAP server. This is what you get when first
 /// connecting. A succesfull call to [`Client::login`] or [`Client::authenticate`] will return a
 /// [`Session`] instance that provides the usual IMAP methods.
@@ -1274,8 +1285,56 @@ impl<T: Read + Write> Session<T> {
     /// are [`Uid`] instead of [`Seq`]. See also the [`UID`
     /// command](https://tools.ietf.org/html/rfc3501#section-6.4.8).
     pub fn uid_search<S: AsRef<str>>(&mut self, query: S) -> Result<HashSet<Uid>> {
-        self.run_command_and_read_response(&format!("UID SEARCH {}", query.as_ref()))
-            .and_then(|lines| parse_ids(&lines, &mut self.unsolicited_responses_tx))
+        self.uid_search_with_diagnostics(query, |_, _, _, _| {})
+    }
+
+    /// Run UID SEARCH normally and report the failure phase, error, received
+    /// bytes and failing response offset to a callback when it fails. The
+    /// bytes may contain private content and must be redacted before logging.
+    pub fn uid_search_with_diagnostics<S: AsRef<str>>(
+        &mut self,
+        query: S,
+        on_failure: impl FnOnce(UidSearchStage, &Error, &[u8], Option<usize>),
+    ) -> Result<HashSet<Uid>> {
+        if let Err(error) = self
+            .conn
+            .run_command(&format!("UID SEARCH {}", query.as_ref()))
+        {
+            on_failure(UidSearchStage::Send, &error, &[], None);
+            return Err(error);
+        }
+        let mut response = Vec::new();
+        let mut response_offset = 0;
+        if let Err(error) = self
+            .conn
+            .read_response_with_offset(&mut response, &mut response_offset)
+        {
+            let bytes = match &error {
+                Error::Parse(ParseError::Invalid(bytes)) => bytes,
+                _ => &response,
+            };
+            on_failure(
+                UidSearchStage::Response,
+                &error,
+                bytes,
+                Some(response_offset),
+            );
+            return Err(error);
+        }
+        parse_ids_with_offset(
+            &response,
+            &mut self.unsolicited_responses_tx,
+            &mut response_offset,
+        )
+        .map_err(|error| {
+            on_failure(
+                UidSearchStage::Results,
+                &error,
+                &response,
+                Some(response_offset),
+            );
+            error
+        })
     }
 
     // these are only here because they are public interface, the rest is in `Connection`
@@ -1339,15 +1398,21 @@ impl<T: Read + Write> Connection<T> {
     }
 
     pub(crate) fn read_response_onto(&mut self, data: &mut Vec<u8>) -> Result<()> {
+        self.read_response_with_offset(data, &mut 0)
+    }
+
+    fn read_response_with_offset(&mut self, data: &mut Vec<u8>, offset: &mut usize) -> Result<()> {
         let mut continue_from = None;
         let mut try_first = !data.is_empty();
         let match_tag = format!("{}{}", TAG_PREFIX, self.tag);
         loop {
             let line_start = if try_first {
                 try_first = false;
+                *offset = 0;
                 0
             } else {
                 let start_new = data.len();
+                *offset = continue_from.unwrap_or(start_new);
                 self.readline(data)?;
                 continue_from.take().unwrap_or(start_new)
             };

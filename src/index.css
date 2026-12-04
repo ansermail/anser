@@ -3897,6 +3897,45 @@ kbd {
   background: var(--sidebar);
 }
 
+:root[data-platform="linux"] {
+  --window-titlebar-height: 0px;
+}
+
+:root[data-platform="linux"] .desktop-titlebar {
+  display: none;
+}
+
+:root[data-platform="linux"][data-desktop="true"] {
+  --window-titlebar-height: 36px;
+  --window-radius: 12px;
+}
+
+:root[data-platform="linux"][data-desktop="true"] .desktop-titlebar {
+  display: block;
+  height: var(--window-titlebar-height);
+  background: transparent;
+}
+
+:root[data-platform="linux"][data-desktop="true"],
+:root[data-platform="linux"][data-desktop="true"] body,
+:root[data-platform="linux"][data-desktop="true"] body > #root {
+  background: transparent;
+}
+
+:root[data-platform="linux"][data-desktop="true"] .app-shell,
+:root[data-platform="linux"][data-desktop="true"] .external-mail {
+  border-radius: var(--window-radius);
+  clip-path: inset(0 round var(--window-radius));
+}
+
+:root[data-platform="linux"][data-desktop="true"][data-window-maximized="true"]
+  .app-shell,
+:root[data-platform="linux"][data-desktop="true"][data-window-maximized="true"]
+  .external-mail {
+  border-radius: 0;
+  clip-path: none;
+}
+
 .window-controls {
   position: fixed;
   top: 0;
@@ -3921,16 +3960,72 @@ kbd {
   outline-color: var(--destructive-foreground);
 }
 
-:root[data-platform="windows"][data-desktop="true"] .app-actions {
+:root[data-platform="linux"] .window-controls {
+  top: 6px;
+  right: 18px;
+  height: 26px;
+  align-items: center;
+  gap: 4px;
+}
+
+:root[data-platform="linux"] .window-control[data-slot="button"] {
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  color: var(--foreground);
+}
+
+:root[data-platform="linux"] .window-control[data-slot="button"]:hover {
+  background: color-mix(in srgb, var(--foreground) 15%, transparent);
+}
+
+:root[data-platform="linux"] .window-control-close[data-slot="button"]:hover {
+  background: var(--destructive);
+  color: var(--destructive-foreground);
+}
+
+:is(
+    :root[data-platform="windows"],
+    :root[data-platform="linux"]
+  )[data-desktop="true"]
+  .app-actions {
   right: 150px;
 }
 
-:root[data-platform="windows"][data-desktop="true"]
+:root[data-platform="linux"][data-desktop="true"] .app-actions {
+  top: 4px;
+  right: 112px;
+}
+
+:root[data-platform="linux"][data-desktop="true"]
+  .mail-sidebar[data-slot="sidebar-container"] {
+  top: 0;
+  height: 100dvh;
+}
+
+:root[data-platform="linux"][data-desktop="true"] .mail-sidebar-header {
+  padding-top: 0;
+}
+
+:root[data-platform="linux"][data-desktop="true"]
+  .external-mail-reader
+  > .message-heading {
+  padding-right: 110px;
+}
+
+:is(
+    :root[data-platform="windows"],
+    :root[data-platform="linux"]
+  )[data-desktop="true"]
   [data-slot="sheet-overlay"] {
   top: var(--window-titlebar-height);
 }
 
-:root[data-platform="windows"][data-desktop="true"]
+:is(
+    :root[data-platform="windows"],
+    :root[data-platform="linux"]
+  )[data-desktop="true"]
   :is(
     [data-slot="sheet-content"][data-side="right"],
     [data-slot="sheet-content"][data-side="left"]
@@ -3940,7 +4035,10 @@ kbd {
   border-top: 1px solid var(--border);
 }
 
-:root[data-platform="windows"][data-desktop="true"]
+:is(
+    :root[data-platform="windows"],
+    :root[data-platform="linux"]
+  )[data-desktop="true"]
   [data-slot="sheet-content"][data-side="top"] {
   top: var(--window-titlebar-height);
 }
@@ -3953,8 +4051,8 @@ kbd {
   -webkit-app-region: drag;
 }
 .mail-sidebar[data-slot="sidebar-container"] {
-  top: 32px;
-  height: calc(100dvh - 32px);
+  top: var(--window-titlebar-height);
+  height: calc(100dvh - var(--window-titlebar-height));
 }
 .sidebar {
   width: 100%;
@@ -3967,13 +4065,13 @@ kbd {
   background: transparent;
 }
 .brand {
-  padding: 8px 8px 20px;
+  padding: 0 8px 20px;
   gap: 10px;
 }
 .brand img {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
 }
 .brand strong {
   font-size: 16px;
@@ -4313,8 +4411,15 @@ kbd {
 }
 
 .mail-sidebar-header {
-  padding: 8px;
+  padding: 4px 8px 8px;
   gap: 0;
+}
+:is(
+    :root[data-platform="windows"],
+    :root[data-platform="linux"]
+  )[data-desktop="true"]
+  .mail-sidebar-header {
+  padding-top: 0;
 }
 .mail-sidebar-header .compose-button {
   margin-bottom: 4px;
@@ -7795,7 +7900,6 @@ body.site-body #root {
     .workbench-day-more,
     .wb-year-calendar .rdp-day button,
     .wb-agenda [data-slot="card-title"],
-    .wb-agenda-hour-title,
     .wb-agenda-time-title,
     .wb-week-day button,
     .wb-time-label,
@@ -8373,20 +8477,22 @@ body.site-body #root {
   line-height: 1.4;
   letter-spacing: 0.03em;
 }
+.wb-agenda-projects {
+  --wb-agenda-item-inset: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
 .wb-agenda-project {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
-.wb-agenda-project + .wb-agenda-project {
-  margin-top: 8px;
-}
-.wb-agenda-project-unassigned {
-  margin-top: 12px;
-}
-.wb-agenda-time-group .wb-agenda-project-unassigned {
-  margin-top: 0;
+.wb-agenda-project-divider {
+  inline-size: calc(100% - var(--wb-agenda-item-inset));
+  margin-inline-start: var(--wb-agenda-item-inset);
 }
 .wb-agenda-project-title {
   display: flex;
@@ -8409,7 +8515,7 @@ body.site-body #root {
   min-width: 0;
 }
 .wb-agenda-project-items-indented {
-  padding-inline-start: 20px;
+  padding-inline-start: var(--wb-agenda-item-inset);
 }
 .wb-agenda-entry {
   display: grid;
@@ -8436,37 +8542,21 @@ body.site-body #root {
   --wb-timeline-inset: 18px;
   --wb-timeline-node-top: 4px;
 }
-.wb-agenda-hour {
+.wb-agenda-time-group {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
-.wb-agenda-hour + .wb-agenda-hour {
+.wb-agenda-time-group + .wb-agenda-time-group {
   margin-top: 14px;
 }
-.wb-agenda-hour-title {
+.wb-agenda-time-title {
   margin: 0;
   color: var(--foreground);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.4;
-}
-.wb-agenda-time-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.wb-agenda-time-group + .wb-agenda-time-group {
-  margin-top: 4px;
-}
-.wb-agenda-time-title {
-  margin: 0;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.4;
-  letter-spacing: 0.03em;
 }
 .wb-agenda-content {
   min-width: 0;

@@ -15,6 +15,7 @@ docs/
 ├── HOMEBREW.md             # Homebrew 分发与维护
 ├── KEYCHAIN.md             # 本地加密凭据库与项目固定签名
 ├── WINDOWS.md              # Windows 客户端说明、平台工程约束与验收清单
+├── LINUX.md                # Linux 客户端安装与双架构原生构建
 ├── LICENSING.md            # 使用许可与商业授权说明
 ├── guidelines/             # 分领域 Agent 与工程开发规范（由根目录 AGENTS.md 索引）
 ├── plans/                  # 功能设计与实施方案
@@ -40,6 +41,7 @@ docs/
 | [HOMEBREW.md](HOMEBREW.md)                         | Homebrew Cask 同仓库分发、迁移与校验维护流程                       |
 | [KEYCHAIN.md](KEYCHAIN.md)                         | `credentials.vault` 加密凭据库与项目固定签名设计                   |
 | [WINDOWS.md](WINDOWS.md)                           | Windows 10/11 客户端适配边界与真实桌面验收清单                     |
+| [LINUX.md](LINUX.md)                               | Linux 客户端安装、系统依赖及 amd64 / arm64 原生构建                |
 | [LICENSING.md](LICENSING.md)                       | 个人自用许可边界与商业授权说明（同时随安装包分发）                 |
 
 ## 分类目录

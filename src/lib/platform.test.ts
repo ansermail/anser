@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { isWindows, shortcut } from "./platform";
+import { isLinux, isWindows, nativeResourceOrigin, shortcut } from "./platform";
 import { safeMailHtml } from "./mail-html";
 import { mailShortcut, mailShortcutKeys } from "./mail-shortcuts";
 
@@ -36,6 +36,13 @@ it("uses Ctrl hints and routes every native mail resource through HTTPS on WebVi
   );
   expect(csp).toContain("font-src data: https://anser-font.localhost");
   expect(csp).toContain("default-src 'none'");
+});
+
+it("uses Ctrl shortcuts with WebKitGTK custom schemes on Linux", () => {
+  vi.stubGlobal("navigator", { platform: "Linux aarch64" });
+  expect(isLinux()).toBe(true);
+  expect(shortcut("⌘⇧R")).toBe("Ctrl+Shift+R");
+  expect(nativeResourceOrigin("anser-image")).toBe("anser-image://localhost");
 });
 
 it("keeps the Mac protocol and keyboard presentation, with browser-only URLs in previews", () => {

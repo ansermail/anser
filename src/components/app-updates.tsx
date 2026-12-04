@@ -1,4 +1,5 @@
 import { dateLocale, t } from "@/lib/i18n";
+import { isLinux } from "@/lib/platform";
 import {
   useCallback,
   useEffect,
@@ -77,9 +78,10 @@ export function useAppUpdate() {
   const mounted = useRef(false);
   const native = isTauri();
   const preview = import.meta.env.DEV;
+  const manual = native && isLinux();
 
   const checkNow = useCallback(async () => {
-    if (!native || busy.current || pinned.current) return;
+    if (!native || manual || busy.current || pinned.current) return;
     busy.current = true;
     setError("");
     setPhase("checking");
@@ -103,7 +105,7 @@ export function useAppUpdate() {
     } finally {
       busy.current = false;
     }
-  }, [native]);
+  }, [manual, native]);
 
   useEffect(() => {
     mounted.current = true;
@@ -114,11 +116,11 @@ export function useAppUpdate() {
         })
         .catch(() => {});
     const timer =
-      native && !preview
+      native && !manual && !preview
         ? window.setTimeout(() => void checkNow(), 3000)
         : undefined;
     const interval =
-      native && !preview
+      native && !manual && !preview
         ? window.setInterval(() => void checkNow(), 6 * 60 * 60 * 1000)
         : undefined;
     return () => {
@@ -129,7 +131,7 @@ export function useAppUpdate() {
       void resource.current?.close().catch(() => {});
       resource.current = null;
     };
-  }, [checkNow, native, preview]);
+  }, [checkNow, manual, native, preview]);
 
   const loadHistory = useCallback(async () => {
     const current = resource.current;
@@ -258,6 +260,7 @@ export function useAppUpdate() {
     loadHistory,
     native,
     preview,
+    manual,
     checkNow,
     download,
     install,
@@ -446,6 +449,17 @@ export function UpdateSettings({
               ].includes(updates.phase)
             }
             onClick={() => {
+              if (updates.manual) {
+                void invoke("open_mail_link", { url: releasePage }).catch(
+                  (error) =>
+                    toast.error(
+                      t("update.openReleasePageFailed", {
+                        value0: String(error),
+                      }),
+                    ),
+                );
+                return;
+              }
               updates.setOpen(true);
               void updates.checkNow();
             }}
@@ -457,7 +471,11 @@ export function UpdateSettings({
             <ButtonLabel
               reserve={[t("update.updates"), t("update.checkingUpdates")]}
             >
-              {checking ? t("update.checkingUpdates") : t("update.updates")}
+              {updates.manual
+                ? t("update.openReleasePage")
+                : checking
+                  ? t("update.checkingUpdates")
+                  : t("update.updates")}
             </ButtonLabel>
           </Button>
           <Button variant="ghost" asChild>

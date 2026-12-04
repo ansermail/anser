@@ -18,3 +18,8 @@ is consumed.
 Also accept the RFC 8471 `MailboxDatum::Id` variant from the patched
 `imap-proto`; it carries no mailbox state and is ignored when parsing mailbox
 metadata. Tagged completion and all other response handling are unchanged.
+
+UID SEARCH exposes an optional failure callback with the command phase, original
+error, received response bytes and failing frame offset. The caller redacts the
+bytes before logging. The callback does not send more commands or change how
+the reader accepts a response or how the parser interprets a result.

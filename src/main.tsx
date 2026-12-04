@@ -6,10 +6,14 @@ import App from "./App";
 import { AppErrorBoundary } from "./components/app-error-boundary";
 import { ExternalMailWindow } from "./components/external-mail-window";
 import "./index.css";
-import { isWindows } from "./lib/platform";
+import { isLinux, isWindows } from "./lib/platform";
 import { initializeAppearance } from "./lib/theme";
 import { installBackspaceGuard, trackPointerFocus } from "./lib/webview-keys";
-document.documentElement.dataset.platform = isWindows() ? "windows" : "macos";
+document.documentElement.dataset.platform = isLinux()
+  ? "linux"
+  : isWindows()
+    ? "windows"
+    : "macos";
 document.documentElement.dataset.desktop = String(isTauri());
 installBackspaceGuard();
 trackPointerFocus(document);

@@ -280,13 +280,22 @@ pub fn parse_ids(
     lines: &[u8],
     unsolicited: &mut mpsc::Sender<UnsolicitedResponse>,
 ) -> Result<HashSet<u32>> {
-    let mut lines = &lines[..];
+    parse_ids_with_offset(lines, unsolicited, &mut 0)
+}
+
+pub(crate) fn parse_ids_with_offset(
+    response: &[u8],
+    unsolicited: &mut mpsc::Sender<UnsolicitedResponse>,
+    offset: &mut usize,
+) -> Result<HashSet<u32>> {
+    let mut lines = response;
     let mut ids = HashSet::new();
     loop {
         if lines.is_empty() {
             break Ok(ids);
         }
 
+        *offset = response.len() - lines.len();
         match imap_proto::parse_response(lines) {
             Ok((rest, Response::IDs(c))) => {
                 lines = rest;

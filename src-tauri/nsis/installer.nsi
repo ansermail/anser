@@ -188,9 +188,13 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 ; 4. Custom page to ask user if he wants to reinstall/uninstall
 ;    only if a previous installation was detected
 Var ReinstallPageCheck
+Var InitialInstallDir
+Var ManualInstallDir
 Var ManualInPlace
+Var RelocateAutostart
 Page custom PageReinstall PageLeaveReinstall
 Function PageReinstall
+  StrCpy $ManualInstallDir ""
   StrCpy $ManualInPlace 0
 
   ; Uninstall previous WiX installation if exists.
@@ -241,7 +245,7 @@ Function PageReinstall
   nsis_tauri_utils::SemverCompare "${VERSION}" $R0
   Pop $R0
 
-  ; Anser: keep normal manual NSIS upgrades and reinstalls at the registered location.
+  ; Anser: offer an explicit change of location alongside the normal in-place install.
   !if "${INSTALLMODE}" == "currentUser"
     ${If} $WixMode <> 1
     ${AndIf} $PassiveMode <> 1
@@ -252,25 +256,29 @@ Function PageReinstall
       ReadRegStr $2 HKCU "${UNINSTKEY}" "UninstallString"
       ReadRegStr $3 HKCU "Software\RegisteredApplications" "${BUNDLEID}"
       ${If} $0 != ""
-      ${AndIf} $0 == $INSTDIR
+      ${AndIf} $0 == $InitialInstallDir
       ${AndIf} $1 == "${MANUFACTURER}"
-      ${AndIf} $2 == '$\"$INSTDIR\uninstall.exe$\"'
+      ${AndIf} $2 == '$\"$InitialInstallDir\uninstall.exe$\"'
       ${AndIf} $3 == "Software\Anser\Capabilities"
-      ${AndIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
-      ${AndIf} ${FileExists} "$INSTDIR\uninstall.exe"
+      ${AndIf} ${FileExists} "$InitialInstallDir\${MAINBINARYNAME}.exe"
+      ${AndIf} ${FileExists} "$InitialInstallDir\uninstall.exe"
         ; A valid version sorts after the empty string. Unknown versions keep upstream behavior.
         nsis_tauri_utils::SemverCompare "" $R5
         Pop $0
         ${If} $0 = -1
-          StrCpy $ManualInPlace 1
-          Abort ; Skip the maintenance page without calling PageLeaveReinstall.
+          StrCpy $ManualInstallDir $InitialInstallDir
         ${EndIf}
       ${EndIf}
     ${EndIf}
   !endif
 
+  ${If} $ManualInstallDir != ""
+    StrCpy $R1 "$(AnserExistingLocation)"
+    StrCpy $R2 "$(AnserInstallInPlace)"
+    StrCpy $R3 "$(AnserChangeInstallLocation)"
+    !insertmacro MUI_HEADER_TEXT "$(alreadyInstalled)" "$(chooseMaintenanceOption)"
   ; Reinstalling the same version
-  ${If} $R0 = 0
+  ${ElseIf} $R0 = 0
     StrCpy $R1 "$(alreadyInstalledLong)"
     StrCpy $R2 "$(addOrReinstall)"
     StrCpy $R3 "$(uninstallApp)"
@@ -364,6 +372,14 @@ Function PageLeaveReinstall
     Goto reinst_done
   ${EndIf}
 
+  ${If} $ManualInstallDir != ""
+    ${If} $R1 = 1
+      StrCpy $ManualInPlace 1
+      StrCpy $INSTDIR $ManualInstallDir
+    ${EndIf}
+    Goto reinst_done
+  ${EndIf}
+
   ; $R0 holds whether same(0)/upgrading(1)/downgrading(-1) version
   ; $R1 holds the radio buttons state:
   ;   1 => first choice was selected
@@ -430,6 +446,7 @@ FunctionEnd
 
 ; 5. Choose install directory page
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassiveOrManualInPlace
+!define MUI_DIRECTORYPAGE_TEXT_TOP "$(AnserInstallDirectoryHelp)"
 !insertmacro MUI_PAGE_DIRECTORY
 Function SkipIfPassiveOrManualInPlace
   ${IfThen} $ManualInPlace = 1 ${|} Abort ${|}
@@ -524,6 +541,12 @@ FunctionEnd
 
 LangString AnserInstallInPlace ${LANG_ENGLISH} "Install over the existing version"
 LangString AnserInstallInPlace ${LANG_SIMPCHINESE} "直接覆盖安装"
+LangString AnserExistingLocation ${LANG_ENGLISH} "Choose where to install the app. Your mail and account settings will be kept."
+LangString AnserExistingLocation ${LANG_SIMPCHINESE} "请选择安装方式。邮件和账号设置会保留。"
+LangString AnserChangeInstallLocation ${LANG_ENGLISH} "Choose another installation folder"
+LangString AnserChangeInstallLocation ${LANG_SIMPCHINESE} "更改安装位置"
+LangString AnserInstallDirectoryHelp ${LANG_ENGLISH} "Enter a folder on the drive you want, such as D:\Anser, or click Browse to choose one."
+LangString AnserInstallDirectoryHelp ${LANG_SIMPCHINESE} "输入想使用的盘符和文件夹，例如 D:\Anser，或点击「浏览」选择位置。"
 
 Function .onInit
   ${GetOptions} $CMDLINE "/P" $PassiveMode
@@ -572,6 +595,7 @@ Function .onInit
   !if "${INSTALLMODE}" == "both"
     !insertmacro MULTIUSER_INIT
   !endif
+  StrCpy $InitialInstallDir $INSTDIR
 FunctionEnd
 
 
@@ -687,6 +711,36 @@ Section WebView2
 SectionEnd
 
 Section Install
+  ; Defer removal until the user has chosen a different path and started Setup.
+  ${If} $ManualInstallDir != ""
+  ${AndIf} $ManualInstallDir != $INSTDIR
+    ReadRegStr $0 HKCU "${MANUPRODUCTKEY}" ""
+    ReadRegStr $1 HKCU "${UNINSTKEY}" "UninstallString"
+    ${If} $0 != $ManualInstallDir
+    ${OrIf} $1 != '$\"$ManualInstallDir\uninstall.exe$\"'
+      MessageBox MB_ICONEXCLAMATION "$(unableToUninstall)"
+      Abort
+    ${EndIf}
+
+    ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+    ${If} $0 == '$\"$ManualInstallDir\${MAINBINARYNAME}.exe$\" --autostart'
+    ${OrIf} $0 == '$ManualInstallDir\${MAINBINARYNAME}.exe --autostart'
+      StrCpy $RelocateAutostart 1
+    ${EndIf}
+
+    ; /P skips the old uninstaller's optional data deletion prompt.
+    ClearErrors
+    ExecWait '$1 /P _?=$ManualInstallDir' $0
+    ${If} ${Errors}
+    ${OrIf} $0 <> 0
+    ${OrIf} ${FileExists} "$ManualInstallDir\${MAINBINARYNAME}.exe"
+      MessageBox MB_ICONEXCLAMATION "$(unableToUninstall)"
+      Abort
+    ${EndIf}
+    ; _?= runs the uninstaller in place, so remove that executable afterward.
+    Delete "$ManualInstallDir\uninstall.exe"
+    RMDir "$ManualInstallDir"
+  ${EndIf}
   SetOutPath $INSTDIR
 
   !ifmacrodef NSIS_HOOK_PREINSTALL
@@ -731,6 +785,9 @@ Section Install
 
   ; Save $INSTDIR in registry for future installations
   WriteRegStr SHCTX "${MANUPRODUCTKEY}" "" $INSTDIR
+  ${If} $RelocateAutostart = 1
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}" '$\"$INSTDIR\${MAINBINARYNAME}.exe$\" --autostart'
+  ${EndIf}
 
   !if "${INSTALLMODE}" == "both"
     ; Save install mode to be selected by default for the next installation such as updating

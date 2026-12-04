@@ -103,6 +103,24 @@ it("uses the running application's version rather than the frontend package vers
       ?.textContent,
   ).toBe("v0.1.0");
 });
+it("opens the release page on Linux without querying the desktop updater", async () => {
+  const platform = vi
+    .spyOn(window.navigator, "platform", "get")
+    .mockReturnValue("Linux aarch64");
+  vi.useFakeTimers();
+  try {
+    await act(async () => root.render(<Harness />));
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    await click("打开发布页");
+    expect(mocks.invoke).toHaveBeenCalledWith("open_mail_link", {
+      url: "https://github.com/ansermail/anser/releases",
+    });
+    expect(mocks.check).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+    platform.mockRestore();
+  }
+});
 it("hides the top entry without an available update and displays release notes when one exists", async () => {
   expect(
     document.querySelector('[aria-label="有新版本，打开更新中心"]'),
