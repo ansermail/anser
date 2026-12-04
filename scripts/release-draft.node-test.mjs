@@ -170,7 +170,7 @@ test("source or note drift after metadata update prevents upload", () => {
   }
 });
 
-test("only thirteen matching desktop assets and the source release notes can be uploaded", (t) => {
+test("only seventeen matching desktop assets and the source release notes can be uploaded", (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "anser-draft-assets-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const out = path.join(root, "assets");
@@ -221,13 +221,21 @@ test("only thirteen matching desktop assets and the source release notes can be 
       path.join(out, `anser-1.2.3-linux-${architecture}.tar.gz`),
       "fixture",
     );
+    fs.writeFileSync(
+      path.join(out, `Anser_1.2.3_${architecture}.AppImage`),
+      "fixture",
+    );
+    fs.writeFileSync(
+      path.join(out, `Anser_1.2.3_${architecture}.AppImage.sig`),
+      "fixture",
+    );
   }
   const manifest = createManifest(out, root);
   assert.equal(manifest.notes, "new notes\n");
   const write = () =>
     fs.writeFileSync(path.join(out, "latest.json"), JSON.stringify(manifest));
   write();
-  assert.equal(releaseFiles(root, out, "1.2.3").length, 13);
+  assert.equal(releaseFiles(root, out, "1.2.3").length, 17);
   manifest.notes = "previous source";
   write();
   assert.throws(() => releaseFiles(root, out, "1.2.3"));

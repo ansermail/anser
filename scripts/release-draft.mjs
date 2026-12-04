@@ -4,10 +4,10 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
+  manifestTargets,
   repository,
   targets,
   targetAssets,
-  updaterTargets,
   validateVersion,
 } from "./release-assets.mjs";
 
@@ -207,11 +207,11 @@ export function releaseFiles(root, output, version) {
   assert.equal(manifest.version, version);
   assert.deepEqual(
     Object.keys(manifest.platforms).sort(),
-    updaterTargets
+    manifestTargets
       .map((target) => targetAssets(target, version).platform)
       .sort(),
   );
-  for (const target of updaterTargets) {
+  for (const target of manifestTargets) {
     const { updater: name, platform } = targetAssets(target, version);
     assert.equal(
       manifest.platforms[platform].url,

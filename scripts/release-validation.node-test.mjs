@@ -107,6 +107,9 @@ test("Linux release matrix builds both Debian architectures before drafting", ()
   assert.match(block, /runner: ubuntu-22\.04-arm/);
   assert.match(block, /architecture: arm64/);
   assert.match(block, /name: release-linux-\$\{\{ matrix\.architecture \}\}/);
+  assert.match(block, /TAURI_SIGNING_PRIVATE_KEY/);
+  assert.match(block, /\.AppImage/);
+  assert.match(block, /\.AppImage\.sig/);
   assert.match(source, /needs: \[build, build-windows, build-linux\]/);
 });
 

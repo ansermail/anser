@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { version as buildVersion } from "../../package.json";
-import { getVersion } from "@tauri-apps/api/app";
+import { BundleType, getBundleType, getVersion } from "@tauri-apps/api/app";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { Download, RefreshCw, RotateCw, Github } from "lucide-react";
@@ -78,10 +78,14 @@ export function useAppUpdate() {
   const mounted = useRef(false);
   const native = isTauri();
   const preview = import.meta.env.DEV;
-  const manual = native && isLinux();
+  const linux = native && isLinux();
+  const [linuxUpdater, setLinuxUpdater] = useState<boolean | null>(null);
+  const detectingLinuxBundle = linux && linuxUpdater === null;
+  const manual = linux && linuxUpdater === false;
+  const supportsUpdater = !linux || linuxUpdater === true;
 
   const checkNow = useCallback(async () => {
-    if (!native || manual || busy.current || pinned.current) return;
+    if (!native || !supportsUpdater || busy.current || pinned.current) return;
     busy.current = true;
     setError("");
     setPhase("checking");
@@ -105,25 +109,43 @@ export function useAppUpdate() {
     } finally {
       busy.current = false;
     }
-  }, [manual, native]);
+  }, [native, supportsUpdater]);
+
+  useEffect(() => {
+    if (!linux) return;
+    let active = true;
+    void getBundleType()
+      .then((bundle) => {
+        if (active) setLinuxUpdater(bundle === BundleType.AppImage);
+      })
+      .catch(() => {
+        if (active) setLinuxUpdater(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [linux]);
 
   useEffect(() => {
     mounted.current = true;
-    if (native)
+    let active = true;
+    if (native) {
       void getVersion()
         .then((v) => {
-          if (mounted.current) setVersion(v);
+          if (active && mounted.current) setVersion(v);
         })
         .catch(() => {});
+    }
     const timer =
-      native && !manual && !preview
+      native && supportsUpdater && !preview
         ? window.setTimeout(() => void checkNow(), 3000)
         : undefined;
     const interval =
-      native && !manual && !preview
+      native && supportsUpdater && !preview
         ? window.setInterval(() => void checkNow(), 6 * 60 * 60 * 1000)
         : undefined;
     return () => {
+      active = false;
       mounted.current = false;
       historyRequest.current++;
       window.clearTimeout(timer);
@@ -131,7 +153,7 @@ export function useAppUpdate() {
       void resource.current?.close().catch(() => {});
       resource.current = null;
     };
-  }, [checkNow, manual, native, preview]);
+  }, [checkNow, linux, native, preview, supportsUpdater]);
 
   const loadHistory = useCallback(async () => {
     const current = resource.current;
@@ -260,6 +282,7 @@ export function useAppUpdate() {
     loadHistory,
     native,
     preview,
+    detectingLinuxBundle,
     manual,
     checkNow,
     download,
@@ -439,6 +462,7 @@ export function UpdateSettings({
             aria-busy={checking}
             disabled={
               !updates.native ||
+              updates.detectingLinuxBundle ||
               checking ||
               [
                 "downloading",

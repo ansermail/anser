@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
 import { toast } from "sonner";
+import { BundleType } from "@tauri-apps/api/app";
 import {
   useAppUpdate,
   UpdateDialog,
@@ -11,11 +12,23 @@ import {
 } from "./app-updates";
 const mocks = vi.hoisted(() => ({
   check: vi.fn(),
+  bundleType: vi.fn(),
   invoke: vi.fn(),
   native: vi.fn(() => true),
 }));
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: mocks.check }));
-vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "0.1.0" }));
+vi.mock("@tauri-apps/api/app", () => ({
+  BundleType: {
+    AppImage: "appimage",
+    App: "app",
+    Deb: "deb",
+    Msi: "msi",
+    Nsis: "nsis",
+    Rpm: "rpm",
+  },
+  getBundleType: mocks.bundleType,
+  getVersion: async () => "0.1.0",
+}));
 vi.mock("@tauri-apps/api/core", () => ({
   isTauri: mocks.native,
   invoke: mocks.invoke,
@@ -82,9 +95,11 @@ beforeEach(async () => {
   blocked = false;
   latestForHistory = null;
   mocks.check.mockReset();
+  mocks.bundleType.mockReset();
   mocks.invoke.mockReset();
   mocks.native.mockReturnValue(true);
   mocks.check.mockResolvedValue(null);
+  mocks.bundleType.mockResolvedValue(BundleType.Deb);
   mocks.invoke.mockImplementation(defaultInvoke);
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   host = document.createElement("div");
@@ -103,7 +118,7 @@ it("uses the running application's version rather than the frontend package vers
       ?.textContent,
   ).toBe("v0.1.0");
 });
-it("opens the release page on Linux without querying the desktop updater", async () => {
+it("opens the release page for the Linux deb without querying the desktop updater", async () => {
   const platform = vi
     .spyOn(window.navigator, "platform", "get")
     .mockReturnValue("Linux aarch64");
@@ -116,6 +131,28 @@ it("opens the release page on Linux without querying the desktop updater", async
       url: "https://github.com/ansermail/anser/releases",
     });
     expect(mocks.check).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+    platform.mockRestore();
+  }
+});
+it("uses the desktop updater for a Linux AppImage", async () => {
+  const platform = vi
+    .spyOn(window.navigator, "platform", "get")
+    .mockReturnValue("Linux x86_64");
+  mocks.bundleType.mockResolvedValue(BundleType.AppImage);
+  vi.useFakeTimers();
+  try {
+    await act(async () => root.render(<Harness />));
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    expect(mocks.bundleType).toHaveBeenCalledOnce();
+    expect(mocks.check).toHaveBeenCalledOnce();
+    expect(button("检查更新")).toBeTruthy();
+    expect(
+      [...document.querySelectorAll("button")].find(
+        (candidate) => candidate.textContent === "打开发布页",
+      ),
+    ).toBeUndefined();
   } finally {
     vi.useRealTimers();
     platform.mockRestore();

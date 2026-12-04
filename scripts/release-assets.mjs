@@ -13,27 +13,34 @@ export const linuxTargets = [
   "aarch64-unknown-linux-gnu",
 ];
 export const targets = [...updaterTargets, ...linuxTargets];
+export const manifestTargets = [...updaterTargets, ...linuxTargets];
 export function targetAssets(target, version) {
   assert.ok(targets.includes(target), "Unsupported release target");
   if (target === "x86_64-unknown-linux-gnu") {
     const architecture = "amd64";
+    const updater = `Anser_${version}_${architecture}.AppImage`;
     return {
-      platform: null,
-      updater: null,
+      platform: "linux-x86_64-appimage",
+      updater,
       files: [
         `Anser_${version}_${architecture}.deb`,
         `anser-${version}-linux-${architecture}.tar.gz`,
+        updater,
+        updater + ".sig",
       ],
     };
   }
   if (target === "aarch64-unknown-linux-gnu") {
     const architecture = "arm64";
+    const updater = `Anser_${version}_${architecture}.AppImage`;
     return {
-      platform: null,
-      updater: null,
+      platform: "linux-aarch64-appimage",
+      updater,
       files: [
         `Anser_${version}_${architecture}.deb`,
         `anser-${version}-linux-${architecture}.tar.gz`,
+        updater,
+        updater + ".sig",
       ],
     };
   }
@@ -58,6 +65,20 @@ export function validateVersion(root = ".") {
   const config = JSON.parse(
     fs.readFileSync(path.join(root, "src-tauri/tauri.conf.json")),
   );
+  const linuxConfigPath = path.join(root, "src-tauri/tauri.linux.conf.json");
+  if (fs.existsSync(linuxConfigPath)) {
+    const linuxConfig = JSON.parse(fs.readFileSync(linuxConfigPath));
+    assert.ok(
+      linuxConfig.bundle.targets.includes("deb") &&
+        linuxConfig.bundle.targets.includes("appimage"),
+      "Linux releases must build deb and AppImage bundles",
+    );
+    assert.equal(
+      linuxConfig.bundle.createUpdaterArtifacts,
+      true,
+      "Linux releases must create signed updater artifacts",
+    );
+  }
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json")));
   const cargo = fs.readFileSync(
     path.join(root, "src-tauri/Cargo.toml"),
@@ -138,7 +159,7 @@ export function collect(target, output, root = ".") {
 export function manifest(output, root = ".") {
   const version = validateVersion(root),
     platforms = {};
-  for (const target of updaterTargets) {
+  for (const target of manifestTargets) {
     const { updater: name, files, platform } = targetAssets(target, version);
     for (const file of files)
       assert.ok(fs.statSync(path.join(output, file)).size > 0);

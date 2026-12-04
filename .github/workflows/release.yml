@@ -220,14 +220,20 @@ jobs:
             patchelf
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
+      - name: Require updater signing key
+        env:
+          SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: test -n "$SIGNING_KEY" || { echo 'Missing TAURI_SIGNING_PRIVATE_KEY'; exit 1; }
       - name: Require desktop OAuth configuration
         env:
           MAIL_GOOGLE_CLIENT_ID: ${{ secrets.MAIL_GOOGLE_CLIENT_ID }}
           MAIL_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIL_GOOGLE_CLIENT_SECRET }}
           MAIL_MICROSOFT_CLIENT_ID: ${{ secrets.MAIL_MICROSOFT_CLIENT_ID }}
         run: node -e "for (const k of ['MAIL_GOOGLE_CLIENT_ID','MAIL_GOOGLE_CLIENT_SECRET','MAIL_MICROSOFT_CLIENT_ID']) if (!process.env[k]) throw new Error('Missing ' + k)"
-      - name: Build Linux deb and portable archive
+      - name: Build Linux deb, AppImage and portable archive
         env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
           MAIL_GOOGLE_CLIENT_ID: ${{ secrets.MAIL_GOOGLE_CLIENT_ID }}
           MAIL_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIL_GOOGLE_CLIENT_SECRET }}
           MAIL_MICROSOFT_CLIENT_ID: ${{ secrets.MAIL_MICROSOFT_CLIENT_ID }}
@@ -244,6 +250,8 @@ jobs:
             const expected = [
               'Anser_' + version + '_' + process.env.ARCHITECTURE + '.deb',
               'anser-' + version + '-linux-' + process.env.ARCHITECTURE + '.tar.gz',
+              'Anser_' + version + '_' + process.env.ARCHITECTURE + '.AppImage',
+              'Anser_' + version + '_' + process.env.ARCHITECTURE + '.AppImage.sig',
             ].sort();
             const actual = fs.readdirSync(directory).sort();
             if (JSON.stringify(actual) !== JSON.stringify(expected))

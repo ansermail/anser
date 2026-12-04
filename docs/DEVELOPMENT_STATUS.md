@@ -13,16 +13,17 @@
 
 ## Linux 首版本地验收（2026-12-04）
 
-- **已定范围**。参考 [Motty v0.4.59](https://github.com/t8y2/motty/releases/tag/v0.4.59)，雁信 Linux 首版面向 `amd64` 和 `arm64`，每个架构提供 `.deb` 和 `.tar.gz`。
-- **构建通过**。Ubuntu 24.04.3 ARM64 与 Ubuntu 22.04 amd64 均完成原生构建，四个包已汇总到 `src-tauri/target/linux-artifacts/`。
-- **代码完成**。添加 Linux 原生窗口、Ctrl 快捷键、Secret Service 密钥环、手动更新入口和 `.deb` / `.tar.gz` 构建命令。见 [Linux 构建与安装说明](LINUX.md)。
-- **云端发布流水线代码完成**。`Release desktop` 新增 Linux 双架构矩阵，在 Ubuntu 22.04 的 x64 与 ARM runner 分别构建 `amd64`、`arm64`，将两份 `.deb` 和两份 `.tar.gz` 与 macOS、Windows 资源一起交给草稿汇总。发布资源校验由 9 份扩展为 13 份；Linux 使用手动更新入口，不进入 `latest.json` 平台签名项。
+- **已定范围**。参考 [Motty v0.4.59](https://github.com/t8y2/motty/releases/tag/v0.4.59)，雁信 Linux 首版面向 `amd64` 和 `arm64`，每个架构提供 `.AppImage`、`.deb` 和 `.tar.gz`。`.AppImage` 支持应用内自动更新，另外两种保持手动更新。
+- **构建通过**。Ubuntu 24.04.3 ARM64 与 Ubuntu 22.04 amd64 均完成原生 `.deb` / `.tar.gz` 构建；amd64 另在 OrbStack 完成 `.AppImage` 构建，产物汇总到 `src-tauri/target/linux-artifacts/`。
+- **代码完成**。添加 Linux 原生窗口、Ctrl 快捷键、Secret Service 密钥环和 `.AppImage` / `.deb` / `.tar.gz` 构建命令；更新中心按运行包类型处理，AppImage 启用检查与原位安装，Deb 与便携包继续打开发布页。见 [Linux 构建与安装说明](LINUX.md)。
+- **云端发布流水线代码完成**。`Release desktop` 新增 Linux 双架构矩阵，在 Ubuntu 22.04 的 x64 与 ARM runner 分别构建 `amd64`、`arm64`，每个架构上传 `.AppImage`、`.AppImage.sig`、`.deb` 和 `.tar.gz`。发布资源校验由 13 份扩展为 17 份，`latest.json` 新增 `linux-x86_64-appimage` 与 `linux-aarch64-appimage` 两个签名项。
 - **窗口与侧栏界面**。Linux 使用无重复「雁信」标题行的透明拖拽区，最小化、最大化/还原和关闭控件采用 shadcn 按钮，窗口保留 12px 圆角并在最大化时取消圆角和裁剪。最终 ARM64 包已从独立解压目录重新启动，确认前台进程使用新二进制；原生预览核对四个窗口圆角、按钮位置及左侧品牌区，品牌区上移到与 macOS 版相同的紧凑位置。
-- **自动测试通过**。平台与更新中心 23 项、桌面脚本 53 项通过。两种架构的前端生产构建，以及格式与差异检查通过。
+- **自动测试通过**。更新中心 21 项、桌面脚本 56 项、`pnpm build`、`pnpm release:check`、Prettier 与差异检查通过。
 - **安装与启动通过**。ARM64 `.deb` 经 `apt` 安装后成功打开主界面，Ubuntu 顶栏显示雁信托盘图标。ARM64 `.tar.gz` 解压后通过包内 `./anser` 启动器打开图形进程，实际执行文件位于解压根目录的 `usr/bin/anser`。Secret Service 与 `keyring` 分别完成读写验证。
-- **最终包检查通过**。窗口、侧栏、品牌区和标题栏定稿后重新生成两架构产物；两架构内置 CSS 哈希一致（`d96c151234e78cb9ffa54fd1f4aca49c5395f3233a5f2932bb8fbeb821a74215`），四个包的架构、版本、依赖字段和 SHA-256 已重算，`.deb` 与 `.tar.gz` 内主二进制一致，包内启动器可执行，`ldd` 无缺失动态库。标题栏专项 8 项、工作台专项 31 项通过。amd64 包在无桌面会话的 OrbStack 环境完成结构检查，图形启动和按钮点击未再次执行原生实机验收。
+- **amd64 AppImage 通过本地检查**。`Anser_0.1.55_amd64.AppImage` 为 x86-64 ELF，SHA-256 `55e1c349b8c1270f0ca27c9c5ddf7a8de229953af05e4b8c2a319d92b2aaa259`；自解包目录内 `usr/bin/anser` 的 `ldd` 无缺失动态库，Xvfb 下运行 15 秒未崩溃，仅因无 D-Bus 会话出现托盘警告。构建日志确认二进制已打上 `bundle type information: appimage`。
+- **最终包检查通过**。窗口、侧栏、品牌区和标题栏定稿后重新生成两架构 `.deb` / `.tar.gz`；两架构内置 CSS 哈希一致（`d96c151234e78cb9ffa54fd1f4aca49c5395f3233a5f2932bb8fbeb821a74215`），包的架构、版本、依赖字段和 SHA-256 已重算，包内启动器可执行，`ldd` 无缺失动态库。标题栏专项 8 项、工作台专项 31 项通过。amd64 在无桌面会话的 OrbStack 环境完成结构与 AppImage 启动检查，窗口按钮点击未执行原生实机验收。
 - **兼容边界**。amd64 包最高要求 `GLIBC_2.34`，ARM64 包最高要求 `GLIBC_2.39`。Ubuntu 包可作为 Debian 系预览候选，统信 UOS 的 glibc、WebKitGTK 4.1 和系统依赖兼容性仍需在客户目标机器验证。
-- **未验证**。Linux 真实 IMAP 收发、amd64 图形启动、统信 UOS、Linux 云端双架构构建和正式发布均未验证。
+- **未验证**。ARM64 AppImage 本地构建因 Parallels 虚拟机访问 GitHub 打包工具持续停滞而未完成；AppImage 应用内真实下载与替换、Linux 真实 IMAP 收发、amd64 图形化按钮点击、统信 UOS、Linux 云端十七资源构建和正式发布均未验证。
 
 ## 待验收 · 三端品牌区与原生标题栏（2026-12-04）
 

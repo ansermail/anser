@@ -1,13 +1,14 @@
 # Linux 客户端
 
-Linux 预览支持 amd64 和 arm64。两种架构均使用相同的 React 界面、Rust 邮件协议和 SQLite 存档。包分为 `.deb` 和 `.tar.gz` 两种格式。正式发布及统信 UOS 的兼容性以各自的验收记录为准。
+Linux 预览支持 amd64 和 arm64。两种架构均使用相同的 React 界面、Rust 邮件协议和 SQLite 存档。每个架构提供 `.AppImage`、`.deb` 和 `.tar.gz` 三种格式，其中 `.AppImage` 支持应用内自动更新。正式发布及统信 UOS 的兼容性以各自的验收记录为准。
 
 ## 安装与运行
 
+- `.AppImage` 是单文件可执行包。下载后为文件增加执行权限并直接运行，例如 `chmod +x Anser_0.1.55_amd64.AppImage && ./Anser_0.1.55_amd64.AppImage`。它仍依赖系统的 WebKitGTK 4.1、GTK 3、Secret Service 等运行库，并在系统未启用 FUSE 时需要以 `--appimage-extract-and-run` 方式启动。
 - 在 Debian 系发行版上，用系统包管理器安装当前架构的 `.deb`，例如 `sudo apt install ./Anser_0.1.55_amd64.deb`。完成后从应用菜单打开 Anser。
 - 使用 `.tar.gz` 时，先安装系统的 WebKitGTK 4.1、GTK 3、Ayatana AppIndicator、D-Bus、OpenSSL 3 和 Secret Service 密钥环，再解压并运行目录中的 `./anser`。解压目录保留完整的 `usr/`，这样程序可以找到许可和其他资源。
-- 两种包使用同一份 XDG 用户数据和系统的 Secret Service 密钥环。应在正常的图形会话中运行，并解锁系统登录密钥环。邮箱凭据仍保存在应用的加密凭据库里。
-- Linux 版在「关于雁信」中打开 GitHub Releases 获取更新，安装方式与首次使用一致。
+- 三种包使用同一份 XDG 用户数据和系统的 Secret Service 密钥环。应在正常的图形会话中运行，并解锁系统登录密钥环。邮箱凭据仍保存在应用的加密凭据库里。
+- `.AppImage` 在「关于雁信」中检查、下载并原位更新，更新清单与其他平台共用 `latest.json`。`.deb` 与 `.tar.gz` 保持手动更新，在「关于雁信」中打开 GitHub Releases 按首次安装方式替换。
 
 ## 系统密码与邮箱密码
 
@@ -33,22 +34,26 @@ pnpm install --frozen-lockfile
 pnpm desktop:build:linux
 ```
 
-如需在带凭据的构建环境验证桌面 OAuth，沿用现有仓库外的 OAuth 配置。两个包输出到 `src-tauri/target/linux-artifacts/`。构建基线决定最低可运行的 glibc 版本。
+如需在带凭据的构建环境验证桌面 OAuth，沿用现有仓库外的 OAuth 配置。未设置更新签名私钥时，本地构建只生成不含更新清单的 `.AppImage`、`.deb` 和 `.tar.gz`；正式构建必须提供 `TAURI_SIGNING_PRIVATE_KEY`，并同时产出 `.AppImage.sig`。三个包输出到 `src-tauri/target/linux-artifacts/`。构建基线决定最低可运行的 glibc 版本。
 
 ## 云端发布流水线
 
 `Release desktop` 在版本标签构建阶段并行执行 Linux 双架构任务。`amd64` 与 `arm64` 均使用 Ubuntu 22.04 runner，以统一降低构建产物的 glibc 基线；任务安装 WebKitGTK 4.1、Ayatana AppIndicator、D-Bus、OpenSSL 和 Tauri 构建依赖后运行 `pnpm desktop:build:linux`。
 
-每个架构上传 `.deb` 与 `.tar.gz` 两个资源，统一交给 `draft` 作业和 macOS、Windows 资源一起生成草稿 Release。发布资源校验要求以下四份 Linux 包完整存在：
+每个架构上传 `.AppImage`、`.AppImage.sig`、`.deb` 与 `.tar.gz` 四个资源，统一交给 `draft` 作业和 macOS、Windows 资源一起生成草稿 Release。发布资源校验要求以下八份 Linux 包完整存在：
 
 ```text
+Anser_<version>_amd64.AppImage
+Anser_<version>_amd64.AppImage.sig
 Anser_<version>_amd64.deb
 anser-<version>-linux-amd64.tar.gz
+Anser_<version>_arm64.AppImage
+Anser_<version>_arm64.AppImage.sig
 Anser_<version>_arm64.deb
 anser-<version>-linux-arm64.tar.gz
 ```
 
-Linux 版继续使用「关于雁信」跳转 GitHub Releases 的手动更新方式，因此不会新增 `latest.json` 平台签名项。Linux 云端双架构构建尚未首次运行，runner、依赖、产物和真实草稿发布结果仍需在下一版本标签构建时验收。
+`latest.json` 新增 `linux-x86_64-appimage` 与 `linux-aarch64-appimage` 两个平台签名项。`.deb` 与 `.tar.gz` 不进入更新清单。Linux 云端双架构构建尚未首次运行，runner、依赖、AppImage 签名、产物和真实草稿发布结果仍需在下一版本标签构建时验收。
 
 ## 本地验收记录
 
@@ -58,6 +63,8 @@ Linux 版继续使用「关于雁信」跳转 GitHub Releases 的手动更新方
 | --- | --- | --- |
 | `amd64` | Ubuntu 22.04、OrbStack | `Anser_0.1.55_amd64.deb`、`anser-0.1.55-linux-amd64.tar.gz` |
 | `arm64` | Ubuntu 24.04.3、Parallels | `Anser_0.1.55_arm64.deb`、`anser-0.1.55-linux-arm64.tar.gz` |
+
+同日 `0.1.55` 的 amd64 AppImage 在 Ubuntu 22.04、OrbStack 构建为 `Anser_0.1.55_amd64.AppImage`，SHA-256 `55e1c349b8c1270f0ca27c9c5ddf7a8de229953af05e4b8c2a319d92b2aaa259`。文件为 x86-64 ELF，自解包后的 `usr/bin/anser` 无缺失动态库，在 Xvfb 下运行 15 秒未崩溃，构建日志确认已打上 `appimage` 包类型。ARM64 AppImage 未在本地完成，Parallels 虚拟机访问 GitHub 打包工具时下载停滞，留待云端构建或后续原生构建验收。
 
 ARM64 `.deb` 已通过 `sudo apt install ./Anser_0.1.55_arm64.deb` 安装，并确认主界面、中文文案、品牌样式和 Ubuntu 顶栏托盘图标正常显示。ARM64 `.tar.gz` 已解压，并由包内 `./anser` 启动器打开图形进程，进程实际运行 `usr/bin/anser`。两种格式的 Secret Service 凭据库读写已验证。
 

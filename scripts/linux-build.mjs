@@ -25,8 +25,11 @@ const { architecture, target } = platform;
 const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 const env = await loadOAuthEnvironment(process.cwd());
 const targetDir = resolve(env.CARGO_TARGET_DIR || "src-tauri/target");
-const bundleDir = join(targetDir, target, "release/bundle/deb");
+const bundleRoot = join(targetDir, target, "release/bundle");
+const debDir = join(bundleRoot, "deb");
+const appImageDir = join(bundleRoot, "appimage");
 const outputDir = join(targetDir, "linux-artifacts");
+const signed = Boolean(env.TAURI_SIGNING_PRIVATE_KEY);
 execFileSync(
   process.execPath,
   [
@@ -35,23 +38,44 @@ execFileSync(
     "--target",
     target,
     "--bundles",
-    "deb",
+    "deb,appimage",
+    ...(signed
+      ? []
+      : [
+          "--config",
+          JSON.stringify({
+            bundle: { createUpdaterArtifacts: false },
+          }),
+        ]),
   ],
   { env: { ...env, CARGO_TARGET_DIR: targetDir }, stdio: "inherit" },
 );
 
-const packageNames = readdirSync(bundleDir).filter((name) =>
+const packageNames = readdirSync(debDir).filter((name) =>
   name.endsWith(`_${version}_${architecture}.deb`),
 );
 if (packageNames.length !== 1)
-  throw new Error(
-    `Expected one ${architecture} Debian package in ${bundleDir}.`,
-  );
+  throw new Error(`Expected one ${architecture} Debian package in ${debDir}.`);
 const [packageName] = packageNames;
-const deb = join(bundleDir, packageName);
+const deb = join(debDir, packageName);
+const appImageName = `Anser_${version}_${architecture}.AppImage`;
+const appImages = readdirSync(appImageDir).filter(
+  (name) => name === appImageName,
+);
+if (appImages.length !== 1)
+  throw new Error(`Expected one ${architecture} AppImage in ${appImageDir}.`);
+const appImage = join(appImageDir, appImageName);
+const signature = appImage + ".sig";
+if (signed) {
+  const value = readFileSync(signature, "utf8").trim();
+  if (!value)
+    throw new Error(`Missing AppImage update signature: ${signature}`);
+}
 const archiveName = `anser-${version}-linux-${architecture}`;
 const temporary = mkdtempSync(join(tmpdir(), "anser-linux-"));
 try {
+  rmSync(outputDir, { recursive: true, force: true });
+  mkdirSync(outputDir, { recursive: true });
   const tree = join(temporary, archiveName);
   execFileSync("dpkg-deb", ["--extract", deb, tree], { stdio: "inherit" });
   writeFileSync(
@@ -59,14 +83,17 @@ try {
     '#!/bin/sh\nset -eu\nroot=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\nexec "$root/usr/bin/anser" "$@"\n',
     { mode: 0o755 },
   );
-  mkdirSync(outputDir, { recursive: true });
   const archive = join(outputDir, `${archiveName}.tar.gz`);
   execFileSync("tar", ["-czf", archive, "-C", temporary, archiveName], {
     stdio: "inherit",
   });
   copyFileSync(deb, join(outputDir, packageName));
+  copyFileSync(appImage, join(outputDir, appImageName));
+  if (signed) copyFileSync(signature, join(outputDir, appImageName + ".sig"));
   console.log(archive);
   console.log(join(outputDir, packageName));
+  console.log(join(outputDir, appImageName));
+  if (signed) console.log(join(outputDir, appImageName + ".sig"));
 } finally {
   rmSync(temporary, { recursive: true, force: true });
 }

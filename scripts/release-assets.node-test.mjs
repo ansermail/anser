@@ -74,11 +74,35 @@ test("manifest requires both Mac architectures and the signed Windows installer"
     path.join(out, "Anser_1.2.3_x86_64-setup.exe.sig"),
     "windows signature",
   );
+  assert.throws(() => manifest(out, root));
+  for (const [architecture, platform] of [
+    ["amd64", "linux-x86_64-appimage"],
+    ["arm64", "linux-aarch64-appimage"],
+  ]) {
+    fs.writeFileSync(
+      path.join(out, `Anser_1.2.3_${architecture}.deb`),
+      "debian",
+    );
+    fs.writeFileSync(
+      path.join(out, `anser-1.2.3-linux-${architecture}.tar.gz`),
+      "portable",
+    );
+    fs.writeFileSync(
+      path.join(out, `Anser_1.2.3_${architecture}.AppImage`),
+      "appimage",
+    );
+    fs.writeFileSync(
+      path.join(out, `Anser_1.2.3_${architecture}.AppImage.sig`),
+      `${platform} signature`,
+    );
+  }
   const m = manifest(out, root);
   assert.deepEqual(Object.keys(m.platforms), [
     "darwin-aarch64",
     "darwin-x86_64",
     "windows-x86_64",
+    "linux-x86_64-appimage",
+    "linux-aarch64-appimage",
   ]);
   assert.equal(m.platforms["windows-x86_64"].signature, "windows signature");
   assert.match(
@@ -90,19 +114,54 @@ test("manifest requires both Mac architectures and the signed Windows installer"
     m.platforms["darwin-x86_64"].url,
     /releases\/download\/v1.2.3\/Anser_1.2.3_x86_64.app.tar.gz$/,
   );
+  assert.match(
+    m.platforms["linux-aarch64-appimage"].url,
+    /releases\/download\/v1.2.3\/Anser_1.2.3_arm64.AppImage$/,
+  );
 });
-test("release assets include both Linux architectures without updater entries", () => {
+test("release assets include signed AppImage updater entries for both Linux architectures", () => {
   const version = "1.2.3";
   assert.deepEqual(targetAssets("x86_64-unknown-linux-gnu", version), {
-    platform: null,
-    updater: null,
-    files: ["Anser_1.2.3_amd64.deb", "anser-1.2.3-linux-amd64.tar.gz"],
+    platform: "linux-x86_64-appimage",
+    updater: "Anser_1.2.3_amd64.AppImage",
+    files: [
+      "Anser_1.2.3_amd64.deb",
+      "anser-1.2.3-linux-amd64.tar.gz",
+      "Anser_1.2.3_amd64.AppImage",
+      "Anser_1.2.3_amd64.AppImage.sig",
+    ],
   });
   assert.deepEqual(targetAssets("aarch64-unknown-linux-gnu", version), {
-    platform: null,
-    updater: null,
-    files: ["Anser_1.2.3_arm64.deb", "anser-1.2.3-linux-arm64.tar.gz"],
+    platform: "linux-aarch64-appimage",
+    updater: "Anser_1.2.3_arm64.AppImage",
+    files: [
+      "Anser_1.2.3_arm64.deb",
+      "anser-1.2.3-linux-arm64.tar.gz",
+      "Anser_1.2.3_arm64.AppImage",
+      "Anser_1.2.3_arm64.AppImage.sig",
+    ],
   });
+});
+test("release validation requires Linux to build updater-capable AppImage bundles", (t) => {
+  const root = fixture(t);
+  const file = path.join(root, "src-tauri/tauri.linux.conf.json");
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      bundle: {
+        targets: ["deb", "appimage"],
+        createUpdaterArtifacts: true,
+      },
+    }),
+  );
+  assert.equal(validateVersion(root), "1.2.3");
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      bundle: { targets: ["deb"], createUpdaterArtifacts: false },
+    }),
+  );
+  assert.throws(() => validateVersion(root), /deb and AppImage/);
 });
 test("collects the Windows executable and its matching updater signature without renaming bytes", (t) => {
   const root = fixture(t),
