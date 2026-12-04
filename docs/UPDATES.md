@@ -2,18 +2,24 @@
 
 未发布改动见 [待发布更新说明](releases/UNRELEASED.md)。定稿时将相关条目连同末尾的反馈者 `@用户名` 带入版本说明，供应用内更新弹窗与 GitHub Release 展示。 [按更新条目署名](guidelines/testing-and-release.md#5-版本核对与正式发布流水线)
 
-## 工程流程更新 · 发布复用提交级验证（2026-11-29，未发版）
+## 工程流程更新 · 发布复用提交级验证（2026-12-04，已完成）
 
 - `release.yml` 不再在发版前串行重跑全量前端、Rust、IMAP 与生产构建。推送版本标签时，先要求同一提交 SHA 的 `Checks` 与 `Windows validation` 全部成功；缺失、排队或失败会直接阻断，不回退到重复测试。
-- 门禁通过后 macOS Apple Silicon、Intel 与 Windows x64 并行构建。Mac 固定签名与资源核对、Windows 正式安装包安装/WebView2 原生冒烟、九资源草稿汇总继续保留。
+- 门禁通过后 macOS Apple Silicon、Intel、Windows x64 与 Linux `amd64` / `arm64` 并行构建。Mac 固定签名与资源核对、Windows 正式安装包安装/WebView2 原生冒烟、17 资源草稿汇总继续保留。
 - Windows 验证只监听 `main` 与 Pull Request，已移除 `codex/windows-support`；Windows 验证和发版共享按平台区分的 Rust 构建缓存。
-- 依据 2026-11-28 的 `Release desktop 46138791359`：原流程 `check` 约 10 分钟、Windows 构建/回归/冒烟约 25 分钟、Mac 最长约 13 分钟，总耗时约 36 分钟。此次为代码与脚本验证完成，**新流程云端构建、实际提速幅度和正式发布均未验证**。长期约束见 [测试、验收与发布规范](guidelines/testing-and-release.md#1-分层检查命令与发布全量门槛)。
+- `0.1.57` 已用该流程完成正式发布：同一源码的 Checks、Windows validation 与 Preview Pages 先通过，随后五平台构建和 17 资源草稿成功。详细运行记录见 [0.1.57 发布工作点](working/releases/RELEASE_0_1_57_WORKING.md)，长期约束见 [测试、验收与发布规范](guidelines/testing-and-release.md#1-分层检查命令与发布全量门槛)。
 
-## 当前版本：0.1.55（2026-12-01）
+## 当前版本：0.1.57（2026-12-04）
+
+0.1.57 Alpha 将雁信带到 Linux `amd64` / `arm64` 桌面，提供 `.AppImage`、`.deb` 与 `.tar.gz`，其中 AppImage 支持应用内自动更新。本版同时加入邮件活动欢迎页、Windows 安装位置选择、全天未分配组空行与时间线开始时刻修正，以及三端品牌区和 Linux 窗口按钮改进。详细改动见 [0.1.57 发布说明](releases/v0.1.57.md)。
+
+固定源码 `ce38cae2cf512a56f30f493dda914c731a647f26` 的 [Release desktop 47346541885](https://github.com/ansermail/anser/actions/runs/47346541885) 完成五平台构建，17 项资源匿名下载的大小与 SHA-256 全部匹配，标准更新端点包含五个平台签名。[v0.1.57](https://github.com/ansermail/anser/releases/tag/v0.1.57) 已公开为 latest，[Homebrew](https://github.com/ansermail/anser/actions/runs/47350616152) 已更新配方，官网首页、演示与隐私页均返回 HTTP 200。发布和未验证边界见 [0.1.57 发布工作点](working/releases/RELEASE_0_1_57_WORKING.md)。
+
+## 前一正式版本：0.1.55（2026-12-01）
 
 0.1.55 Alpha 加入外置插件平台，可从 GitHub `anser-plugin` 社区、仓库地址或本地 ZIP 安装插件，插件模块在受限 WebAssembly 沙箱中运行。网易邮箱标签改为独立仓库发布的 v2 插件，网页登录窗口改为雁信品牌壳层加服务商官方页面，会话失效时提示重新连接。详细改动见 [0.1.55 发布说明](releases/v0.1.55.md)。
 
-## 前一正式版本：0.1.50（2026-11-28）
+## 更早正式版本：0.1.50（2026-11-28）
 
 0.1.50 Alpha 于 2026-11-28 19:53:52（Asia/Shanghai）公开为 [latest](https://github.com/ansermail/anser/releases/tag/v0.1.50)，固定源码 `c7b96df1e2159a1acc1bc88b6592b2041b0df1d8`、注释标签 `v0.1.50`、Release ID `461519524`。本版完善 Windows 安装器图标与覆盖升级、增加 AI 总开关与过滤规则「添加标签」动作，并修正阅读与界面排版；用户反馈条目末尾保留 `@xbcmzaa`。详细改动见 [0.1.50 发布说明](releases/v0.1.50.md)。
 
