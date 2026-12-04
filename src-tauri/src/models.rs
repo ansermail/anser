@@ -258,6 +258,8 @@ pub struct Query {
     pub attachments_only: bool,
     #[serde(default)]
     pub exclude_sent: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exclude_drafts: bool,
     #[serde(default)]
     pub search_field: String,
     #[serde(default)]

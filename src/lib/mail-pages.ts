@@ -67,6 +67,7 @@ export function filteredMail(all: Mail[], query: Query, searching = true) {
         (query.view !== "unread" || !mail.isRead) &&
         (query.view !== "starred" || mail.starred) &&
         (query.view !== "sent" || mail.sourceFolder === "Sent") &&
+        (!query.excludeDrafts || mail.sourceFolder !== "Drafts") &&
         (!query.excludeSent ||
           query.view === "sent" ||
           !!query.remoteFolder ||
@@ -99,6 +100,7 @@ function scope(query: Query) {
     attachmentsOnly: !!query.attachmentsOnly,
     tag: query.tag || "",
     excludeSent: !!query.excludeSent,
+    excludeDrafts: !!query.excludeDrafts,
     searchField: query.searchField || "",
     remoteFolder: query.remoteFolder || "",
     remoteFolderTree: !!query.remoteFolderTree,

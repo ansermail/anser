@@ -501,6 +501,7 @@ pub(super) fn query() -> Query {
         starred_only: false,
         attachments_only: false,
         exclude_sent: false,
+        exclude_drafts: false,
         search_field: String::new(),
         tag: String::new(),
         list_mode: ListMode::Conversations,

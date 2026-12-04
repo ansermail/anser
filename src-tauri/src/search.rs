@@ -106,20 +106,32 @@ pub fn predicate(indexed: bool) -> String {
     format!("(?2='' OR listing.id IN (SELECT mail_id FROM search_documents WHERE instr(lower(CASE ?8 WHEN 'subject' THEN subject WHEN 'sender' THEN sender WHEN 'recipients' THEN recipients WHEN 'body' THEN body ELSE all_text END),lower(?2))>0 {candidates}))")
 }
 
-pub(crate) fn listing_predicate(indexed: bool) -> String {
+pub(crate) fn listing_predicate(indexed: bool, exclude_drafts: bool) -> String {
     let search = predicate(indexed);
     let sent = sent_mail_predicate("listing");
     let non_unread = non_unread_mail_predicate("listing");
-    format!("(?1='' OR listing.account_id=?1) AND {search} AND (?3='' OR json_extract(data,'$.localFolder')=?3 COLLATE NOCASE OR EXISTS(SELECT 1 FROM mail_local_folders mf WHERE mf.mail_id=listing.id AND mf.folder=?3 COLLATE NOCASE)) AND CASE ?4 WHEN 'trash' THEN json_extract(data,'$.trashed')=1 ELSE json_extract(data,'$.trashed')=0 END AND CASE ?4 WHEN 'unread' THEN json_extract(data,'$.isRead')=0 AND NOT ({non_unread}) WHEN 'starred' THEN json_extract(data,'$.starred')=1 WHEN 'sent' THEN ({sent}) ELSE 1 END AND (?5=0 OR (json_extract(data,'$.isRead')=0 AND NOT ({non_unread}))) AND (?6=0 OR json_extract(data,'$.starred')=1) AND (?7=0 OR json_extract(data,'$.hasAttachments')=1) AND (?9='' OR EXISTS(SELECT 1 FROM trusted_sources s WHERE s.mail_id=listing.id AND s.account_id=listing.account_id AND s.active=1 AND (s.folder=?9 OR (?13=1 AND ?14!='' AND substr(s.folder,1,length(?9||?14))=?9||?14)))) AND (?4!='local' OR COALESCE(json_extract(data,'$.savedLocally'),1)=1) AND (?15=0 OR ?4='sent' OR ?9!='' OR NOT ({sent})) AND (?16='' OR EXISTS(SELECT 1 FROM json_each(data,'$.tags') WHERE value=?16 COLLATE NOCASE) OR EXISTS(SELECT 1 FROM json_each(data,'$.remoteTags') WHERE value=?16 COLLATE NOCASE))")
+    let drafts = if exclude_drafts {
+        format!(" AND NOT ({})", draft_mail_predicate("listing"))
+    } else {
+        String::new()
+    };
+    format!("(?1='' OR listing.account_id=?1) AND {search} AND (?3='' OR json_extract(data,'$.localFolder')=?3 COLLATE NOCASE OR EXISTS(SELECT 1 FROM mail_local_folders mf WHERE mf.mail_id=listing.id AND mf.folder=?3 COLLATE NOCASE)) AND CASE ?4 WHEN 'trash' THEN json_extract(data,'$.trashed')=1 ELSE json_extract(data,'$.trashed')=0 END AND CASE ?4 WHEN 'unread' THEN json_extract(data,'$.isRead')=0 AND NOT ({non_unread}) WHEN 'starred' THEN json_extract(data,'$.starred')=1 WHEN 'sent' THEN ({sent}) ELSE 1 END AND (?5=0 OR (json_extract(data,'$.isRead')=0 AND NOT ({non_unread}))) AND (?6=0 OR json_extract(data,'$.starred')=1) AND (?7=0 OR json_extract(data,'$.hasAttachments')=1) AND (?9='' OR EXISTS(SELECT 1 FROM trusted_sources s WHERE s.mail_id=listing.id AND s.account_id=listing.account_id AND s.active=1 AND (s.folder=?9 OR (?13=1 AND ?14!='' AND substr(s.folder,1,length(?9||?14))=?9||?14)))) AND (?4!='local' OR COALESCE(json_extract(data,'$.savedLocally'),1)=1) AND (?15=0 OR ?4='sent' OR ?9!='' OR NOT ({sent})) AND (?16='' OR EXISTS(SELECT 1 FROM json_each(data,'$.tags') WHERE value=?16 COLLATE NOCASE) OR EXISTS(SELECT 1 FROM json_each(data,'$.remoteTags') WHERE value=?16 COLLATE NOCASE)){drafts}")
 }
 
 pub(crate) fn sent_mail_predicate(alias: &str) -> String {
     format!("EXISTS(SELECT 1 FROM trusted_sources s JOIN remote_folders f ON f.account_id=s.account_id AND f.name=s.folder WHERE s.mail_id={alias}.id AND s.active=1 AND EXISTS(SELECT 1 FROM json_each(f.data,'$.roles') WHERE value='sent')) OR (json_extract({alias}.data,'$.sourceFolder')='Sent' AND (NOT EXISTS(SELECT 1 FROM remote_folders f WHERE f.account_id={alias}.account_id AND f.name='Sent') OR EXISTS(SELECT 1 FROM trusted_sources s JOIN outbox o ON o.id=s.remote_id WHERE s.mail_id={alias}.id AND s.folder='Sent' AND o.status='sent')))" )
 }
 
+pub(crate) fn draft_mail_predicate(alias: &str) -> String {
+    format!("EXISTS(SELECT 1 FROM trusted_sources s JOIN remote_folders f ON f.account_id=s.account_id AND f.name=s.folder WHERE s.mail_id={alias}.id AND s.active=1 AND EXISTS(SELECT 1 FROM json_each(f.data,'$.roles') WHERE value='drafts')) OR (json_extract({alias}.data,'$.sourceFolder')='Drafts' AND NOT EXISTS(SELECT 1 FROM remote_folders f WHERE f.account_id={alias}.account_id AND f.name='Drafts'))")
+}
+
 pub(crate) fn non_unread_mail_predicate(alias: &str) -> String {
-    let sent = sent_mail_predicate(alias);
-    format!("({sent}) OR EXISTS(SELECT 1 FROM trusted_sources s JOIN remote_folders f ON f.account_id=s.account_id AND f.name=s.folder WHERE s.mail_id={alias}.id AND s.active=1 AND EXISTS(SELECT 1 FROM json_each(f.data,'$.roles') WHERE value='drafts')) OR (json_extract({alias}.data,'$.sourceFolder')='Drafts' AND NOT EXISTS(SELECT 1 FROM remote_folders f WHERE f.account_id={alias}.account_id AND f.name='Drafts'))")
+    format!(
+        "({}) OR ({})",
+        sent_mail_predicate(alias),
+        draft_mail_predicate(alias)
+    )
 }
 
 pub(crate) fn is_non_unread_mail(db: &Connection, id: &str) -> crate::models::Result<bool> {

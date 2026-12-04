@@ -112,6 +112,7 @@ export interface Query {
   starredOnly?: boolean;
   attachmentsOnly?: boolean;
   excludeSent?: boolean;
+  excludeDrafts?: boolean;
   searchField?: string;
   tag?: string;
   remoteFolder?: string;

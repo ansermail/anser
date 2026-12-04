@@ -2746,7 +2746,9 @@ describe("reading unread mail within its current category", () => {
     );
     expect(aboutPanel?.querySelectorAll('[data-slot="card"]').length).toBe(2);
   });
-  it("triggers welcome emblem ripple and updates parallax variables on the empty reader", async () => {
+  it("keeps the welcome emblem on the first-run reader with no mailboxes", async () => {
+    leaveDemo();
+    await act(async () => root.render(<App key="first-run" />));
     const welcome = host.querySelector<HTMLElement>(".reader-welcome");
     expect(welcome).not.toBeNull();
     vi.spyOn(welcome!, "getBoundingClientRect").mockReturnValue({
@@ -2775,9 +2777,88 @@ describe("reading unread mail within its current category", () => {
     expect(emblem).not.toBeNull();
     await click(emblem);
     expect(host.querySelector(".welcome-ripples")).not.toBeNull();
+    expect(host.querySelector(".welcome-actions button")).not.toBeNull();
+  });
+  it("switches the welcome reader in both directions via its logo and shows scoped rankings", async () => {
+    const seed = await snapshot(localQuery);
+    const date = new Date();
+    date.setHours(12, 0, 0, 0);
+    const earlier = new Date(date);
+    earlier.setDate(earlier.getDate() - 1);
+    const first = seed.messages[0];
+    seed.messages = [
+      {
+        ...first,
+        sender: "Activity Sender <SENDER@Example.test>",
+        date: date.toISOString(),
+        subject: "Activity inbox",
+      },
+      {
+        ...first,
+        id: "activity-sent",
+        date: date.toISOString(),
+        subject: "Activity sent",
+        sourceFolder: "Sent",
+        recipients:
+          "Activity Recipient <recipient@example.test>, Repeated <RECIPIENT@example.test>",
+      },
+      {
+        ...first,
+        id: "activity-draft",
+        date: date.toISOString(),
+        subject: "Activity draft",
+        sourceFolder: "Drafts",
+      },
+      {
+        ...first,
+        id: "activity-older",
+        date: earlier.toISOString(),
+        subject: "Activity older",
+      },
+    ];
+    localStorage.setItem("mail-desktop-demo-v1", JSON.stringify(seed));
+    api.restoreDemo();
+    await act(async () => root.render(<App key="activity" />));
+    expect(host.querySelector(".welcome-features")?.textContent).toContain(
+      "多账号管理",
+    );
     expect(host.querySelector(".reader-welcome p")?.textContent).toMatch(
       /未读邮件|全部已读/,
     );
+    expect(host.querySelector(".mail-activity-overview")).toBeNull();
+    await click(host.querySelector(".welcome-logo-trigger"));
+    const backLogo = host.querySelector('button[aria-label="返回欢迎页"]');
+    expect(document.activeElement).toBe(backLogo);
+    expect(
+      host.querySelector('[data-contact-direction="received"] ol')?.textContent,
+    ).toContain("sender@example.test");
+    const sentRanking = host.querySelector(
+      '[data-contact-direction="sent"] ol',
+    );
+    expect(sentRanking?.textContent).toBe("recipient@example.test1 封");
+    await click(backLogo);
+    const welcomeLogo = host.querySelector(".welcome-logo-trigger");
+    expect(document.activeElement).toBe(welcomeLogo);
+    expect(host.querySelector(".mail-activity-overview")).toBeNull();
+    await click(welcomeLogo);
+    const day = [
+      ...host.querySelectorAll(".mail-activity-cell[aria-label]"),
+    ].find((cell) => cell.getAttribute("aria-label")?.endsWith(" · 2 封"));
+    expect(day).toBeDefined();
+    await click(day ?? null);
+    expect(day?.getAttribute("aria-pressed")).toBe("true");
+    const messages = () => host.querySelector(".mail-rows")?.textContent;
+    expect(messages()).toContain("Activity inbox");
+    expect(messages()).toContain("Activity sent");
+    expect(messages()).not.toContain("Activity draft");
+    expect(messages()).not.toContain("Activity older");
+    const inbox = [...host.querySelectorAll("button.mail-row-main")].find(
+      (row) => row.textContent?.includes("Activity inbox"),
+    );
+    await click(inbox ?? null);
+    expect(host.querySelector(".mail-activity-overview")).toBeNull();
+    await click(nav("全部邮件"));
+    expect(host.querySelector(".mail-activity-overview")).not.toBeNull();
   });
   it("shows a parent folder union, per-folder unread counts, account stars and a direct read action", async () => {
     const seed = await snapshot(localQuery);

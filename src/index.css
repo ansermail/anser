@@ -1503,6 +1503,173 @@ kbd {
 .message-body > p:not(:first-child) {
   margin-top: 0.75em;
 }
+.reader-overview-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+}
+.reader-overview-panel > .reader-welcome {
+  height: auto;
+  min-height: 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reader-overview-panel {
+    animation: reader-overview-enter 180ms var(--ease-out) both;
+  }
+  .reader-overview-panel[data-reader-page="activity"] {
+    --overview-offset: 12px;
+  }
+  @keyframes reader-overview-enter {
+    from {
+      opacity: 0;
+      transform: translateX(var(--overview-offset, -12px));
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+}
+.mail-activity-overview {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding: clamp(12px, 4cqw, 40px);
+}
+.mail-activity-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 850px;
+  margin: auto;
+}
+.mail-activity-header,
+.mail-activity-chart-header,
+.mail-activity-chart-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+}
+.mail-activity-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 12px;
+}
+.mail-activity-totals > div + div {
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: clamp(8px, 3cqw, 24px);
+}
+.mail-activity-rankings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 12px;
+}
+.mail-activity-direction {
+  min-width: 0;
+  max-width: 100%;
+  gap: 2px;
+  padding: 2px;
+  background: var(--secondary);
+  border-radius: var(--radius);
+}
+.mail-activity-direction [data-slot="toggle-group-item"] {
+  height: 26px;
+  min-width: 0;
+  border-radius: calc(var(--radius) - 2px);
+  padding-inline: 8px;
+}
+.mail-activity-direction [data-state="on"] {
+  color: var(--foreground);
+  background: var(--card);
+  box-shadow: 0 1px 2px oklch(0 0 0 / 0.09);
+}
+.mail-activity-scroll {
+  overflow-x: auto;
+  margin-inline: -2px;
+  padding: 2px;
+}
+.mail-activity-grid {
+  display: grid;
+  grid-template-columns: 26px repeat(var(--activity-weeks), minmax(7px, 1fr));
+  grid-template-rows: 16px repeat(7, auto);
+  gap: 2px;
+  align-items: center;
+}
+.mail-activity-month,
+.mail-activity-weekday {
+  color: var(--muted-foreground);
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.mail-activity-month {
+  grid-row: 1;
+}
+.mail-activity-weekday {
+  grid-column: 1;
+}
+.mail-activity-grid .mail-activity-cell {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: var(--activity-fill);
+  transform: none;
+}
+:is(.mail-activity-cell, .mail-activity-swatch)[data-level="0"] {
+  --activity-fill: var(--secondary);
+}
+:is(.mail-activity-cell, .mail-activity-swatch)[data-level="1"] {
+  --activity-fill: color-mix(in oklab, var(--primary) 26%, var(--card));
+}
+:is(.mail-activity-cell, .mail-activity-swatch)[data-level="2"] {
+  --activity-fill: color-mix(in oklab, var(--primary) 48%, var(--card));
+}
+:is(.mail-activity-cell, .mail-activity-swatch)[data-level="3"] {
+  --activity-fill: color-mix(in oklab, var(--primary) 72%, var(--card));
+}
+:is(.mail-activity-cell, .mail-activity-swatch)[data-level="4"] {
+  --activity-fill: var(--primary);
+}
+.mail-activity-grid .mail-activity-cell[data-future] {
+  border-color: color-mix(in oklab, var(--border) 60%, transparent);
+}
+.mail-activity-grid
+  button.mail-activity-cell:is(:hover, [aria-pressed="true"]) {
+  border-color: var(--foreground);
+}
+.mail-activity-grid .mail-activity-cell:focus-visible {
+  outline: 1px solid var(--foreground);
+  outline-offset: 1px;
+  box-shadow: none;
+  z-index: 1;
+}
+.mail-activity-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--activity-fill);
+}
+@container (width < 430px) {
+  .mail-activity-layout {
+    gap: 14px;
+  }
+  .mail-activity-totals dd {
+    font-size: 18px;
+  }
+}
 .reader-welcome {
   --wx: 0;
   --wy: 0;

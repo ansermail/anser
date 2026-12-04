@@ -224,10 +224,10 @@ fn bindings(
         q.tag.clone().into(),
     ]
 }
-fn filtered_where(indexed: bool) -> String {
+fn filtered_where(indexed: bool, exclude_drafts: bool) -> String {
     // The projection carries scalar filters; only Sent's role/source fallback
     // still needs the small body-free JSON record.
-    let mut where_sql = search::listing_predicate(indexed);
+    let mut where_sql = search::listing_predicate(indexed, exclude_drafts);
     for (json, column) in [
         ("localFolder", "local_folder"),
         ("isRead", "is_read"),
@@ -258,20 +258,21 @@ fn filtered_where(indexed: bool) -> String {
             WHERE rt.mail_id=d.mail_id AND rt.active=1))";
     format!("({readable}) AND {where_sql} AND (?11 IS NULL OR d.instant>=?11) AND (?12 IS NULL OR d.instant<?12)")
 }
-fn filtered(indexed: bool) -> String {
+fn filtered(indexed: bool, exclude_drafts: bool) -> String {
     format!(
         "FROM search_documents d JOIN message_listing listing ON listing.id=d.mail_id WHERE {}",
-        filtered_where(indexed)
+        filtered_where(indexed, exclude_drafts)
     )
 }
 fn units(request: &PageRequest, materialized: bool) -> String {
     let indexed = search::phrase(&request.query.search).is_some();
-    let source = filtered(indexed);
-    let where_sql = filtered_where(indexed);
+    let exclude_drafts = request.query.exclude_drafts;
     let materialized = if materialized { "MATERIALIZED " } else { "" };
     if request.query.list_mode == ListMode::Messages {
+        let source = filtered(indexed, exclude_drafts);
         return format!("WITH units AS {materialized}(SELECT listing.id,d.instant,d.is_read,d.starred,d.has_attachments,'' AS root,1 AS count {source})");
     }
+    let where_sql = filtered_where(indexed, exclude_drafts);
     format!("WITH eligible AS MATERIALIZED (SELECT listing.id,d.instant,d.is_read,d.starred,d.has_attachments,d.trashed,cm.root FROM search_documents d JOIN message_listing listing ON listing.id=d.mail_id JOIN conversation_members cm ON cm.mail_id=listing.id WHERE {}),
         grouped AS (SELECT root,MIN(is_read) AS is_read,MAX(starred) AS starred,MAX(has_attachments) AS has_attachments FROM eligible GROUP BY root),
         ranked AS (SELECT id,instant,root,trashed,ROW_NUMBER() OVER(PARTITION BY root ORDER BY instant DESC,id ASC) AS n FROM eligible),
@@ -406,7 +407,7 @@ impl Store {
             {
                 let coverage_sql = format!(
                     "SELECT COALESCE(SUM(d.body_known),0),COUNT(*)-COALESCE(SUM(d.body_known),0) {}",
-                    filtered(false)
+                    filtered(false, request.query.exclude_drafts)
                 );
                 tx.query_row(
                     &coverage_sql,

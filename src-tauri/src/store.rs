@@ -1026,7 +1026,7 @@ impl Store {
     pub fn snapshot(&self, q: &Query) -> Result<Snapshot> {
         let db = self.db()?;
         let phrase = crate::search::phrase(&q.search);
-        let where_sql = crate::search::listing_predicate(phrase.is_some());
+        let where_sql = crate::search::listing_predicate(phrase.is_some(), q.exclude_drafts);
         // RFC3339 strings may carry different offsets. Order by the instant,
         // before grouping/pagination; keep unknown dates last and ties stable.
         let mut st=db.prepare(&format!("SELECT data FROM readable_listing listing WHERE {where_sql} ORDER BY julianday(json_extract(data,'$.date')) DESC, id ASC")).map_err(err)?;

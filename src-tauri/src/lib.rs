@@ -20,6 +20,7 @@ mod folder_health;
 mod idle;
 mod interface_language;
 mod local_folders;
+mod mail_activity;
 mod mail_formats;
 mod mail_images;
 mod mail_print;
@@ -116,6 +117,17 @@ async fn save_mail_signature(
 async fn snapshot(state: tauri::State<'_, AppState>, query: Query) -> Result<Snapshot> {
     let store = state.store.clone();
     tauri::async_runtime::spawn_blocking(move || store.snapshot(&query))
+        .await
+        .map_err(err)?
+}
+#[tauri::command]
+async fn mail_activity(
+    state: tauri::State<'_, AppState>,
+    year: i32,
+    account_id: String,
+) -> Result<mail_activity::Activity> {
+    let store = state.store.clone();
+    tauri::async_runtime::spawn_blocking(move || store.mail_activity(year, &account_id))
         .await
         .map_err(err)?
 }
@@ -2808,6 +2820,7 @@ pub fn run() {
             current_external_mail,
             snapshot,
             mail_page,
+            mail_activity,
             mail_neighbor,
             mail_signature,
             save_mail_signature,
