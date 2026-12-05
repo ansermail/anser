@@ -459,6 +459,42 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+it("opens sidebar tools and reads the new folder while the startup mail page is pending", async () => {
+  const readPage = api.mailPage;
+  let finishStartup!: () => void;
+  const startup = new Promise<void>((resolve) => {
+    finishStartup = resolve;
+  });
+  const pages = vi
+    .spyOn(api, "mailPage")
+    .mockImplementation(async (q, cursor) => {
+      if (q.view === "all") await startup;
+      return readPage(q, cursor);
+    });
+  try {
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await act(async () => root.render(<App />));
+    expect(pages).toHaveBeenCalledWith(
+      expect.objectContaining({ view: "all" }),
+    );
+
+    await click(nav("设置与账号"));
+    expect(nav("设置与账号")?.classList.contains("active")).toBe(true);
+    await click(nav("通讯录"));
+    expect(nav("通讯录")?.classList.contains("active")).toBe(true);
+    await click(nav("过滤规则"));
+    expect(nav("过滤规则")?.classList.contains("active")).toBe(true);
+    await click(nav("星标邮件"));
+    expect(pages).toHaveBeenCalledWith(
+      expect.objectContaining({ view: "starred" }),
+    );
+    expect(host.querySelector(".mail-rows .mail-row-main")).not.toBeNull();
+  } finally {
+    await act(async () => finishStartup());
+  }
+  expect(host.querySelector(".list-heading h1")?.textContent).toBe("星标邮件");
+});
 it("renders plugin management directly in the settings category", async () => {
   expect(nav("插件")).toBeNull();
 

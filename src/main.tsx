@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import App from "./App";
 import { AppErrorBoundary } from "./components/app-error-boundary";
@@ -19,10 +19,23 @@ installBackspaceGuard();
 trackPointerFocus(document);
 initializeAppearance();
 const label = isTauri() ? getCurrentWebviewWindow().label : "main";
+function MainWindowReady() {
+  React.useLayoutEffect(() => {
+    if (
+      isTauri() &&
+      label === "main" &&
+      document.documentElement.dataset.platform === "macos"
+    ) {
+      void invoke("main_window_ready").catch(console.error);
+    }
+  }, []);
+  return null;
+}
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <AppErrorBoundary>
       {label?.startsWith("external-mail-") ? <ExternalMailWindow /> : <App />}
     </AppErrorBoundary>
+    <MainWindowReady />
   </React.StrictMode>,
 );

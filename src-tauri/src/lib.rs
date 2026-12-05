@@ -50,6 +50,8 @@ mod scheduling;
 mod search;
 mod sent_uploads;
 mod signatures;
+#[cfg(target_os = "macos")]
+mod startup_window;
 mod store;
 mod sync_control;
 mod sync_failures;
@@ -1976,12 +1978,29 @@ fn mail_navigation_target(url: &url::Url) -> Option<String> {
 }
 fn show_main_window(app: &tauri::AppHandle) {
     #[cfg(target_os = "macos")]
+    if !startup_window::request_show(app) {
+        return;
+    }
+    show_main_window_now(app);
+}
+
+fn show_main_window_now(app: &tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
     let _ = app.show();
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
     }
+}
+#[tauri::command]
+fn main_window_ready(window: tauri::WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    if window.label() == "main" {
+        startup_window::ready(window.app_handle());
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
 }
 #[tauri::command]
 fn open_mail_ai_settings(app: tauri::AppHandle) -> Result<()> {
@@ -2420,6 +2439,8 @@ fn queue_eml_arguments(app: &tauri::AppHandle, args: Vec<String>, cwd: &Path) ->
 
 pub fn run() {
     let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.manage(startup_window::Presentation::default());
     #[cfg(target_os = "windows")]
     let builder = builder.plugin(tauri_plugin_deep_link::init());
     builder
@@ -2463,6 +2484,9 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            if args.len() == 2 && args[1] == "--autostart" {
+                return;
+            }
             #[cfg(target_os = "windows")]
             if notification_open::queue_arguments(app, &args) {
                 return;
@@ -2908,6 +2932,7 @@ pub fn run() {
             work_items::save_work_item,
             work_items::delete_work_item,
             open_mail_ai_settings,
+            main_window_ready,
             open_mail_reminder,
             translation::clear_translation_cache,
             get_preferences,

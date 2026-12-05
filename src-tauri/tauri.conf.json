@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "visible": false,
         "devtools": true,
         "title": "雁信",
         "width": 1380,

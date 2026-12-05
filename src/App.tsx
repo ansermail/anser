@@ -704,42 +704,42 @@ export default function App({
   openMailLinkRef.current = openMailLink;
   const openMailtoDraftRef = useRef(openMailtoDraft);
   openMailtoDraftRef.current = openMailtoDraft;
-  const refreshAction = useRef<() => Promise<void>>(async () => {});
-  refreshAction.current = async () => {
+  const refreshAction = useRef<(query: Query) => Promise<void>>(async () => {});
+  refreshAction.current = async (currentQuery) => {
+    if (currentQuery !== queryRef.current) return;
     const seq = ++request.current;
-    const currentQuery = queryRef.current;
     const settledChanges = new Map(localChanges.current);
     try {
       const value = await mailPage({ ...currentQuery, limit: 200 });
-      if (seq === request.current && currentQuery === queryRef.current) {
-        const same =
-          dataScope.current === queryScope(currentQuery) &&
-          dataRef.current.revision === value.revision;
-        const previous = dataRef.current;
-        const merged =
-          same && previous.messages.length > value.messages.length
-            ? {
-                ...value,
-                messages: [
-                  ...value.messages,
-                  ...previous.messages.slice(value.messages.length),
-                ],
-                nextCursor: previous.nextCursor,
-              }
-            : value;
-        for (const [id, change] of settledChanges) {
-          // The open message may have left the filtered list. Reconcile it
-          // with the metadata read below, even when it isn't in this page.
-          if (
-            id !== selectionRef.current &&
-            localChanges.current.get(id) === change
-          )
-            localChanges.current.delete(id);
-        }
-        dataScope.current = queryScope(currentQuery);
-        dataRef.current = merged;
-        setData(merged);
+      if (seq !== request.current || currentQuery !== queryRef.current) return;
+      const scope = queryScope(currentQuery);
+      const same =
+        dataScope.current === scope &&
+        dataRef.current.revision === value.revision;
+      const previous = dataRef.current;
+      const merged =
+        same && previous.messages.length > value.messages.length
+          ? {
+              ...value,
+              messages: [
+                ...value.messages,
+                ...previous.messages.slice(value.messages.length),
+              ],
+              nextCursor: previous.nextCursor,
+            }
+          : value;
+      for (const [id, change] of settledChanges) {
+        // The open message may have left the filtered list. Reconcile it
+        // with the metadata read below, even when it isn't in this page.
+        if (
+          id !== selectionRef.current &&
+          localChanges.current.get(id) === change
+        )
+          localChanges.current.delete(id);
       }
+      dataScope.current = scope;
+      dataRef.current = merged;
+      setData(merged);
       const reading = selectionRef.current;
       if (reading) {
         const settledChange = localChanges.current.get(reading);
@@ -749,6 +749,7 @@ export default function App({
         if (
           metadata &&
           selectionRef.current === reading &&
+          currentQuery === queryRef.current &&
           seq === request.current
         ) {
           if (localChanges.current.get(reading) === settledChange)
@@ -779,19 +780,36 @@ export default function App({
         }
       }
     } catch (e) {
-      toast.error(String(e));
+      if (seq === request.current && currentQuery === queryRef.current)
+        toast.error(String(e));
     } finally {
       if (seq === request.current && currentQuery === queryRef.current)
         setLoading(false);
     }
   };
-  const [refresh] = useState(() =>
-    coalesceRefresh(() => refreshAction.current()),
-  );
-  const [refreshLive] = useState(() =>
-    throttledRefresh(() => refreshAction.current()),
-  );
+  const [{ refresh, refreshLive }] = useState(() => {
+    let queue:
+      | {
+          query: Query;
+          run: () => Promise<void>;
+          live: () => Promise<void>;
+        }
+      | undefined;
+    function currentQueue() {
+      const activeQuery = queryRef.current;
+      if (queue?.query !== activeQuery) {
+        const run = coalesceRefresh(() => refreshAction.current(activeQuery));
+        queue = { query: activeQuery, run, live: throttledRefresh(run) };
+      }
+      return queue;
+    }
+    return {
+      refresh: () => currentQueue().run(),
+      refreshLive: () => currentQueue().live(),
+    };
+  });
   useEffect(() => {
+    if (dataScope.current !== queryScope(query)) setLoading(true);
     void refresh();
   }, [query, refresh]);
   useEffect(() => {
