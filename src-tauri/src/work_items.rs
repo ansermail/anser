@@ -7,6 +7,9 @@ use chrono::{DateTime, Local, NaiveDate, NaiveTime, TimeDelta, TimeZone, Utc};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+#[path = "mcp/workbench.rs"]
+pub(crate) mod mcp;
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkItem {
@@ -150,6 +153,20 @@ pub async fn list_work_projects(state: tauri::State<'_, AppState>) -> Result<Vec
 }
 
 fn change_project(store: &Store, mut project: WorkProject, delete: bool) -> Result<WorkbenchData> {
+    change_project_with(store, &mut project, delete, |db, _| {
+        Ok(WorkbenchData {
+            projects: projects(db)?,
+            items: items(db)?,
+        })
+    })
+}
+
+fn change_project_with<T>(
+    store: &Store,
+    project: &mut WorkProject,
+    delete: bool,
+    finish: impl FnOnce(&rusqlite::Connection, &WorkProject) -> Result<T>,
+) -> Result<T> {
     project.name = project.name.trim().to_owned();
     if uuid::Uuid::parse_str(&project.id).is_err()
         || (!delete && (project.name.is_empty() || project.name.chars().count() > 80))
@@ -188,12 +205,10 @@ fn change_project(store: &Store, mut project: WorkProject, delete: bool) -> Resu
         tx.execute("DELETE FROM work_projects WHERE id=?1", [&project.id])
             .map_err(err)?;
     } else {
-        tx.execute("INSERT INTO work_projects(id,revision,name) VALUES (?1,?2,?3) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,name=excluded.name", params![project.id, project.revision + 1, project.name]).map_err(err)?;
+        project.revision += 1;
+        tx.execute("INSERT INTO work_projects(id,revision,name) VALUES (?1,?2,?3) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,name=excluded.name", params![project.id, project.revision, project.name]).map_err(err)?;
     }
-    let data = WorkbenchData {
-        projects: projects(&tx)?,
-        items: items(&tx)?,
-    };
+    let data = finish(&tx, project)?;
     tx.commit().map_err(err)?;
     Ok(data)
 }

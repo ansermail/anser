@@ -35,6 +35,14 @@ pub struct Coverage {
     pub known: u64,
     pub unknown: u64,
 }
+pub(crate) struct PageRows {
+    pub messages: Vec<Mail>,
+    pub matched: u64,
+    pub next_cursor: Option<String>,
+    pub revision: i64,
+    pub reset: bool,
+    pub body_coverage: Coverage,
+}
 #[derive(Debug, Serialize)]
 pub struct Neighbor {
     pub mail: Option<Mail>,
@@ -318,6 +326,22 @@ impl Store {
         })
     }
     pub fn mail_page(&self, request: &PageRequest) -> Result<Page> {
+        self.read_mail_page(request, |tx, rows| {
+            Ok(Page {
+                snapshot: self.snapshot_metadata(tx, rows.messages, rows.matched)?,
+                next_cursor: rows.next_cursor,
+                revision: rows.revision,
+                reset: rows.reset,
+                body_coverage: rows.body_coverage,
+            })
+        })
+    }
+
+    pub(crate) fn read_mail_page<T>(
+        &self,
+        request: &PageRequest,
+        mut finish: impl FnMut(&Connection, PageRows) -> Result<T>,
+    ) -> Result<T> {
         let from = date_bound(&request.date_from)?;
         let before = date_bound(&request.date_before)?;
         if from.zip(before).is_some_and(|(a, b)| a >= b) {
@@ -426,14 +450,17 @@ impl Store {
                     unknown: 0,
                 }
             };
-            let snapshot = self.snapshot_metadata(&tx, messages, matched)?;
-            return Ok(Page {
-                snapshot,
-                next_cursor,
-                revision,
-                reset,
-                body_coverage,
-            })
+            finish(
+                tx,
+                PageRows {
+                    messages,
+                    matched,
+                    next_cursor,
+                    revision,
+                    reset,
+                    body_coverage,
+                },
+            )
         })
     }
     fn read_listing<T>(

@@ -4,6 +4,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Archive,
+  CalendarDays,
   Check,
   CheckCheck,
   Copy,
@@ -14,14 +15,19 @@ import {
   Globe,
   HardDrive,
   Inbox,
+  KeyRound,
   Languages,
   Mail,
   Play,
+  Plug,
+  Puzzle,
   Search,
   ShieldCheck,
   Sparkles,
+  Terminal,
   Wand2,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -32,6 +38,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { copyText } from "@/lib/clipboard";
+import { localMcpPlatform, mcpUniversalJson } from "@/lib/mcp-setup";
 import zh from "@/locales/site.zh-CN.json";
 import en from "@/locales/site.en.json";
 import pkg from "../../package.json";
@@ -41,6 +49,7 @@ import {
   detectDownloadPlatform,
   type DownloadPlatform,
 } from "./download-platform";
+
 const base = import.meta.env.BASE_URL;
 const media: Record<string, string> = {
   "film-poster.jpg": filmPoster,
@@ -53,6 +62,8 @@ const install =
 
 export function Website() {
   const [language, setLanguage] = useState<"zh-CN" | "en">(() => {
+    const query = new URLSearchParams(window.location.search).get("lang");
+    if (query === "en" || query === "zh-CN") return query;
     try {
       return localStorage.getItem("anser-site-language") === "en"
         ? "en"
@@ -65,9 +76,13 @@ export function Website() {
   const [downloadPlatform, setDownloadPlatform] = useState<DownloadPlatform>(
     detectedPlatform ?? "macos",
   );
-  const [copied, setCopied] = useState(false);
-  const [copyError, setCopyError] = useState(false);
+  const [copiedBrew, setCopiedBrew] = useState(false);
+  const [copyBrewError, setCopyBrewError] = useState(false);
+  const [copiedMcpJson, setCopiedMcpJson] = useState(false);
+
   const copy = language === "en" ? en : zh;
+  const mcpPreviewJson = mcpUniversalJson({ platform: localMcpPlatform() });
+
   useEffect(() => {
     document.documentElement.lang = language;
     document.title =
@@ -75,6 +90,7 @@ export function Website() {
         ? "Anser — Important mail. Yours to keep."
         : "雁信 Anser — 重要的邮件，留在自己手里";
   }, [language]);
+
   const switchLanguage = () => {
     const next = language === "en" ? "zh-CN" : "en";
     setLanguage(next);
@@ -84,22 +100,36 @@ export function Website() {
       /* Private browsing keeps the choice in memory. */
     }
   };
+
   const copyInstall = async () => {
-    try {
-      await navigator.clipboard.writeText(install);
-      setCopied(true);
-      setCopyError(false);
-      window.setTimeout(() => setCopied(false), 2200);
-    } catch {
-      setCopyError(true);
+    if (await copyText(install)) {
+      setCopiedBrew(true);
+      setCopyBrewError(false);
+      window.setTimeout(() => setCopiedBrew(false), 2200);
+    } else {
+      setCopyBrewError(true);
     }
   };
+
+  const copyHomeMcpJson = async () => {
+    if (await copyText(mcpPreviewJson)) {
+      setCopiedMcpJson(true);
+      window.setTimeout(() => setCopiedMcpJson(false), 2200);
+    }
+  };
+
   const views = [
     {
       id: "inbox",
       name: copy.tabInbox,
       caption: copy.capInbox,
       icon: Inbox,
+    },
+    {
+      id: "workbench",
+      name: copy.tabWorkbench,
+      caption: copy.capWorkbench,
+      icon: CalendarDays,
     },
     {
       id: "archive",
@@ -120,63 +150,95 @@ export function Website() {
       icon: Mail,
     },
   ];
+
+  const primaryDownloadLabel =
+    detectedPlatform === "windows"
+      ? copy.downloadWindows
+      : detectedPlatform === "linux"
+        ? copy.downloadLinux
+        : detectedPlatform === "macos"
+          ? copy.download
+          : copy.downloadDesktop;
+
+  const detectedLabel =
+    detectedPlatform === "windows"
+      ? "Windows"
+      : detectedPlatform === "linux"
+        ? "Linux"
+        : "macOS";
+
+  const mcpGuideHref = `${base}mcp/?lang=${language}`;
+
   return (
     <div className="anser-site dark">
       <a className="site-skip" href="#main">
         {language === "en" ? "Skip to content" : "跳到正文"}
       </a>
-      <header className="site-header site-container">
-        <a
-          className="site-brand"
-          href={base}
-          aria-label={language === "en" ? "Anser" : "雁信 Anser"}
-        >
-          <img
-            src={`${base}app-icon.png`}
-            alt={copy.appAlt}
-            width={46}
-            height={46}
-          />
-          <span>
-            {copy.name}
-            <span className="site-wordmark">
-              Anser<span className="brand-dot">.</span>
-            </span>
-          </span>
-        </a>
-        <nav
-          aria-label={language === "en" ? "Primary navigation" : "主导航"}
-          className="site-nav"
-        >
-          <a href="#features">{copy.navFeatures}</a>
-          <a href="#film">{copy.navFilm}</a>
+      <div className="site-header-wrap">
+        <header className="site-header site-container">
           <a
-            href={`${repository}/blob/main/docs/USAGE.md`}
-            target="_blank"
-            rel="noreferrer"
+            className="site-brand"
+            href={base}
+            aria-label={language === "en" ? "Anser" : "雁信 Anser"}
           >
-            {copy.guide}
-            <ArrowUpRight size={12} />
+            <img
+              src={`${base}app-icon.png`}
+              alt={copy.appAlt}
+              width={40}
+              height={40}
+            />
+            <span>
+              {language === "en" ? (
+                <span className="site-wordmark">
+                  Anser<span className="brand-dot">.</span>
+                </span>
+              ) : (
+                <>
+                  {copy.name}
+                  <span className="site-wordmark">
+                    Anser<span className="brand-dot">.</span>
+                  </span>
+                </>
+              )}
+            </span>
           </a>
-        </nav>
-        <div className="site-header-actions">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={switchLanguage}
-            aria-label={copy.language}
+          <nav
+            aria-label={language === "en" ? "Primary navigation" : "主导航"}
+            className="site-nav"
           >
-            <Globe size={14} />
-            <span>{copy.language}</span>
-          </Button>
-          <Button asChild size="sm" className="site-nav-download">
-            <a href="#download">
-              {copy.navDownload}
-              <ArrowDown size={14} />
+            <a href="#features">{copy.navFeatures}</a>
+            <a href="#workbench">{copy.navWorkbench}</a>
+            <a href="#mcp">{copy.navMcp}</a>
+            <a href="#film">{copy.navFilm}</a>
+            <a
+              href={`${repository}/blob/main/docs/USAGE.md`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {copy.guide}
+              <ArrowUpRight size={12} />
             </a>
-          </Button>
-        </div>
-      </header>
+          </nav>
+          <div className="site-header-actions">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={switchLanguage}
+              aria-label={copy.language}
+            >
+              <Globe size={14} />
+              <span>{copy.language}</span>
+            </Button>
+            <Button asChild size="sm" className="site-nav-download">
+              <a href="#download">
+                {copy.navDownload}
+                <ArrowDown size={14} />
+              </a>
+            </Button>
+          </div>
+        </header>
+      </div>
+
       <main id="main">
         <section className="site-hero">
           <div className="site-signal" aria-hidden="true">
@@ -202,8 +264,10 @@ export function Website() {
           </div>
           <div className="site-hero-content site-container">
             <a href={`${repository}/releases/latest`} className="site-release">
-              <span className="release-light" />v{pkg.version}{" "}
-              <span className="release-separator">/</span> {copy.alpha}
+              <span className="release-light" />
+              <span className="tabular-nums">v{pkg.version}</span>
+              <span className="release-separator">/</span>
+              <span>{copy.alpha}</span>
               <ArrowUpRight size={12} />
             </a>
             <p className="site-eyebrow">{copy.eyebrow}</p>
@@ -220,12 +284,8 @@ export function Website() {
             <div className="site-hero-actions">
               <Button asChild size="lg" className="site-primary">
                 <a href="#download">
-                  <Download size={18} />
-                  {detectedPlatform === "windows"
-                    ? copy.downloadWindows
-                    : detectedPlatform === "macos"
-                      ? copy.download
-                      : copy.downloadDesktop}
+                  <Download size={17} />
+                  {primaryDownloadLabel}
                 </a>
               </Button>
               <Button
@@ -236,13 +296,26 @@ export function Website() {
               >
                 <a href={`${base}demo/?lang=${language}`}>
                   {copy.demo}
-                  <ArrowRight size={18} />
+                  <ArrowRight size={17} />
+                </a>
+              </Button>
+              <Button
+                asChild
+                variant="ghost"
+                size="lg"
+                className="site-tertiary"
+              >
+                <a href={mcpGuideHref}>
+                  <Plug size={16} />
+                  {copy.navMcp}
+                  <ArrowUpRight size={15} />
                 </a>
               </Button>
             </div>
             <p className="site-platform">{copy.platform}</p>
           </div>
         </section>
+
         <section
           className="site-container site-showcase"
           aria-label={copy.productLabel}
@@ -302,6 +375,7 @@ export function Website() {
             })}
           </Tabs>
         </section>
+
         <section id="features" className="site-container site-archive-section">
           <div className="site-section-intro">
             <p className="site-eyebrow">{copy.archiveEyebrow}</p>
@@ -327,9 +401,9 @@ export function Website() {
               </small>
             </div>
             <div className="site-disk">
-              <HardDrive size={20} />
-              <span>Saved on your Mac</span>
-              <ShieldCheck size={18} />
+              <HardDrive size={18} />
+              <span>{copy.savedOnDevice}</span>
+              <ShieldCheck size={17} />
             </div>
           </div>
           <div className="site-archive-points">
@@ -351,6 +425,187 @@ export function Website() {
           </div>
           <p className="site-footnote">{copy.archiveNote}</p>
         </section>
+
+        <section
+          id="workbench"
+          className="site-container site-workbench-section"
+        >
+          <div className="site-wb-card" aria-hidden="true">
+            <div className="site-wb-header">
+              <span>
+                <CalendarDays size={15} />
+                {copy.workbenchMockToday}
+              </span>
+              <span className="site-wb-date tabular-nums">2026 / 12 / 06</span>
+            </div>
+            <div className="site-wb-group">
+              <span className="site-small-label">
+                {copy.workbenchMockAllDay}
+              </span>
+              <div className="site-wb-project">
+                <span className="site-wb-dot dot-sage" />
+                <strong>{copy.workbenchMockProject1}</strong>
+              </div>
+              <div className="site-wb-item">
+                <span className="site-wb-check done">
+                  <Check size={10} />
+                </span>
+                <span className="site-wb-item-title is-done">
+                  {copy.workbenchMockTask1}
+                </span>
+              </div>
+            </div>
+            <div className="site-wb-group">
+              <span className="site-small-label">
+                {copy.workbenchMockSchedule}
+              </span>
+              <div className="site-wb-timeline">
+                <div className="site-wb-slot">
+                  <span className="site-wb-time tabular-nums">10:00</span>
+                  <div className="site-wb-slot-body">
+                    <div className="site-wb-project">
+                      <span className="site-wb-dot dot-amber" />
+                      <strong>{copy.workbenchMockProject2}</strong>
+                    </div>
+                    <div className="site-wb-item">
+                      <span className="site-wb-check" />
+                      <div className="min-w-0 flex-1">
+                        <span className="site-wb-item-title">
+                          {copy.workbenchMockTask2}
+                        </span>
+                        <span className="site-wb-mail-pill">
+                          <Mail size={10} />
+                          {copy.workbenchMockLinked}
+                        </span>
+                      </div>
+                      <span className="site-wb-status">
+                        {copy.workbenchMockStatusDoing}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div className="site-wb-slot">
+                  <span className="site-wb-time tabular-nums">15:30</span>
+                  <div className="site-wb-slot-body">
+                    <div className="site-wb-item">
+                      <span className="site-wb-check" />
+                      <span className="site-wb-item-title">
+                        {copy.workbenchMockTask3}
+                      </span>
+                      <span className="site-wb-status muted">
+                        {copy.workbenchMockStatusTodo}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="site-wb-footer">
+              <Sparkles size={13} />
+              <span>{copy.workbenchMockReport}</span>
+            </div>
+          </div>
+          <div>
+            <p className="site-eyebrow">{copy.workbenchEyebrow}</p>
+            <h2>{copy.workbenchTitle}</h2>
+            <p className="site-section-body">{copy.workbenchBody}</p>
+            <a
+              href={`${base}demo/?view=workbench&lang=${language}`}
+              className="site-text-link"
+            >
+              {copy.workbenchCta}
+              <ArrowUpRight size={16} />
+            </a>
+          </div>
+        </section>
+
+        <section id="mcp" className="site-container site-mcp-section">
+          <div className="site-mcp-banner">
+            <div className="site-mcp-copy">
+              <p className="site-eyebrow">{copy.mcpHomeEyebrow}</p>
+              <h2>{copy.mcpHomeTitle}</h2>
+              <p className="site-section-body">{copy.mcpHomeBody}</p>
+              <div className="site-mcp-stats">
+                <div>
+                  <strong className="tabular-nums">14 / 24</strong>
+                  <span>{copy.mcpHomeStatTools}</span>
+                </div>
+                <div>
+                  <strong>stdio</strong>
+                  <span>{copy.mcpHomeStatTransport}</span>
+                </div>
+                <div>
+                  <strong className="tabular-nums">0</strong>
+                  <span>{copy.mcpHomeStatSend}</span>
+                </div>
+              </div>
+              <div className="site-mcp-cta">
+                <Button asChild size="lg" className="site-primary">
+                  <a href={mcpGuideHref}>
+                    <Terminal size={16} />
+                    {copy.mcpHomeCta}
+                    <ArrowRight size={16} />
+                  </a>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="site-secondary"
+                  onClick={() => void copyHomeMcpJson()}
+                >
+                  {copiedMcpJson ? <Check size={16} /> : <Copy size={16} />}
+                  {copiedMcpJson
+                    ? copy.mcpHomeCopiedJson
+                    : copy.mcpHomeCopyJson}
+                </Button>
+              </div>
+            </div>
+            <div className="site-mcp-panel">
+              <Tabs defaultValue="flow" className="site-mcp-tabs">
+                <div className="site-mcp-panel-head">
+                  <TabsList>
+                    <TabsTrigger value="flow">
+                      {copy.mcpHomeTabFlow}
+                    </TabsTrigger>
+                    <TabsTrigger value="json">
+                      {copy.mcpHomeTabJson}
+                    </TabsTrigger>
+                  </TabsList>
+                  <Badge variant="outline" className="site-mcp-badge">
+                    MCP 2025-11-25
+                  </Badge>
+                </div>
+                <TabsContent value="flow" className="site-mcp-flow">
+                  <p className="site-mcp-prompt">{copy.mcpHomeFlowPrompt}</p>
+                  <ol className="site-mcp-steps">
+                    {[
+                      ["get_mailbox_overview", copy.mcpHomeFlowStep1, false],
+                      ["get_conversation", copy.mcpHomeFlowStep2, false],
+                      ["manage_mail_tag", copy.mcpHomeFlowStep3, true],
+                      ["save_work_item", copy.mcpHomeFlowStep4, true],
+                      ["create_draft", copy.mcpHomeFlowStep5, true],
+                    ].map(([tool, desc, write]) => (
+                      <li key={String(tool)}>
+                        <code>{tool}</code>
+                        <span>{desc}</span>
+                        <em data-write={Boolean(write)}>
+                          {write ? copy.mcpWrite : copy.mcpRead}
+                        </em>
+                      </li>
+                    ))}
+                  </ol>
+                </TabsContent>
+                <TabsContent value="json" className="site-mcp-json">
+                  <pre>
+                    <code>{mcpPreviewJson}</code>
+                  </pre>
+                </TabsContent>
+              </Tabs>
+            </div>
+          </div>
+        </section>
+
         <section className="site-container site-rules-section">
           <div className="site-rule-stream">
             <span className="site-small-label">
@@ -385,7 +640,7 @@ export function Website() {
             <h2>{copy.rulesTitle}</h2>
             <p className="site-section-body">{copy.rulesBody}</p>
             <a
-              href={`${base}demo/?lang=${language}`}
+              href={`${base}demo/?view=rules&lang=${language}`}
               className="site-text-link"
             >
               {copy.demo}
@@ -393,6 +648,7 @@ export function Website() {
             </a>
           </div>
         </section>
+
         <section className="site-container site-import-section">
           <div>
             <p className="site-eyebrow">YOUR HISTORY COMES WITH YOU</p>
@@ -403,13 +659,14 @@ export function Website() {
           <div className="site-formats" aria-label="EML, EMLX, MSG, MBOX">
             {["EML", "EMLX", "MSG", "MBOX"].map((f, i) => (
               <div className={`site-format format-${i}`} key={f}>
-                <FileInput size={28} />
+                <FileInput size={26} />
                 <strong>.{f.toLowerCase()}</strong>
                 <span>{["EMAIL", "APPLE MAIL", "OUTLOOK", "MAILBOX"][i]}</span>
               </div>
             ))}
           </div>
         </section>
+
         <section className="site-container site-details-section">
           <div className="site-section-heading">
             <p className="site-eyebrow">THOUGHTFUL BY DESIGN</p>
@@ -421,15 +678,20 @@ export function Website() {
               { icon: Search, title: copy.more2, body: copy.more2Body },
               { icon: Languages, title: copy.more3, body: copy.more3Body },
               { icon: Sparkles, title: copy.more4, body: copy.more4Body },
+              { icon: KeyRound, title: copy.more5, body: copy.more5Body },
+              { icon: Puzzle, title: copy.more6, body: copy.more6Body },
             ].map((v) => (
               <article key={v.title}>
-                <v.icon size={22} />
+                <span className="site-detail-icon">
+                  <v.icon size={19} />
+                </span>
                 <h3>{v.title}</h3>
                 <p>{v.body}</p>
               </article>
             ))}
           </div>
         </section>
+
         <section className="site-container site-film-section" id="film">
           <div>
             <p className="site-eyebrow">THE ANSER FILM</p>
@@ -482,13 +744,14 @@ export function Website() {
             </DialogContent>
           </Dialog>
         </section>
+
         <section className="site-container site-download-section" id="download">
           <img
             className="site-download-icon"
             src={`${base}app-icon.png`}
             alt={copy.appAlt}
-            width={100}
-            height={100}
+            width={88}
+            height={88}
           />
           <h2>{copy.getTitle}</h2>
           <p>{copy.getBody}</p>
@@ -502,13 +765,11 @@ export function Website() {
             <TabsList aria-label={copy.choosePlatform}>
               <TabsTrigger value="macos">macOS</TabsTrigger>
               <TabsTrigger value="windows">Windows</TabsTrigger>
+              <TabsTrigger value="linux">Linux</TabsTrigger>
             </TabsList>
             <p className="site-detected-platform">
               {detectedPlatform
-                ? copy.platformDetected.replace(
-                    "{platform}",
-                    detectedPlatform === "windows" ? "Windows" : "macOS",
-                  )
+                ? copy.platformDetected.replace("{platform}", detectedLabel)
                 : copy.choosePlatform}
             </p>
             <TabsContent value="windows">
@@ -527,7 +788,7 @@ export function Website() {
                     </span>
                     <span>
                       {copy.getExe}
-                      <Download />
+                      <Download size={15} />
                     </span>
                   </a>
                 </Button>
@@ -555,7 +816,7 @@ export function Website() {
                       </span>
                       <span>
                         {copy.getDmg}
-                        <Download />
+                        <Download size={15} />
                       </span>
                     </a>
                   </Button>
@@ -570,27 +831,78 @@ export function Website() {
                     onClick={() => void copyInstall()}
                     aria-label={copy.copy}
                   >
-                    {copied ? <Check size={14} /> : <Copy size={14} />}
-                    {copied ? copy.copied : copy.copy}
+                    {copiedBrew ? <Check size={14} /> : <Copy size={14} />}
+                    {copiedBrew ? copy.copied : copy.copy}
                   </Button>
                 </div>
                 <pre>
                   <code>{install}</code>
                 </pre>
-                <span role="status">{copyError ? copy.copyFailed : ""}</span>
+                {copyBrewError && <span role="status">{copy.copyFailed}</span>}
               </div>
               <p className="site-install-note">{copy.installNote}</p>
+            </TabsContent>
+            <TabsContent value="linux">
+              <div className="site-download-options">
+                {[
+                  {
+                    arch: "amd64",
+                    title: copy.linuxAmd64,
+                    sub: copy.linuxAmd64Sub,
+                  },
+                  {
+                    arch: "arm64",
+                    title: copy.linuxArm64,
+                    sub: copy.linuxArm64Sub,
+                  },
+                ].map((item) => (
+                  <div key={item.arch} className="site-linux-card">
+                    <div>
+                      <strong>{item.title}</strong>
+                      <small>{item.sub}</small>
+                    </div>
+                    <div className="site-linux-links">
+                      <Button asChild size="sm" variant="outline">
+                        <a
+                          href={`${repository}/releases/download/v${pkg.version}/Anser_${pkg.version}_${item.arch}.AppImage`}
+                        >
+                          .AppImage
+                          <Download size={13} />
+                        </a>
+                      </Button>
+                      <Button asChild size="sm" variant="outline">
+                        <a
+                          href={`${repository}/releases/download/v${pkg.version}/Anser_${pkg.version}_${item.arch}.deb`}
+                        >
+                          .deb
+                          <Download size={13} />
+                        </a>
+                      </Button>
+                      <Button asChild size="sm" variant="outline">
+                        <a
+                          href={`${repository}/releases/download/v${pkg.version}/anser-${pkg.version}-linux-${item.arch}.tar.gz`}
+                        >
+                          .tar.gz
+                          <Download size={13} />
+                        </a>
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="site-install-note">{copy.linuxInstallNote}</p>
             </TabsContent>
           </Tabs>
         </section>
       </main>
+
       <footer className="site-container site-footer">
         <div className="site-footer-top">
           <a href={base} className="site-brand">
             <img
               src={`${base}app-icon.png`}
-              width={42}
-              height={42}
+              width={40}
+              height={40}
               alt={copy.appAlt}
             />
             <span>
@@ -603,6 +915,7 @@ export function Website() {
               <Github size={15} />
               {copy.source}
             </a>
+            <a href={mcpGuideHref}>{copy.mcpTitle}</a>
             <a
               href={`${repository}/blob/main/docs/USAGE.md`}
               target="_blank"

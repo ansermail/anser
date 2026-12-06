@@ -100,7 +100,7 @@ dependencies = [
 
 [[package]]
 name = "anser"
-version = "0.1.57"
+version = "0.1.58"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -108,6 +108,7 @@ dependencies = [
  "cfb",
  "chrono",
  "cssparser 0.37.0",
+ "dirs 7.0.0",
  "encoding_rs",
  "fs2",
  "getrandom 0.2.17",

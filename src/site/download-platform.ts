@@ -1,4 +1,4 @@
-export type DownloadPlatform = "windows" | "macos";
+export type DownloadPlatform = "windows" | "macos" | "linux";
 
 type BrowserPlatform = {
   userAgent?: string;
@@ -20,5 +20,6 @@ export function detectDownloadPlatform(
   const platform = browser.userAgentData?.platform || browser.platform || agent;
   if (/Windows|Win32|Win64/i.test(platform)) return "windows";
   if (/macOS|MacIntel|MacPPC|Macintosh/i.test(platform)) return "macos";
+  if (/Linux|X11/i.test(platform)) return "linux";
   return null;
 }

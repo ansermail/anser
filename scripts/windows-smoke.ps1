@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $installer = @(Get-ChildItem 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe')
 if ($installer.Count -ne 1) { throw 'Expected one Windows installer.' }
 $installPath = Join-Path $env:RUNNER_TEMP 'anser-windows-smoke'
@@ -43,6 +43,33 @@ foreach ($extension in @('eml', 'emlx', 'msg')) {
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--force-renderer-accessibility'
 $app = $null
 try {
+  $mcpProfile = Join-Path $env:RUNNER_TEMP ("anser-mcp-" + [guid]::NewGuid())
+  $mcpInfo = [System.Diagnostics.ProcessStartInfo]::new($exe)
+  $mcpInfo.UseShellExecute = $false
+  $mcpInfo.RedirectStandardInput = $true
+  $mcpInfo.RedirectStandardOutput = $true
+  $mcpInfo.RedirectStandardError = $true
+  $mcpInfo.StandardInputEncoding = [System.Text.UTF8Encoding]::new($false)
+  foreach ($arg in @('--mcp', '--mcp-data-dir', $mcpProfile)) { $mcpInfo.ArgumentList.Add($arg) }
+  $mcp = [System.Diagnostics.Process]::Start($mcpInfo)
+  try {
+    $mcpOutput = $mcp.StandardOutput.ReadToEndAsync()
+    $mcpError = $mcp.StandardError.ReadToEndAsync()
+    $mcp.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"windows-smoke","version":"1"}}}')
+    $mcp.StandardInput.WriteLine('{"jsonrpc":"2.0","method":"notifications/initialized"}')
+    $mcp.StandardInput.WriteLine('{"jsonrpc":"2.0","id":2,"method":"tools/list"}')
+    $mcp.StandardInput.Close()
+    if (-not $mcp.WaitForExit(15000)) { throw 'The installed MCP process did not exit after closing stdin.' }
+    if ($mcp.ExitCode -ne 0 -or $mcpError.GetAwaiter().GetResult()) { throw 'The installed MCP process failed.' }
+    $mcpReplies = @($mcpOutput.GetAwaiter().GetResult().Trim() -split '\r?\n' | ForEach-Object { ConvertFrom-Json -InputObject $_ })
+    if ($mcpReplies.Count -ne 2 -or $mcpReplies[0].result.serverInfo.name -ne 'anser' -or
+      $mcpReplies[1].result.tools.Count -ne 14 -or (Test-Path $mcpProfile)) {
+      throw 'The installed MCP process did not return two valid responses for the isolated profile.'
+    }
+  } finally {
+    if (-not $mcp.HasExited) { $mcp.Kill() }
+    $mcp.Dispose()
+  }
   $app = Start-Process $exe -PassThru
   Add-Type -AssemblyName UIAutomationClient
   Add-Type -AssemblyName UIAutomationTypes
@@ -199,7 +226,7 @@ Content-Type: text/html; charset=utf-8
     if ($null -ne $browser) { $browserOpened = $true; break }
   }
   if (-not $browserOpened) { throw 'The real mail link click did not reach the system browser.' }
-  @{ installer = 'passed'; architecture = 'x86_64'; version = $installedVersion; installerSha256 = (Get-FileHash $installer[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant(); appSha256 = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant(); windowsGuiSubsystem = $true; customWindowControls = $true; nativeMenuAbsent = $true; minimizeToTray = $true; trayRestore = $true; licenseResources = $true; frontendReady = $true; externalMailReady = $true; nativeLinkClick = $true; protocolRegistered = $true; protectedAssociationUnchanged = $true } | ConvertTo-Json | Set-Content 'windows-smoke.json'
+  @{ installer = 'passed'; architecture = 'x86_64'; version = $installedVersion; installerSha256 = (Get-FileHash $installer[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant(); appSha256 = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant(); windowsGuiSubsystem = $true; mcpStdio = $true; customWindowControls = $true; nativeMenuAbsent = $true; minimizeToTray = $true; trayRestore = $true; licenseResources = $true; frontendReady = $true; externalMailReady = $true; nativeLinkClick = $true; protocolRegistered = $true; protectedAssociationUnchanged = $true } | ConvertTo-Json | Set-Content 'windows-smoke.json'
 } finally {
   if ($null -ne $app -and -not $app.HasExited) { Stop-Process $app.Id -Force }
   $uninstaller = Join-Path $installPath 'uninstall.exe'

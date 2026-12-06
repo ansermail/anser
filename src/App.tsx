@@ -321,7 +321,7 @@ export default function App({
   initialMailId = "",
   initialDraft = null,
 }: {
-  initialPage?: "mail" | "settings" | "rules";
+  initialPage?: "mail" | "settings" | "rules" | "workbench";
   initialSettingsSection?: "accounts" | "archive";
   initialMailId?: string;
   initialDraft?: Compose | null;

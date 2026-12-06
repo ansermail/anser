@@ -31,7 +31,7 @@ pub(crate) fn validated_name(value: &str) -> Result<String> {
     Ok(name.into())
 }
 
-fn find_tag(db: &Connection, name: &str) -> Result<Option<String>> {
+pub(crate) fn find_tag(db: &Connection, name: &str) -> Result<Option<String>> {
     db.query_row(
         "SELECT name FROM mail_tags WHERE name=?1 COLLATE NOCASE",
         [name],
@@ -39,6 +39,26 @@ fn find_tag(db: &Connection, name: &str) -> Result<Option<String>> {
     )
     .optional()
     .map_err(err)
+}
+
+pub(crate) fn ensure_tag_in(db: &Connection, name: &str) -> Result<(String, bool)> {
+    let name = validated_name(name)?;
+    if let Some(existing) = find_tag(db, &name)? {
+        return Ok((existing, false));
+    }
+    let position: i64 = db
+        .query_row(
+            "SELECT COALESCE(MAX(position),-1)+1 FROM mail_tags",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(err)?;
+    db.execute(
+        "INSERT INTO mail_tags(name,position) VALUES(?1,?2)",
+        params![name, position],
+    )
+    .map_err(err)?;
+    Ok((name, true))
 }
 
 fn canonical_tag(db: &Connection, name: &str) -> Result<String> {

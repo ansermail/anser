@@ -389,10 +389,10 @@ pub(super) fn clear_account(db: &Connection, plugin: &str, account: &str) -> Res
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CatalogTag {
-    account_id: String,
-    plugin_id: String,
+    pub(crate) account_id: String,
+    pub(crate) plugin_id: String,
     #[serde(flatten)]
-    tag: Tag,
+    pub(crate) tag: Tag,
 }
 
 pub(crate) fn catalog(db: &Connection) -> Result<Vec<CatalogTag>> {

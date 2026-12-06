@@ -8,7 +8,8 @@ describe("website download OS selection", () => {
     [{ platform: "MacIntel", userAgent: "Mozilla Macintosh" }, "macos"],
     [{ userAgentData: { platform: "macOS" } }, "macos"],
     [{ userAgent: "Mozilla Macintosh Intel Mac OS X" }, "macos"],
-    [{ platform: "Linux x86_64" }, null],
+    [{ platform: "Linux x86_64" }, "linux"],
+    [{ userAgentData: { platform: "Linux" } }, "linux"],
     [{ userAgent: "Mozilla Android", platform: "Linux" }, null],
     [{ userAgent: "Mozilla iPhone", platform: "iPhone" }, null],
     [
@@ -21,7 +22,7 @@ describe("website download OS selection", () => {
     ],
     [{}, null],
   ])(
-    "selects the desktop OS without treating mobile as a Mac: %j",
+    "selects the desktop OS without treating mobile as desktop: %j",
     (browser, expected) => {
       expect(detectDownloadPlatform(browser)).toBe(expected);
     },

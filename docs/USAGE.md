@@ -2,6 +2,44 @@
 
 Linux 本地预览的安装方式、系统依赖及原生构建命令见 [Linux 客户端](LINUX.md)。
 
+## 智能体通过 MCP 管理邮件和工作台（开发预览）
+
+在雁信欢迎页「多账号管理」一行下方点击「发给 AI 配置」或「通用 JSON」即可复制通用接入信息，或点击「配置方式」打开接入弹窗，按需切换写入权限、查看独立 `command`/`args` 字段或生成 Codex / Claude Code / OpenCode CLI 命令。「官网工具手册」打开双语指南，可切换操作系统、权限、单账号范围与自定义路径，并查阅全部 24 项工具说明。所有 MCP 客户端使用本机标准输入输出（stdio）连接，把雁信桌面可执行文件设为启动命令，第一项参数填写 `--mcp`。首次使用先正常打开雁信以初始化本机数据，使用邮件工具前先同步邮箱。
+
+不知道客户端配置格式时，最通用的方式是复制「发给 AI 自动配置」提示词直接发给你的 AI 智能体，或将下方通用 JSON 合并到客户端配置中：
+
+```json
+{
+  "mcpServers": {
+    "anser": {
+      "command": "/Applications/雁信.app/Contents/MacOS/anser",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+| 工具 | 权限 | 能力 |
+| --- | --- | --- |
+| `list_accounts`、`list_folders` | 只读 | 查看账号 ID、名称、地址、本地保存模式，以及本地存档目录与已同步服务器目录 |
+| `get_mailbox_overview` | 只读 | 一次性获取各账号未读数/总数/保存数/星标未读数、未读服务器目录、本地目录、标签与草稿数 |
+| `get_mail_activity` | 只读 | 按年份统计收发总量、活跃天数、每日收发明细与收发排名前三联系人 |
+| `list_tags` | 只读 | 列出本地标签与插件同步的只读外部标签 |
+| `search_mail` | 只读 | 按关键词与字段、账号、视图、目录、标签、未读、星标、仅看附件及时间范围检索，支持 `nextCursor` 翻页 |
+| `get_mail` | 只读 | 读取单封元数据（含抄送与会话信息）、本地存档附件元信息及最多 24 KiB 已索引纯文本，不改变已读状态 |
+| `get_conversation` | 只读 | 按 `mailId` 读取整条往来会话（按时间正序最多 50 封），每封附带最多 8 KiB 正文摘要 |
+| `list_drafts`、`get_draft` | 只读 | 列出草稿及发件箱锁定状态，读取单封草稿完整收抄密、引用头与正文 |
+| `set_mail_flags` | `--mcp-write` | 批量为 1–50 封邮件（`mailId` 或 `mailIds`）及关联副本设置已读/星标；支持的 IMAP 变更入桌面队列 |
+| `manage_mail_tag` | `--mcp-write` | 创建本地标签，或为 1–50 封邮件批量打上/移除标签（支持自动建标签），不改写原件 |
+| `file_mail_local` | `--mcp-write` | 将 1–50 封邮件复制或移动到本地存档文件夹（支持自动建夹），不改动服务器目录与原件 |
+| `create_draft`、`update_draft`、`delete_draft` | `--mcp-write` | 创建纯文本草稿（支持 `replyToMailId` 与 `replyAll` 自动填充回复头/主题/收件人）、更新或删除未锁定草稿 |
+| `list_work_projects`、`list_work_items`、`get_work_item`、`get_work_report` | 只读 | 查看工作台项目、按日期/项目/状态/四象限/关联邮件查事项（含跨日续项）、读备注子任务及区间报告 |
+| `save_work_item`、`save_work_project`、`delete_work_item`、`delete_work_project` | `--mcp-write` | 按当前 `revision` 新增、修改或删除事项与项目；删除事项保留原邮件，删除项目保留事项并归为未分配 |
+
+默认只读（14 项工具）。追加 `--mcp-write` 可启用全部 24 项工具；追加 `--mcp-account <账号 ID>` 可将连接限制在单一邮箱（只读 10 项 / 写入 16 项），工作台在单账号会话中自动隐藏。移除客户端中的 MCP 配置即可停用。切回邮件列表、草稿箱或工作台可重新读取数据。
+
+请只连接信任的客户端，客户端可能把工具返回的内容发送给其模型服务。MCP 通过本机进程管道交付数据。对外发信、收取、服务器移动/删除、附件导出和凭据仍由雁信桌面端处理。 [MCP 传输规范](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#stdio)
+
 ## 邮件活动（开发中）
 
 - 未选中邮件时，右侧默认是欢迎页。点击任一页的品牌 Logo 在欢迎页和邮件活动之间切换。需要手动收取时，使用邮件列表顶部的刷新按钮。

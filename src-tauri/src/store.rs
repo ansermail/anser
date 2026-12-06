@@ -1,5 +1,5 @@
 use crate::{archive, models::*, rules};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use std::{
     collections::HashSet,
     fs,
@@ -16,19 +16,35 @@ struct CachedCounts {
 #[derive(Clone)]
 pub struct Store {
     pub root: PathBuf,
+    db_flags: OpenFlags,
     pub(crate) archive_gate: Arc<RwLock<()>>,
     pub(crate) conversation_cache: Arc<Mutex<Option<(i64, Arc<crate::conversation::Index>)>>>,
     counters_cache: Arc<Mutex<Option<(i64, CachedCounts)>>>,
 }
 impl Store {
-    pub fn new(root: PathBuf) -> Result<Self> {
-        fs::create_dir_all(&root).map_err(err)?;
-        let s = Self {
+    fn with_db_flags(root: PathBuf, db_flags: OpenFlags) -> Self {
+        Self {
             root,
+            db_flags,
             archive_gate: Arc::new(RwLock::new(())),
             conversation_cache: Arc::new(Mutex::new(None)),
             counters_cache: Arc::new(Mutex::new(None)),
-        };
+        }
+    }
+    /// Open an already initialized desktop profile without running startup
+    /// migrations or recovering tasks that could belong to an active app.
+    pub(crate) fn existing(root: PathBuf, writable: bool) -> Self {
+        let mut flags = OpenFlags::default();
+        flags.remove(OpenFlags::SQLITE_OPEN_CREATE);
+        if !writable {
+            flags.remove(OpenFlags::SQLITE_OPEN_READ_WRITE);
+            flags.insert(OpenFlags::SQLITE_OPEN_READ_ONLY);
+        }
+        Self::with_db_flags(root, flags)
+    }
+    pub fn new(root: PathBuf) -> Result<Self> {
+        fs::create_dir_all(&root).map_err(err)?;
+        let s = Self::with_db_flags(root, OpenFlags::default());
         let db = s.db()?;
         db.execute_batch("PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,hash TEXT NOT NULL,data TEXT NOT NULL,UNIQUE(account_id,hash)); CREATE TABLE IF NOT EXISTS sources(account_id TEXT,folder TEXT,remote_id TEXT,mail_id TEXT,active INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(account_id,folder,remote_id)); CREATE TABLE IF NOT EXISTS rules(id TEXT PRIMARY KEY,position INTEGER,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY,time TEXT,message TEXT); CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY,data TEXT); CREATE TABLE IF NOT EXISTS outbox(id TEXT PRIMARY KEY,status TEXT,data TEXT,raw BLOB); CREATE INDEX IF NOT EXISTS messages_account ON messages(account_id);").map_err(err)?;
         let has_position: bool = db
@@ -218,7 +234,8 @@ impl Store {
     // Write transactions use IMMEDIATE so the busy timeout applies before any
     // snapshot is read. DEFERRED read-to-write upgrades can fail with BUSY_SNAPSHOT.
     pub fn db(&self) -> Result<Connection> {
-        let c = Connection::open(self.root.join("mail.sqlite3")).map_err(err)?;
+        let c = Connection::open_with_flags(self.root.join("mail.sqlite3"), self.db_flags)
+            .map_err(err)?;
         c.busy_timeout(std::time::Duration::from_secs(10))
             .map_err(err)?;
         Ok(c)

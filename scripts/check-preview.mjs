@@ -35,8 +35,12 @@ assert.ok(js.includes("demo/"), "官网必须提供 Web 演示入口");
 assert.ok(js.includes("demo-home-link"), "演示页必须能返回官网");
 const privacyHtml = await readFile(join(root, "privacy/index.html"), "utf8");
 const termsHtml = await readFile(join(root, "terms/index.html"), "utf8");
+const mcpHtml = await readFile(join(root, "mcp/index.html"), "utf8");
 assert.match(privacyHtml, /\/assets\//);
 assert.match(termsHtml, /\/assets\//);
+assert.match(mcpHtml, /<h1>MCP 集成<\/h1>/);
+assert.match(mcpHtml, /工作台/);
+assert.match(html, /href="\/mcp\//);
 assert.ok(
   privacyHtml.includes("Limited Use"),
   "隐私政策静态 HTML 必须包含 Limited Use 声明，供不执行脚本的审核抓取",

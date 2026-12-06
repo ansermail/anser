@@ -1,6 +1,13 @@
-# 开发计划与继续检查点（更新：2026-12-05）
+# 开发计划与继续检查点（更新：2026-12-06）
 
 依据 PRD 第 5、8、9 节、实施记录和当前代码核查。当前仍为 Alpha；功能代码已存在与真实场景验收通过分别记录。早期回归使用临时存储/演示数据；2026-10-05 用户授权后增加当前腾讯企业邮箱与 QQ 邮箱互发测试，未向其他地址发送，未删除真实邮件。
+
+## 待实机验收 · MCP 深度能力扩展、通用欢迎页入口与官网视觉升级（2026-12-06）
+
+- **代码完成**。本机 MCP 工具从 14 项扩展至 **24 项**（默认只读 14 项、追加 `--mcp-write` 解锁 24 项；`--mcp-account` 单账号只读 10 项 / 写入 16 项）：新增邮件会话上下文（`get_conversation`）、邮箱未读概览（`get_mailbox_overview`）、年度邮件活动统计（`get_mail_activity`）、标签列表（`list_tags`）、本地标签管理（`manage_mail_tag`）、本地存档归类（`file_mail_local`）及草稿列表/读取/更新/删除（`list_drafts` / `get_draft` / `update_draft` / `delete_draft`）；增强 `search_mail`（支持 `tag` 与 `attachmentsOnly`）、`get_mail`（补充 `cc`/会话信息及本地存档附件元信息）、`set_mail_flags`（支持 1–50 封批量原子更新）和 `create_draft`（支持 `replyToMailId` 与 `replyAll` 自动填充回复引用头、主题与收件人），同步更新 `scripts/windows-smoke.ps1` 工具数校验。桌面欢迎页移除裸露 shell 启动行，改为轻量 MCP 快捷栏与 shadcn 接入弹窗，提供「发给 AI 自动配置」提示词、通用 `mcpServers` JSON、独立 `command`/`args` 字段与 CLI 命令，并支持一键切换写权限。官网首页与 `/mcp/` 统一深色编辑视觉体系，首页补齐可交互工作台演示、工作台区块、24 项 MCP 能力区及 macOS / Windows / Linux 三端下载，`/mcp/` 升级为三平台交互式配置生成器与可筛选 24 项工具手册。
+- **自动测试**。Rust 全量 546 项库测试和 1 项 MCP stdio 进程测试通过、8 项既定忽略（含 MCP 8 项单元测试）；前端 `mcp-setup`（5 项）、`download-platform`（11 项）与 `App.test.tsx`（106 项）共 122 项通过；`pnpm check:ui`、`pnpm check:i18n`（2,302 条双语）、`pnpm format:check`、`cargo fmt --check`、`pnpm build`、`pnpm build:preview` 与 `git diff --check` 通过。
+- **场景验收**。通过本地预览服务在隔离浏览器核对 1440×900 与 390×844 的首页、`/mcp/` 与 `/demo/` 欢迎页：确认首页 5 标签实时演示（含工作台）、MCP 工作流与通用 JSON 切换、Linux 双架构下载、`/mcp/` 写入开关（14↔24 联动）、4 种通用接入方式、24 项工具筛选与双语切换、以及 `/demo/` 欢迎页快捷栏和配置弹窗无报错与横向溢出，并据此修复英文顶栏重复品牌名、英文双栏输入对齐、吸顶顶栏背景透明度、JSON 长行换行、标题孤字换行及代码框裁切细节（修复后已重跑生产与预览构建）。桌面真实邮箱、原生剪贴板与三平台正式安装包仍待实机点验。
+- **云端构建、官网部署、正式发布**未执行。详见 [MCP 工作点](working/features/MCP_WORKING.md)和 [接入说明](USAGE.md#智能体通过-mcp-管理邮件和工作台开发预览)。
 
 ## 本地修复 · macOS 启动白屏与侧栏邮件列表等待（2026-12-05）
 

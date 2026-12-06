@@ -236,7 +236,7 @@ pub struct RuleAction {
     #[serde(default)]
     pub source_folder: String,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Query {
     pub view: String,
@@ -358,7 +358,7 @@ pub struct QuotedMail {
     pub body: String,
     pub html: String,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Compose {
     #[serde(default)]

@@ -27,6 +27,7 @@ mod mail_print;
 mod mail_styles;
 mod mail_tags;
 mod mailto_entry;
+mod mcp;
 mod models;
 mod msg_format;
 mod network;
@@ -58,6 +59,7 @@ mod sync_failures;
 mod translation;
 mod update_history;
 mod work_items;
+pub use mcp::run as run_mcp;
 use models::*;
 use std::{
     path::Path,
@@ -69,6 +71,7 @@ use std::{
 use store::Store;
 use tauri::{Emitter, Manager};
 use tauri_plugin_autostart::ManagerExt;
+
 struct AppState {
     store: Store,
     gate: Arc<Mutex<()>>,
@@ -1961,6 +1964,19 @@ fn web_link(url: &str) -> Result<url::Url> {
 fn open_mail_link(url: String) -> Result<()> {
     open::that(web_link(&url)?.as_str()).map_err(err)
 }
+#[tauri::command]
+fn mcp_executable_path() -> Result<String> {
+    let executable = std::env::current_exe().map_err(err)?;
+    #[cfg(target_os = "linux")]
+    let executable = std::env::var_os("APPIMAGE")
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute() && path.is_file())
+        .unwrap_or(executable);
+    executable
+        .into_os_string()
+        .into_string()
+        .map_err(|_| "MCP executable path is not UTF-8".into())
+}
 fn mail_navigation_target(url: &url::Url) -> Option<String> {
     if url.scheme() != "https"
         || url.host_str() != Some("anser-mail-link.invalid")
@@ -2995,6 +3011,7 @@ pub fn run() {
             move_archive_location,
             cleanup_archive_migration,
             open_mail_link,
+            mcp_executable_path,
             list_pgp_keys,
             generate_pgp_key,
             import_pgp_keys,

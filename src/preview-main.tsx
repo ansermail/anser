@@ -47,7 +47,13 @@ async function renderPreview() {
       )}
       <App
         initialPage={
-          view === "archive" ? "settings" : view === "rules" ? "rules" : "mail"
+          view === "archive"
+            ? "settings"
+            : view === "rules"
+              ? "rules"
+              : view === "workbench"
+                ? "workbench"
+                : "mail"
         }
         initialSettingsSection={view === "archive" ? "archive" : "accounts"}
         initialMailId={view === "inbox" ? sample?.messages[0]?.id : undefined}

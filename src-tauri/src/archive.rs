@@ -699,3 +699,34 @@ pub fn header_metadata(raw: &[u8]) -> Result<(String, String, String)> {
         ),
     ))
 }
+
+/// Read attachment metadata from an archived original without decoding
+/// message bodies or modifying the archive.
+pub(crate) fn attachment_metadata(raw: &[u8]) -> Result<Vec<AttachmentInfo>> {
+    let projection = crate::mail_formats::mime(raw)?;
+    let parsed = mailparse::parse_mail(&projection).map_err(err)?;
+    if is_pgp_encrypted_envelope(&parsed) {
+        return Ok(Vec::new());
+    }
+    let mut parts = Vec::new();
+    leaves(&parsed, &mut parts);
+    let mut attachments = Vec::new();
+    for (i, part) in parts.iter().enumerate() {
+        if !is_attachment(part) {
+            continue;
+        }
+        let name = filename(part).unwrap_or_else(|| format!("附件-{}", i + 1));
+        let (size, error) = match decoded_bytes(part) {
+            Ok(bytes) => (bytes.len(), String::new()),
+            Err(error) => (0, format!("附件编码损坏，原始邮件已保留：{error}")),
+        };
+        attachments.push(AttachmentInfo {
+            index: i,
+            name,
+            size,
+            mime: part.ctype.mimetype.clone(),
+            error,
+        });
+    }
+    Ok(attachments)
+}
