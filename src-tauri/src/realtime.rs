@@ -61,8 +61,15 @@ pub struct RealtimeControl {
     revision: AtomicU64,
     accounts: Mutex<HashMap<String, u64>>,
     active: Mutex<HashMap<String, Vec<Arc<ConnectionControl>>>>,
+    wake: Arc<crate::store::WakeHub>,
 }
 impl RealtimeControl {
+    pub(crate) fn with_wake(wake: Arc<crate::store::WakeHub>) -> Self {
+        Self {
+            wake,
+            ..Self::default()
+        }
+    }
     pub fn restart(&self) {
         self.revision.fetch_add(1, Ordering::AcqRel);
         let controls = self
@@ -78,6 +85,7 @@ impl RealtimeControl {
         for control in controls {
             control.stop();
         }
+        self.wake.realtime.notify();
     }
     /// Reconnect or stop one account immediately without disturbing other
     /// accounts' IDLE sessions.
@@ -93,6 +101,7 @@ impl RealtimeControl {
         for control in controls {
             control.stop();
         }
+        self.wake.realtime.notify();
     }
     fn register_active(
         self: &Arc<Self>,
@@ -263,6 +272,7 @@ pub fn start(store: Store, app: tauri::AppHandle, control: Arc<RealtimeControl>)
         let mut retired = Vec::<JoinHandle<()>>::new();
         let mut revision = control.revision.load(Ordering::Acquire);
         loop {
+            let seen = store.wake.realtime.snapshot();
             let restarted = control.revision.load(Ordering::Acquire);
             let full = restarted != revision;
             revision = restarted;
@@ -301,7 +311,12 @@ pub fn start(store: Store, app: tauri::AppHandle, control: Arc<RealtimeControl>)
                 }
             }
             retired.retain(|thread| !thread.is_finished());
-            thread::sleep(Duration::from_secs(1));
+            let wait = if retired.is_empty() {
+                Duration::from_secs(30)
+            } else {
+                Duration::from_secs(2)
+            };
+            store.wake.realtime.wait_timeout_since(seen, wait);
         }
     });
 }

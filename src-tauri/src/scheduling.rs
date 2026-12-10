@@ -376,7 +376,22 @@ impl Store {
         tx.execute("DELETE FROM drafts WHERE id=?1", [&draft.id])
             .map_err(err)?;
         tx.commit().map_err(err)?;
+        self.wake.scheduled.notify();
         Ok(at)
+    }
+    pub(crate) fn next_scheduled_at(&self) -> Result<Option<DateTime<Utc>>> {
+        let next: Option<String> = self
+            .db()?
+            .prepare_cached("SELECT MIN(scheduled_at) FROM outbox WHERE status='scheduled'")
+            .map_err(err)?
+            .query_row([], |r| r.get(0))
+            .map_err(err)?;
+        next.map(|at| {
+            DateTime::parse_from_rfc3339(&at)
+                .map(|dt| dt.with_timezone(&Utc))
+                .map_err(err)
+        })
+        .transpose()
     }
     // Claim before any network call. A restart cannot silently repeat this send.
     pub fn claim_scheduled(&self, now: DateTime<Utc>) -> Result<Option<ScheduledMail>> {
@@ -452,6 +467,7 @@ impl Store {
         if count != 1 {
             return Err("邮件已进入发送阶段或此计划不可修改".into());
         }
+        self.wake.scheduled.notify();
         Ok(())
     }
     pub fn send_queued_now(&self, id: &str, now: DateTime<Utc>) -> Result<()> {
@@ -462,6 +478,7 @@ impl Store {
         if count != 1 {
             return Err("邮件已进入发送阶段，无法再次提交".into());
         }
+        self.wake.scheduled.notify();
         Ok(())
     }
     pub fn recover_outbox_draft(&self, data: &str, raw: &[u8]) -> Result<Compose> {

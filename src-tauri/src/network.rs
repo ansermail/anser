@@ -1317,7 +1317,7 @@ fn sync_imap_scope_controlled<T: std::io::Read + Write>(
             ids.reverse();
             let mut remote_ids = Vec::with_capacity(ids.len());
             let lookup = crate::remote::ReceiveLookup::new(store)?;
-            let bypassed = store.bypassed_sync_failures(&a.id, &folder)?;
+            let (bypassed, mut failure_keys) = store.folder_sync_failure_keys(&a.id, &folder)?;
             for &uid in &ids {
                 let current = lookup.account(&a.id)?;
                 if !current.enabled || !current.same_connection(a) {
@@ -1346,7 +1346,9 @@ fn sync_imap_scope_controlled<T: std::io::Read + Write>(
                 }
                 if let Some(ref remote) = stable_remote {
                     if lookup.source_available(&current, &folder, remote)? {
-                        let _ = store.clear_sync_failure(&a.id, &folder, &failure_key);
+                        if failure_keys.remove(&failure_key) {
+                            let _ = store.clear_sync_failure(&a.id, &folder, &failure_key);
+                        }
                         remote_ids.push(remote.clone());
                         continue;
                     }
@@ -1465,7 +1467,9 @@ fn sync_imap_scope_controlled<T: std::io::Read + Write>(
                 for (_, date) in internal_dates(&fetched)? {
                     store.set_server_date(&a.id, &folder, &remote, &date)?;
                 }
-                let _ = store.clear_sync_failure(&a.id, &folder, &failure_key);
+                if failure_keys.remove(&failure_key) {
+                    let _ = store.clear_sync_failure(&a.id, &folder, &failure_key);
+                }
                 active_uid = None;
                 remote_ids.push(remote);
             }

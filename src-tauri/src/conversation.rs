@@ -199,6 +199,9 @@ impl Store {
             }
         }
         tx.commit().map_err(err)?;
+        if !ids.is_empty() {
+            self.wake.operations.notify();
+        }
         Ok(ids.len() as u64)
     }
 
@@ -213,7 +216,11 @@ impl Store {
         for related in Self::related_mail_ids(&tx, id)? {
             Self::change_mail_in(&tx, &related, action, value)?;
         }
-        tx.commit().map_err(err)
+        tx.commit().map_err(err)?;
+        if matches!(action, "read" | "star") {
+            self.wake.operations.notify();
+        }
+        Ok(())
     }
 
     pub(crate) fn related_mail_ids(db: &rusqlite::Connection, id: &str) -> Result<Vec<String>> {

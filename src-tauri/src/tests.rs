@@ -3189,3 +3189,159 @@ fn interface_language_is_independent_of_other_preferences_and_survives_reopening
         "立即检查新邮件"
     );
 }
+
+#[test]
+fn db_connection_pool_reuses_handles_keeps_wal_shm_stable_and_cleans_uncommitted_tx() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::new(temp.path().to_path_buf()).unwrap();
+    assert!(store.idle_db_connections() >= 1);
+    let shm_path = temp.path().join("mail.sqlite3-shm");
+    assert!(shm_path.exists());
+    #[cfg(unix)]
+    let shm_inode_before = {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(&shm_path).unwrap().ino()
+    };
+    for _ in 0..20 {
+        let _ = store.accounts().unwrap();
+    }
+    assert!(store.idle_db_connections() <= 6);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        assert_eq!(
+            std::fs::metadata(&shm_path).unwrap().ino(),
+            shm_inode_before
+        );
+    }
+    // Concurrent checkouts grow the pool up to its cap without leaking handles.
+    {
+        let conns: Vec<_> = (0..10).map(|_| store.db().unwrap()).collect();
+        assert_eq!(conns.len(), 10);
+    }
+    assert_eq!(store.idle_db_connections(), 6);
+    // Dropping a connection mid-transaction must roll back cleanly before reuse.
+    {
+        let db = store.db().unwrap();
+        db.execute_batch(
+            "BEGIN IMMEDIATE; INSERT INTO preferences(key,data) VALUES('rolled-back','1');",
+        )
+        .unwrap();
+    }
+    let leaked: Option<String> = store
+        .db()
+        .unwrap()
+        .query_row(
+            "SELECT data FROM preferences WHERE key='rolled-back'",
+            [],
+            |r| r.get(0),
+        )
+        .ok();
+    assert!(leaked.is_none());
+    store.close_idle_connections();
+    assert_eq!(store.idle_db_connections(), 0);
+}
+
+#[test]
+fn unchanged_merge_remote_flags_skips_write_transaction_and_messages_table() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::new(temp.path().to_path_buf()).unwrap();
+    let a = account();
+    store.save_account(&a).unwrap();
+    store
+        .ingest_with_flags(&a, "INBOX", "7:12", &raw(), false, false)
+        .unwrap();
+    // Hold an active IMMEDIATE write lock on a second connection. If
+    // merge_remote_flags tried to start BEGIN IMMEDIATE for an unchanged
+    // observation, it would block/fail against this writer.
+    let writer = store.db().unwrap();
+    writer.execute_batch("BEGIN IMMEDIATE;").unwrap();
+    let started = std::time::Instant::now();
+    let changed = store
+        .merge_remote_flags(&a, "INBOX", &[("7:12".into(), false, false)])
+        .unwrap();
+    assert_eq!(changed, 0);
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    assert_eq!(store.merge_remote_flags(&a, "INBOX", &[]).unwrap(), 0);
+    // Empty sync_failures prune also skips BEGIN IMMEDIATE.
+    store.prune_sync_failures(&a.id, "INBOX", &[12]).unwrap();
+    // Healthy folder trust restore also skips BEGIN IMMEDIATE.
+    store.restore_folder_trust(&a, "INBOX").unwrap();
+    writer.execute_batch("ROLLBACK;").unwrap();
+}
+
+#[test]
+fn wake_signal_avoids_lost_wakeups_and_wakes_waiters_promptly() {
+    let signal = std::sync::Arc::new(crate::store::WakeSignal::default());
+    let seen = signal.snapshot();
+    signal.notify();
+    let before = std::time::Instant::now();
+    signal.wait_timeout_since(seen, std::time::Duration::from_secs(10));
+    assert!(before.elapsed() < std::time::Duration::from_millis(200));
+
+    let seen = signal.snapshot();
+    let notifier = signal.clone();
+    let handle = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(40));
+        notifier.notify();
+    });
+    let before = std::time::Instant::now();
+    signal.wait_timeout_since(seen, std::time::Duration::from_secs(10));
+    handle.join().unwrap();
+    assert!(before.elapsed() < std::time::Duration::from_secs(1));
+}
+
+#[test]
+fn store_log_retains_latest_500_entries_in_single_transaction() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::new(temp.path().to_path_buf()).unwrap();
+    for i in 0..505 {
+        store.log(&format!("entry-{i}")).unwrap();
+    }
+    let count: i64 = store
+        .db()
+        .unwrap()
+        .query_row("SELECT COUNT(*) FROM logs", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(count, 500);
+    let oldest: String = store
+        .db()
+        .unwrap()
+        .query_row(
+            "SELECT message FROM logs ORDER BY id ASC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(oldest, "entry-5");
+}
+
+#[test]
+fn mail_page_cache_hits_on_unchanged_revision_and_invalidates_on_change() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::new(temp.path().to_path_buf()).unwrap();
+    let a = account();
+    store.save_account(&a).unwrap();
+    store
+        .ingest_with_flags(&a, "INBOX", "7:12", &raw(), false, false)
+        .unwrap();
+    let req = crate::paging::PageRequest {
+        query: query(),
+        cursor: String::new(),
+        date_from: String::new(),
+        date_before: String::new(),
+    };
+    let first = store.mail_page(&req).unwrap();
+    assert_eq!(first.snapshot.messages.len(), 1);
+    assert!(!first.snapshot.messages[0].is_read);
+    let second = store.mail_page(&req).unwrap();
+    assert_eq!(second.revision, first.revision);
+    assert_eq!(second.snapshot.messages.len(), 1);
+    assert!(!second.snapshot.messages[0].is_read);
+    store
+        .change_mail(&first.snapshot.messages[0].id, "read", "true")
+        .unwrap();
+    let third = store.mail_page(&req).unwrap();
+    assert!(third.revision > first.revision);
+    assert!(third.snapshot.messages[0].is_read);
+}

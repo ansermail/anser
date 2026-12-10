@@ -40,7 +40,7 @@ fn fingerprint(rule: &Rule) -> Result<String> {
 }
 impl Store {
     pub fn rule_has_source(&self, rule: &Rule, mail: &Mail) -> Result<bool> {
-        Self::rule_has_source_in(&self.db()?, rule, mail)
+        Self::rule_has_source_in(&*self.db()?, rule, mail)
     }
     pub(crate) fn rule_has_source_in(
         db: &rusqlite::Connection,
@@ -63,6 +63,9 @@ impl Store {
             .map_err(err)?;
         let result = Self::apply_remote_rule_in(&tx, rule, mail, retry)?;
         tx.commit().map_err(err)?;
+        if result {
+            self.wake.directory_operations.notify();
+        }
         Ok(result)
     }
     pub(crate) fn apply_remote_rule_in(
@@ -163,7 +166,7 @@ impl Store {
         if fingerprint(&rule)? != frozen {
             return Err("规则配置已变化，请预览新规则后执行，旧记录保留".into());
         }
-        if Self::rule_blocks_move(&self.db()?, &mail_id)? {
+        if Self::rule_blocks_move(&*self.db()?, &mail_id)? {
             return Err(
                 "关联规则链尚未完成，请在规则处理任务中重新核对，不会提前入队服务器动作".into(),
             );

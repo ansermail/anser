@@ -29,12 +29,13 @@ pub struct Page {
     pub reset: bool,
     pub body_coverage: Coverage,
 }
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Coverage {
     pub known: u64,
     pub unknown: u64,
 }
+#[derive(Clone)]
 pub(crate) struct PageRows {
     pub messages: Vec<Mail>,
     pub matched: u64,
@@ -352,11 +353,25 @@ impl Store {
         if old.as_ref().is_some_and(|c| c.scope != fingerprint) {
             return Err("分页范围已变化，请重新搜索".into());
         }
+        let size = request.query.limit.clamp(1, 200) as usize;
+        let cache_key = (request.cursor.is_empty() && request.query.tag.is_empty())
+            .then(|| format!("{fingerprint}:{size}"));
         self.read_listing(request.query.list_mode, |tx, revision| {
             let reset = old.as_ref().is_some_and(|c| c.revision != revision);
             let cursor = old.as_ref().filter(|_| !reset);
+            if let Some(key) = cache_key.as_deref() {
+                if !reset {
+                    if let Some(cached) = self.page_cache.lock().ok().and_then(|guard| {
+                        guard
+                            .as_ref()
+                            .filter(|(rev, k, _)| *rev == revision && k == key)
+                            .map(|(_, _, rows)| rows.clone())
+                    }) {
+                        return finish(tx, cached);
+                    }
+                }
+            }
             let cte = units(request, true);
-            let size = request.query.limit.clamp(1, 200) as usize;
             let mut page_values = bindings(request, from, before, true);
             page_values.extend([
                 (cursor.is_some() as i64).into(),
@@ -450,17 +465,22 @@ impl Store {
                     unknown: 0,
                 }
             };
-            finish(
-                tx,
-                PageRows {
-                    messages,
-                    matched,
-                    next_cursor,
-                    revision,
-                    reset,
-                    body_coverage,
-                },
-            )
+            let page_rows = PageRows {
+                messages,
+                matched,
+                next_cursor,
+                revision,
+                reset,
+                body_coverage,
+            };
+            if let Some(key) = cache_key.as_deref() {
+                if !reset {
+                    if let Ok(mut guard) = self.page_cache.lock() {
+                        *guard = Some((revision, key.to_string(), page_rows.clone()));
+                    }
+                }
+            }
+            finish(tx, page_rows)
         })
     }
     fn read_listing<T>(

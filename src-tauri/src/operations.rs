@@ -195,6 +195,13 @@ impl Store {
             items,
         })
     }
+    pub(crate) fn next_operation_attempt(&self) -> Result<Option<i64>> {
+        self.db()?
+            .prepare_cached("SELECT MIN(next_attempt) FROM server_operations WHERE status='queued'")
+            .map_err(err)?
+            .query_row([], |r| r.get(0))
+            .map_err(err)
+    }
     pub(crate) fn due_operations(&self, account: &str) -> Result<Vec<Operation>> {
         let db = self.db()?;
         let mut stmt = db.prepare(&format!("SELECT {COLUMNS} FROM (SELECT *,ROW_NUMBER() OVER(PARTITION BY folder ORDER BY updated_at,id) AS ordinal FROM server_operations WHERE account_id=?1 AND status='queued' AND next_attempt<=?2) WHERE ordinal=1 ORDER BY updated_at,id LIMIT 50")).map_err(err)?;
@@ -224,6 +231,9 @@ impl Store {
         };
         // A newer click/undo must survive completion of an older in-flight request.
         self.db()?.execute("UPDATE server_operations SET status=?3,error=?4,next_attempt=?5,updated_at=?6 WHERE id=?1 AND revision=?2 AND status='running'", params![op.id,op.revision,status,error,retry,now()]).map_err(err)?;
+        if status == "queued" {
+            self.wake.operations.notify();
+        }
         Ok(())
     }
     pub fn retry_server_operation(&self, id: &str) -> Result<()> {
@@ -239,6 +249,7 @@ impl Store {
             Failure::Retry(e) | Failure::Blocked(e) => e,
         })?;
         if self.db()?.execute("UPDATE server_operations SET status='queued',next_attempt=0,error='',updated_at=?2 WHERE id=?1 AND status IN ('queued','blocked')", params![id,now()]).map_err(err)? == 0 { return Err("任务已完成或正在同步，请刷新后查看".into()); }
+        self.wake.operations.notify();
         Ok(())
     }
     pub fn dismiss_retired_server_operation(&self, id: &str, revision: i64) -> Result<bool> {
@@ -294,64 +305,83 @@ impl Store {
 pub fn start(store: Store, app: tauri::AppHandle) {
     let active = Arc::new(Mutex::new(HashSet::<String>::new()));
     std::thread::spawn(move || loop {
-        if let Ok(accounts) = store.accounts() {
-            for a in accounts
-                .into_iter()
-                .filter(|a| a.enabled && a.protocol == "imap")
-            {
-                let Ok(mut busy) = active.lock() else {
-                    continue;
-                };
-                if busy.contains(&a.id) {
-                    continue;
-                }
-                let Ok(jobs) = store.due_operations(&a.id) else {
-                    continue;
-                };
-                if jobs.is_empty() {
-                    continue;
-                }
-                busy.insert(a.id.clone());
-                drop(busy);
-                let store = store.clone();
-                let app = app.clone();
-                let active = active.clone();
-                std::thread::spawn(move || {
-                    for op in jobs {
-                        let Ok(gate) = crate::sync_control::folder_gate(
-                            &store.root,
-                            &op.account_id,
-                            &op.folder,
-                        ) else {
+        let seen = store.wake.operations.snapshot();
+        let next = store.next_operation_attempt();
+        let wait = match next {
+            Ok(None) => Duration::from_secs(30),
+            Ok(Some(at)) if at > now() => Duration::from_secs((at - now()).clamp(1, 30) as u64),
+            Ok(Some(_)) => {
+                let mut spawned = false;
+                let mut busy_skipped = false;
+                if let Ok(accounts) = store.accounts() {
+                    for a in accounts
+                        .into_iter()
+                        .filter(|a| a.enabled && a.protocol == "imap")
+                    {
+                        let Ok(mut busy) = active.lock() else {
                             continue;
                         };
-                        let Ok(_guard) = gate.try_lock() else {
-                            continue;
-                        };
-                        if !store.claim_operation(&op).unwrap_or(false) {
+                        if busy.contains(&a.id) {
+                            busy_skipped = true;
                             continue;
                         }
-                        let result = store.validate_operation(&op).and_then(|account| {
-                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                crate::network::apply_server_flag(&account, &op)
-                            }))
-                            .unwrap_or_else(|_| {
-                                Err(Failure::Retry("服务器状态同步中断，将自动重试".into()))
-                            })
+                        let Ok(jobs) = store.due_operations(&a.id) else {
+                            continue;
+                        };
+                        if jobs.is_empty() {
+                            continue;
+                        }
+                        busy.insert(a.id.clone());
+                        drop(busy);
+                        spawned = true;
+                        let store = store.clone();
+                        let app = app.clone();
+                        let active = active.clone();
+                        std::thread::spawn(move || {
+                            for op in jobs {
+                                let Ok(gate) = crate::sync_control::folder_gate(
+                                    &store.root,
+                                    &op.account_id,
+                                    &op.folder,
+                                ) else {
+                                    continue;
+                                };
+                                let Ok(_guard) = gate.try_lock() else {
+                                    continue;
+                                };
+                                if !store.claim_operation(&op).unwrap_or(false) {
+                                    continue;
+                                }
+                                let result = store.validate_operation(&op).and_then(|account| {
+                                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                        crate::network::apply_server_flag(&account, &op)
+                                    }))
+                                    .unwrap_or_else(|_| {
+                                        Err(Failure::Retry("服务器状态同步中断，将自动重试".into()))
+                                    })
+                                });
+                                if let Err(e) = store.finish_operation(&op, result) {
+                                    let _ = store.log(&format!("服务器状态同步记录失败：{e}"));
+                                }
+                                let _ = app.emit("server-operations-updated", ());
+                                break;
+                            }
+                            if let Ok(mut busy) = active.lock() {
+                                busy.remove(&a.id);
+                            }
+                            store.wake.operations.notify();
                         });
-                        if let Err(e) = store.finish_operation(&op, result) {
-                            let _ = store.log(&format!("服务器状态同步记录失败：{e}"));
-                        }
-                        let _ = app.emit("server-operations-updated", ());
-                        break;
                     }
-                    if let Ok(mut busy) = active.lock() {
-                        busy.remove(&a.id);
-                    }
-                });
+                }
+                if spawned || busy_skipped {
+                    Duration::from_secs(1)
+                } else {
+                    Duration::from_secs(30)
+                }
             }
-        }
-        std::thread::sleep(Duration::from_secs(1));
+            Err(_) => Duration::from_secs(5),
+        };
+        store.wake.operations.wait_timeout_since(seen, wait);
     });
 }
 

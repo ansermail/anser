@@ -161,7 +161,7 @@ struct Action {
 
 impl Action {
     fn new(store: &Store, plugin: String, account_id: String) -> Result<Self> {
-        let item = record(&store.db()?, &plugin)?
+        let item = record(&*store.db()?, &plugin)?
             .filter(|item| item.enabled)
             .ok_or(UNAVAILABLE)?;
         let package = item.current.ok_or(UNAVAILABLE)?;

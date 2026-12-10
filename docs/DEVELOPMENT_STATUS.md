@@ -1,6 +1,13 @@
-# 开发计划与继续检查点（更新：2026-12-06）
+# 开发计划与继续检查点（更新：2026-12-10）
 
 依据 PRD 第 5、8、9 节、实施记录和当前代码核查。当前仍为 Alpha；功能代码已存在与真实场景验收通过分别记录。早期回归使用临时存储/演示数据；2026-10-05 用户授权后增加当前腾讯企业邮箱与 QQ 邮箱互发测试，未向其他地址发送，未删除真实邮件。
+
+## 本地修复 · 高频磁盘读写与 SQLite WAL 抖动优化（2026-12-10）
+
+- **定位及代码完成**。实测 0.1.58 长时运行进程空闲写入约 `375–450 KB/s`（约 3.8 天累计 136 GB）、60 秒内读取 `78.1 MB`（含单次 0 新增收件箱补查与列表扫描尖峰，3.8 天累计 459 GB），空闲平均 CPU `8.89%`。核心原因：（1）`Store::db()` 无连接复用叠加 11 个高频后台轮询线程每秒约 19–20 次开关库导致反复触发 `sqlite3WalClose` 删建 `-wal`/`-shm` 与 `sqlite3InitOne`；（2）`merge_remote_flags` 在状态未变时仍全量读取含正文的 `messages` 表；（3）前端每 20 秒 `mail_page` 刷新在 `query_revision` 未变时仍全扫 `search_documents`（30.8 MB 含正文列）与 `message_listing`。现已完成五项修复：（1）`Store` 新增上限 6 条的 `PooledConnection` 连接池（归还自动回滚未提交事务，托盘退出清理空闲连接）；（2）`merge_remote_flags` 先查不含 `$.body` 的 `message_listing` 预筛，仅对确有变更的邮件开启 `BEGIN IMMEDIATE` 读写 `messages`；（3）同步目录前一次读取 `sync_failures` 失败键跳过逐封 `DELETE`，为 `prune_sync_failures`、`restore_folder_trust` 增加只读快路径，`Store::log` 合并为单事务；（4）`operations`、`directory_operations`、`sent_uploads`、`archive_jobs`、`rule_runs`、`eml_imports`、`claim_scheduled` 与 `realtime` 改用 `WakeSignal` 事件唤醒 + 30 秒低频兜底（`work_items` 提醒调为 15 秒）；（5）`mail_page` 按 `(query_revision, scope, limit)` 缓存首页 `PageRows` 并为 `search_documents` 增补不破坏 schema 版本兼容的标量覆盖索引 `search_listing_meta`。同步将相关约束沉淀至 [性能优化规范](guidelines/performance.md)。
+- **自动测试通过**。新增 5 项 Rust 回归测试（连接池复用与 `-shm` inode 稳定及未提交回滚、无变更 `merge_remote_flags` 跳过写锁与 `messages`、`WakeSignal` 防丢失唤醒、`Store::log` 单事务 500 条上限、`mail_page` 版本缓存命中与失效），`cargo fmt --check`、`pnpm format:check`、`git diff --check` 与完整 `pnpm test:rust`（551 项库测试通过、8 项既定忽略，`mcp_stdio` 1 项通过）全部通过。
+- **本机实测验收通过（固定签名开发版）**。同机同资料库（130 MB / 10,230 封邮件、5 个真实 IMAP 账号）用 `proc_pid_rusage` 同口径对比：0.1.58 60 秒基线物理写入 `24,060 KB（401.0 KB/s）`、逻辑写 `40,128 KB（668.8 KB/s）`、读取 `78,096 KB（1,301.6 KB/s）`、平均 CPU `8.89%`；修复后固定签名开发版含完整 5 分钟 5 账号同步周期（150 秒）总写入 `1,064 KB（7.09 KB/s，-98.2%）`、稳态 60 秒物理与逻辑写入均为 **`0.0 KB（-100%）`**、读取 `1,008 KB`（后 45 秒连续 **`0.0 KB`**）、平均 CPU **`0.30%（-96.6%）`**，`mail.sqlite3-shm` inode 全程未变。
+- **未验证边界**。长时（数天）连续运行验证、Windows / Linux 实机 I/O 对比、云端构建与正式发布均未验证。
 
 ## 已发布 · 0.1.58 本机 MCP 24 项工具、通用欢迎页与官网升级（2026-12-06）
 

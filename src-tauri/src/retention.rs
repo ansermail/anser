@@ -462,7 +462,7 @@ impl Store {
         })
     }
     pub fn should_save_folder(&self, account: &Account, folder: &str) -> Result<bool> {
-        effective_save(&self.db()?, account, folder)
+        effective_save(&*self.db()?, account, folder)
     }
     #[cfg(test)]
     pub fn save_retention(&self, expected: &Account, overrides: &[FolderRetention]) -> Result<()> {

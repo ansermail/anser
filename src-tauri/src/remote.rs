@@ -4,7 +4,7 @@ use rusqlite::{params, OptionalExtension};
 /// a snapshot across network requests. Account/retention/source edits remain
 /// visible on the next check; writers never wait for this connection.
 pub(crate) struct ReceiveLookup {
-    db: rusqlite::Connection,
+    db: crate::store::PooledConnection,
 }
 impl ReceiveLookup {
     pub fn new(store: &Store) -> Result<Self> {
@@ -153,7 +153,7 @@ impl Store {
         self.account(account)?;
         Ok(FolderSettings {
             folders: self.remote_folders(Some(account))?,
-            mappings: read_mappings(&self.db()?, account)?,
+            mappings: read_mappings(&*self.db()?, account)?,
         })
     }
     pub fn save_folder_mappings(&self, account: &str, mappings: &[FolderMapping]) -> Result<()> {
@@ -285,7 +285,59 @@ impl Store {
         folder: &str,
         flags: &[(String, bool, bool)],
     ) -> Result<usize> {
+        if flags.is_empty() {
+            return Ok(0);
+        }
+        let identity = crate::operations::identity(account);
         let mut db = self.db()?;
+        // Fast read-only prefilter against lightweight `message_listing`
+        // (which strips `$.body`). Avoids reading large body overflow pages
+        // from `messages` and avoids acquiring an IMMEDIATE write transaction
+        // when no flags actually changed.
+        let candidates: Vec<&(String, bool, bool)> = {
+            let mut check = db
+                .prepare_cached(
+                    "SELECT 1 FROM trusted_sources target
+                     JOIN message_listing m ON m.id=target.mail_id AND m.account_id=target.account_id
+                     WHERE target.account_id=?1 AND target.folder=?2 AND target.remote_id=?3 AND target.active=1
+                       AND (
+                         (COALESCE(json_extract(m.data,'$.isRead'),-1)!=?4
+                           AND json_extract(m.data,'$.localReadOverride') IS NULL
+                           AND NOT EXISTS(SELECT 1 FROM server_operations o WHERE o.account_id=?1 AND o.folder=?2 AND o.remote_id=?3 AND json_extract(o.data,'$.mailId')=m.id AND o.action='read' AND o.status IN ('queued','running','blocked') AND json_extract(o.data,'$.identity')=?6 AND json_extract(o.data,'$.value')=json_extract(m.data,'$.isRead')))
+                         OR
+                         (COALESCE(json_extract(m.data,'$.starred'),-1)!=?5
+                           AND json_extract(m.data,'$.localStarOverride') IS NULL
+                           AND NOT EXISTS(SELECT 1 FROM server_operations o WHERE o.account_id=?1 AND o.folder=?2 AND o.remote_id=?3 AND json_extract(o.data,'$.mailId')=m.id AND o.action='star' AND o.status IN ('queued','running','blocked') AND json_extract(o.data,'$.identity')=?6 AND json_extract(o.data,'$.value')=json_extract(m.data,'$.starred')))
+                       )
+                       AND ?2=(SELECT s.folder FROM trusted_sources s JOIN message_listing origin ON origin.id=s.mail_id WHERE s.account_id=?1 AND s.mail_id=m.id AND s.active=1 ORDER BY s.folder='INBOX' COLLATE NOCASE DESC,s.folder=json_extract(origin.data,'$.sourceFolder') DESC,s.folder COLLATE NOCASE,s.folder LIMIT 1)",
+                )
+                .map_err(err)?;
+            let mut out = Vec::new();
+            for item in flags {
+                let (remote, read, star) = item;
+                let maybe_changed: Option<i64> = check
+                    .query_row(
+                        params![
+                            account.id,
+                            folder,
+                            remote,
+                            i64::from(*read),
+                            i64::from(*star),
+                            identity
+                        ],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .map_err(err)?;
+                if maybe_changed.is_some() {
+                    out.push(item);
+                }
+            }
+            out
+        };
+        if candidates.is_empty() {
+            return Ok(0);
+        }
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(err)?;
@@ -301,7 +353,6 @@ impl Store {
             return Ok(0);
         };
         let current: Account = serde_json::from_str(&current).map_err(err)?;
-        let identity = crate::operations::identity(account);
         if !current.enabled
             || current.protocol != "imap"
             || crate::operations::identity(&current) != identity
@@ -309,13 +360,13 @@ impl Store {
             return Ok(0);
         }
         let mut changed = 0;
-        let mut stmt = tx.prepare("WITH observed AS (SELECT m.id,json_set(data,
+        let mut stmt = tx.prepare_cached("WITH observed AS (SELECT m.id,json_set(data,
                 '$.isRead',CASE WHEN json_extract(m.data,'$.localReadOverride') IS NOT NULL OR EXISTS(SELECT 1 FROM server_operations o WHERE o.account_id=?1 AND o.folder=?2 AND o.remote_id=?3 AND json_extract(o.data,'$.mailId')=m.id AND o.action='read' AND o.status IN ('queued','running','blocked') AND json_extract(o.data,'$.identity')=?6 AND json_extract(o.data,'$.value')=json_extract(m.data,'$.isRead')) THEN json(CASE json_extract(m.data,'$.isRead') WHEN 1 THEN 'true' ELSE 'false' END) ELSE json(?4) END,
                 '$.starred',CASE WHEN json_extract(m.data,'$.localStarOverride') IS NOT NULL OR EXISTS(SELECT 1 FROM server_operations o WHERE o.account_id=?1 AND o.folder=?2 AND o.remote_id=?3 AND json_extract(o.data,'$.mailId')=m.id AND o.action='star' AND o.status IN ('queued','running','blocked') AND json_extract(o.data,'$.identity')=?6 AND json_extract(o.data,'$.value')=json_extract(m.data,'$.starred')) THEN json(CASE json_extract(m.data,'$.starred') WHEN 1 THEN 'true' ELSE 'false' END) ELSE json(?5) END) AS next_data
                 FROM trusted_sources target JOIN messages m ON m.id=target.mail_id AND m.account_id=target.account_id WHERE target.account_id=?1 AND target.folder=?2 AND target.remote_id=?3 AND target.active=1
                 AND ?2=(SELECT s.folder FROM trusted_sources s JOIN message_listing origin ON origin.id=s.mail_id WHERE s.account_id=?1 AND s.mail_id=m.id AND s.active=1 ORDER BY s.folder='INBOX' COLLATE NOCASE DESC,s.folder=json_extract(origin.data,'$.sourceFolder') DESC,s.folder COLLATE NOCASE,s.folder LIMIT 1))
                 UPDATE messages SET data=(SELECT next_data FROM observed WHERE observed.id=messages.id) WHERE id IN (SELECT observed.id FROM observed JOIN messages original ON original.id=observed.id WHERE observed.next_data!=original.data)").map_err(err)?;
-        for (remote, read, star) in flags {
+        for (remote, read, star) in candidates {
             // Pending, running and rejected writes protect each flag separately.
             // Completed writes don't suppress later changes from other clients.
             // Only an intention for this exact current account/source applies.

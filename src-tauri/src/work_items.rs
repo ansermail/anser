@@ -147,7 +147,7 @@ fn mail_subject(db: &rusqlite::Connection, mail_id: &str) -> Result<String> {
 #[tauri::command]
 pub async fn list_work_projects(state: tauri::State<'_, AppState>) -> Result<Vec<WorkProject>> {
     let store = state.store.clone();
-    tauri::async_runtime::spawn_blocking(move || projects(&store.db()?))
+    tauri::async_runtime::spawn_blocking(move || projects(&*store.db()?))
         .await
         .map_err(err)?
 }
@@ -509,7 +509,7 @@ pub(crate) fn start_reminders(store: Store, app: tauri::AppHandle) {
                 let _ = store.log(&format!("检查工作台提醒失败：{error}"));
             }
         }
-        std::thread::sleep(std::time::Duration::from_secs(5));
+        std::thread::sleep(std::time::Duration::from_secs(15));
     });
 }
 

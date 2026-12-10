@@ -313,6 +313,9 @@ impl Store {
         };
         tx.execute("INSERT INTO rule_runs VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(mail_id) DO UPDATE SET data=excluded.data,status=excluded.status,cursor=excluded.cursor,revision=excluded.revision,error=excluded.error,updated_at=excluded.updated_at",params![job.id,job.mail_id,serde_json::to_string(&job).map_err(err)?,job.status,job.cursor,job.revision,job.error,job.updated_at]).map_err(err)?;
         tx.commit().map_err(err)?;
+        if job.status == "queued" {
+            self.wake.rule_runs.notify();
+        }
         Ok(true)
     }
     pub fn rule_runs(&self) -> Result<Vec<RuleRunView>> {
@@ -353,7 +356,7 @@ impl Store {
     }
     #[cfg(test)]
     pub(crate) fn rule_run(&self, id: &str) -> Result<RuleRun> {
-        load(&self.db()?, id)
+        load(&*self.db()?, id)
     }
     pub(crate) fn claim_rule_run(&self, job: &RuleRun) -> Result<bool> {
         Ok(self.db()?.execute("UPDATE rule_runs SET status='running',error='' WHERE id=?1 AND revision=?2 AND status='queued'",params![job.id,job.revision]).map_err(err)?==1)
@@ -418,10 +421,14 @@ impl Store {
             ],
         )
         .map_err(err)?;
-        tx.commit().map_err(err)
+        tx.commit().map_err(err)?;
+        if job.status == "queued" {
+            self.wake.rule_runs.notify();
+        }
+        Ok(())
     }
     pub(crate) fn process_rule_run(&self, expected: &RuleRun, raw: &[u8]) -> Result<()> {
-        let (a, _) = archive_jobs::proof(&self.db()?, &expected.source)?;
+        let (a, _) = archive_jobs::proof(&*self.db()?, &expected.source)?;
         let parsed = archive::parse(raw, &a, &expected.source.folder)?.0;
         let hash = archive::digest(raw);
         let end = raw
@@ -432,7 +439,7 @@ impl Store {
         let header_hash = archive::digest(&raw[..end]);
         loop {
             let _archive = self.archive_gate.read().map_err(err)?;
-            let (before, a, m) = guard(&self.db()?, expected, &hash, &header_hash)?;
+            let (before, a, m) = guard(&*self.db()?, expected, &hash, &header_hash)?;
             let prepared = if let Some(rule) = before.rules.get(before.cursor) {
                 let mut evaluation = m.clone();
                 evaluation.body = parsed.body.clone();
@@ -638,6 +645,9 @@ impl Store {
                 let _ = crate::read_cache::remove_for_mail(self, &m.id);
             }
             if job.status == "completed" {
+                if !job.operations.is_empty() {
+                    self.wake.directory_operations.notify();
+                }
                 return Ok(());
             }
         }
@@ -649,40 +659,51 @@ impl Store {
 }
 pub fn start(store: Store, app: tauri::AppHandle) {
     std::thread::spawn(move || loop {
+        let seen = store.wake.rule_runs.snapshot();
         let next = (|| -> Result<Option<RuleRun>> {
             store.db()?.query_row(&format!("SELECT {COLUMNS} FROM rule_runs WHERE status='queued' ORDER BY updated_at LIMIT 1"),[],decode).optional().map_err(err)
         })();
-        if let Ok(Some(job)) = next {
-            let result = (|| -> Result<()> {
-                let gate = crate::sync_control::folder_gate(
-                    &store.root,
-                    &job.source.account_id,
-                    &job.source.folder,
-                )?;
-                let _folder = gate.lock().map_err(err)?;
-                if !store.claim_rule_run(&job)? {
-                    return Ok(());
-                }
-                let (a, m) = archive_jobs::proof(&store.db()?, &job.source)?;
-                let raw = if m.saved_locally {
-                    archive::read_raw(&store.root, &m.hash)?
-                } else {
-                    crate::network::read_remote_source(
-                        &store,
-                        &a,
-                        &m,
+        match next {
+            Ok(Some(job)) => {
+                let result = (|| -> Result<()> {
+                    let gate = crate::sync_control::folder_gate(
+                        &store.root,
+                        &job.source.account_id,
                         &job.source.folder,
-                        &job.source.remote_id,
-                    )?
-                };
-                store.process_rule_run(&job, &raw)
-            })();
-            if let Err(error) = result {
-                let _ = store.fail_rule_run(&job, &error);
+                    )?;
+                    let _folder = gate.lock().map_err(err)?;
+                    if !store.claim_rule_run(&job)? {
+                        return Ok(());
+                    }
+                    let (a, m) = archive_jobs::proof(&*store.db()?, &job.source)?;
+                    let raw = if m.saved_locally {
+                        archive::read_raw(&store.root, &m.hash)?
+                    } else {
+                        crate::network::read_remote_source(
+                            &store,
+                            &a,
+                            &m,
+                            &job.source.folder,
+                            &job.source.remote_id,
+                        )?
+                    };
+                    store.process_rule_run(&job, &raw)
+                })();
+                if let Err(error) = result {
+                    let _ = store.fail_rule_run(&job, &error);
+                }
+                let _ = app.emit("mail-updated", ());
+                continue;
             }
-            let _ = app.emit("mail-updated", ());
+            Ok(None) => store
+                .wake
+                .rule_runs
+                .wait_timeout_since(seen, std::time::Duration::from_secs(30)),
+            Err(_) => store
+                .wake
+                .rule_runs
+                .wait_timeout_since(seen, std::time::Duration::from_secs(5)),
         }
-        std::thread::sleep(std::time::Duration::from_secs(1));
     });
 }
 

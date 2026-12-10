@@ -94,6 +94,17 @@ impl Store {
     /// EXAMINE/SEARCH probe alone must never restore old locations or writes.
     pub(crate) fn restore_folder_trust(&self, a: &Account, folder: &str) -> Result<()> {
         let mut db = self.db()?;
+        let has_isolated: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM folder_health WHERE account_id=?1 AND folder=?2)
+                     OR EXISTS(SELECT 1 FROM server_operations WHERE account_id=?1 AND folder=?2 AND status='isolated')",
+                params![a.id, folder],
+                |r| r.get(0),
+            )
+            .map_err(err)?;
+        if !has_isolated {
+            return Ok(());
+        }
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(err)?;
@@ -125,8 +136,12 @@ impl Store {
         }
         // Requeue only a still-current intent on a location verified by the
         // completed scan. Stale sources stay isolated for review, never replay.
-        tx.execute("UPDATE server_operations SET status='queued',revision=revision+1,next_attempt=0,error='' WHERE account_id=?1 AND folder=?2 AND status='isolated' AND json_extract(data,'$.identity')=?3 AND EXISTS(SELECT 1 FROM trusted_sources s JOIN messages m ON m.id=s.mail_id AND m.account_id=s.account_id WHERE s.account_id=?1 AND s.folder=?2 AND s.remote_id=server_operations.remote_id AND s.active=1 AND m.id=json_extract(server_operations.data,'$.mailId') AND json_extract(m.data,CASE server_operations.action WHEN 'read' THEN '$.isRead' ELSE '$.starred' END)=json_extract(server_operations.data,'$.value'))",params![a.id,folder,operations::identity(a)]).map_err(err)?;
-        tx.commit().map_err(err)
+        let requeued = tx.execute("UPDATE server_operations SET status='queued',revision=revision+1,next_attempt=0,error='' WHERE account_id=?1 AND folder=?2 AND status='isolated' AND json_extract(data,'$.identity')=?3 AND EXISTS(SELECT 1 FROM trusted_sources s JOIN message_listing m ON m.id=s.mail_id AND m.account_id=s.account_id WHERE s.account_id=?1 AND s.folder=?2 AND s.remote_id=server_operations.remote_id AND s.active=1 AND m.id=json_extract(server_operations.data,'$.mailId') AND json_extract(m.data,CASE server_operations.action WHEN 'read' THEN '$.isRead' ELSE '$.starred' END)=json_extract(server_operations.data,'$.value'))",params![a.id,folder,operations::identity(a)]).map_err(err)?;
+        tx.commit().map_err(err)?;
+        if requeued > 0 {
+            self.wake.operations.notify();
+        }
+        Ok(())
     }
     pub fn folder_health(&self) -> Result<Vec<FolderHealth>> {
         let db = self.db()?;

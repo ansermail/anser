@@ -2580,7 +2580,7 @@ pub fn run() {
             let gate = Arc::new(Mutex::new(()));
             let send_gate = Arc::new(Mutex::new(()));
             let quitting = Arc::new(AtomicBool::new(false));
-            let realtime = Arc::new(realtime::RealtimeControl::default());
+            let realtime = Arc::new(realtime::RealtimeControl::with_wake(store.wake.clone()));
             app.manage(AppState {
                 store: store.clone(),
                 gate: gate.clone(),
@@ -2700,6 +2700,7 @@ pub fn run() {
                                 if let Err(error) = app.save_window_state(window_state_flags()) {
                                     let _ = store.log(&format!("退出前保存窗口状态失败：{error}"));
                                 }
+                                store.close_idle_connections();
                                 app.exit(0);
                             });
                         }
@@ -2767,12 +2768,16 @@ pub fn run() {
             let scheduled_gate = send_gate.clone();
             let scheduled_handle = handle.clone();
             std::thread::spawn(move || loop {
+                let seen = scheduled_store.wake.scheduled.snapshot();
+                let mut sent_any = false;
+                let mut gate_busy = false;
                 if let Ok(_guard) = scheduled_gate.try_lock() {
                     if quitting.load(Ordering::Acquire) {
                         break;
                     }
                     match scheduled_store.claim_scheduled(chrono::Utc::now()) {
                         Ok(Some(mail)) => {
+                            sent_any = true;
                             let draft = mail.draft.clone();
                             let result = network::send_scheduled(&scheduled_store, mail);
                             notifications::sent(
@@ -2791,8 +2796,28 @@ pub fn run() {
                             let _ = scheduled_store.log(&format!("定时发送检查失败：{e}"));
                         }
                     }
+                } else {
+                    gate_busy = true;
                 }
-                std::thread::sleep(std::time::Duration::from_secs(1));
+                if sent_any {
+                    continue;
+                }
+                let wait = if gate_busy {
+                    std::time::Duration::from_secs(1)
+                } else {
+                    match scheduled_store.next_scheduled_at() {
+                        Ok(Some(at)) => {
+                            let secs = (at - chrono::Utc::now()).num_seconds().clamp(1, 30) as u64;
+                            std::time::Duration::from_secs(secs)
+                        }
+                        Ok(None) => std::time::Duration::from_secs(30),
+                        Err(_) => std::time::Duration::from_secs(5),
+                    }
+                };
+                scheduled_store
+                    .wake
+                    .scheduled
+                    .wait_timeout_since(seen, wait);
             });
             std::thread::spawn(move || {
                 let mut schedule = productivity::SyncSchedule::default();

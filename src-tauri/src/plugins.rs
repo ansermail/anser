@@ -724,7 +724,7 @@ impl PluginSession {
         package: Package,
         expected: Option<(&str, &str)>,
     ) -> Result<Prepared> {
-        let existing = record(&store.db()?, &package.manifest.id)?;
+        let existing = record(&*store.db()?, &package.manifest.id)?;
         if let Some((id, generation)) = expected {
             if id != package.manifest.id
                 || existing
@@ -825,7 +825,7 @@ pub(crate) async fn plugin_prepare_update(
     id: String,
 ) -> Result<Prepared> {
     require_main(&window)?;
-    let existing = record(&state.store.db()?, &id)?.ok_or(UNAVAILABLE)?;
+    let existing = record(&*state.store.db()?, &id)?.ok_or(UNAVAILABLE)?;
     let package = existing.current.ok_or(UNAVAILABLE)?;
     let candidate = download("", Some(&package.source)).await?;
     session.prepare(&state.store, candidate, Some((&id, &existing.generation)))
@@ -839,7 +839,7 @@ pub(crate) async fn plugin_check_update(
     id: String,
 ) -> Result<Option<String>> {
     require_main(&window)?;
-    let existing = record(&state.store.db()?, &id)?.ok_or(UNAVAILABLE)?;
+    let existing = record(&*state.store.db()?, &id)?.ok_or(UNAVAILABLE)?;
     let package = existing.current.ok_or(UNAVAILABLE)?;
     session.available_update(&package).await
 }

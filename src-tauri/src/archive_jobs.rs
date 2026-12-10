@@ -143,6 +143,9 @@ impl Store {
             }
         }
         tx.commit().map_err(err)?;
+        if result.queued > 0 {
+            self.wake.archive_jobs.notify();
+        }
         Ok(result)
     }
     fn queue_archive(&self, id: &str) -> Result<&'static str> {
@@ -152,6 +155,9 @@ impl Store {
             .map_err(err)?;
         let result = Self::queue_archive_in(&tx, id)?;
         tx.commit().map_err(err)?;
+        if result == "queued" {
+            self.wake.archive_jobs.notify();
+        }
         Ok(result)
     }
     pub(crate) fn queue_archive_in(tx: &rusqlite::Connection, id: &str) -> Result<&'static str> {
@@ -234,6 +240,9 @@ impl Store {
                 _ => return Err("不支持的补存操作".into()),
             };
             self.db()?.execute(&format!("UPDATE archive_jobs SET status=?1,revision=revision+1,updated_at=?2 WHERE status IN ({states})"),params![next,chrono::Utc::now().to_rfc3339()]).map_err(err)?;
+            if next == "queued" {
+                self.wake.archive_jobs.notify();
+            }
             return Ok(());
         }
         let job = self.archive_job(id)?;
@@ -249,18 +258,21 @@ impl Store {
             _ => return Err("补存任务状态已变化，请刷新".into()),
         };
         self.db()?.execute("UPDATE archive_jobs SET status=?2,revision=revision+1,updated_at=?3 WHERE id=?1 AND revision=?4 AND status=?5",params![id,next,chrono::Utc::now().to_rfc3339(),job.revision,job.status]).map_err(err)?;
+        if next == "queued" {
+            self.wake.archive_jobs.notify();
+        }
         Ok(())
     }
     pub(crate) fn claim_archive(&self, job: &ArchiveJob) -> Result<bool> {
         Ok(self.db()?.execute("UPDATE archive_jobs SET status='running',error='',updated_at=?3 WHERE id=?1 AND revision=?2 AND status='queued'",params![job.id,job.revision,chrono::Utc::now().to_rfc3339()]).map_err(err)?==1)
     }
     pub(crate) fn archive_job_content(&self, job: &ArchiveJob) -> Result<(Account, Mail)> {
-        proof(&self.db()?, job)
+        proof(&*self.db()?, job)
     }
     pub(crate) fn complete_archive(&self, job: &ArchiveJob, raw: &[u8]) -> Result<()> {
         let _archive = self.archive_gate.read().map_err(err)?;
         let existing = if raw.is_empty() {
-            let (_, mail) = proof(&self.db()?, job)?;
+            let (_, mail) = proof(&*self.db()?, job)?;
             if !mail.saved_locally {
                 return Err("未收到完整原件，不能标记保存成功".into());
             }
@@ -300,7 +312,7 @@ impl Store {
                 return Err("补存已暂停、取消或重新入队，未发布原件".into());
             }
         }
-        let (mut account, old) = proof(&self.db()?, job)?;
+        let (mut account, old) = proof(&*self.db()?, job)?;
         account.save_locally = true;
         let mut mail = archive::parse(raw, &account, &job.folder)?.0;
         let end = raw
@@ -403,36 +415,50 @@ impl Store {
 }
 pub fn start(store: Store, app: tauri::AppHandle) {
     std::thread::spawn(move || loop {
+        let seen = store.wake.archive_jobs.snapshot();
         let next = (|| -> Result<Option<ArchiveJob>> {
             store.db()?.query_row(&format!("SELECT {COLUMNS} FROM archive_jobs WHERE status='queued' ORDER BY updated_at LIMIT 1"),[],decode).optional().map_err(err)
         })();
-        if let Ok(Some(job)) = next {
-            let result = (|| -> Result<()> {
-                let gate =
-                    crate::sync_control::folder_gate(&store.root, &job.account_id, &job.folder)?;
-                let _folder = gate.lock().map_err(err)?;
-                if !store.claim_archive(&job)? {
-                    return Ok(());
+        match next {
+            Ok(Some(job)) => {
+                let result = (|| -> Result<()> {
+                    let gate = crate::sync_control::folder_gate(
+                        &store.root,
+                        &job.account_id,
+                        &job.folder,
+                    )?;
+                    let _folder = gate.lock().map_err(err)?;
+                    if !store.claim_archive(&job)? {
+                        return Ok(());
+                    }
+                    let (a, mail) = store.archive_job_content(&job)?;
+                    if mail.saved_locally {
+                        return store.complete_archive(&job, &[]);
+                    }
+                    let raw = crate::network::read_remote_source(
+                        &store,
+                        &a,
+                        &mail,
+                        &job.folder,
+                        &job.remote_id,
+                    )?;
+                    store.complete_archive(&job, &raw)
+                })();
+                if let Err(e) = result {
+                    let _ = store.fail_archive(&job, &e);
                 }
-                let (a, mail) = store.archive_job_content(&job)?;
-                if mail.saved_locally {
-                    return store.complete_archive(&job, &[]);
-                }
-                let raw = crate::network::read_remote_source(
-                    &store,
-                    &a,
-                    &mail,
-                    &job.folder,
-                    &job.remote_id,
-                )?;
-                store.complete_archive(&job, &raw)
-            })();
-            if let Err(e) = result {
-                let _ = store.fail_archive(&job, &e);
+                let _ = app.emit("mail-updated", ());
+                continue;
             }
-            let _ = app.emit("mail-updated", ());
+            Ok(None) => store
+                .wake
+                .archive_jobs
+                .wait_timeout_since(seen, std::time::Duration::from_secs(30)),
+            Err(_) => store
+                .wake
+                .archive_jobs
+                .wait_timeout_since(seen, std::time::Duration::from_secs(5)),
         }
-        std::thread::sleep(std::time::Duration::from_secs(1));
     });
 }
 

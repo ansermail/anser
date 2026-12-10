@@ -573,6 +573,7 @@ impl Store {
                 .map_err(err)?;
             Store::remove_account_in(&tx, account, true)?;
             tx.commit().map_err(err)?;
+            self.wake.realtime.notify();
             DeletionResult {
                 deleted: 0,
                 offline_removed: 0,
@@ -718,6 +719,9 @@ impl Store {
                 Store::remove_account_in(&tx, id, true)?;
             }
             tx.commit().map_err(err)?;
+            if remove_account.is_some() {
+                self.wake.realtime.notify();
+            }
             Ok(bytes)
         })();
         // Rollback or process interruption restores still-referenced files.

@@ -3,9 +3,93 @@ use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use std::{
     collections::HashSet,
     fs,
+    ops::{Deref, DerefMut},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, RwLock},
+    sync::{Arc, Condvar, Mutex, RwLock},
+    time::Duration,
 };
+const MAX_IDLE_DB_CONNECTIONS: usize = 6;
+/// RAII handle to a pooled SQLite connection. Keeping idle connections open
+/// avoids repeated `sqlite3WalClose` WAL/SHM unlink+recreate cycles and schema
+/// re-parsing (`sqlite3InitOne`) across background and UI queries.
+pub struct PooledConnection {
+    conn: Option<Connection>,
+    pool: Arc<Mutex<Vec<Connection>>>,
+}
+impl Deref for PooledConnection {
+    type Target = Connection;
+    fn deref(&self) -> &Self::Target {
+        self.conn.as_ref().expect("pooled connection present")
+    }
+}
+impl DerefMut for PooledConnection {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.conn.as_mut().expect("pooled connection present")
+    }
+}
+impl Drop for PooledConnection {
+    fn drop(&mut self) {
+        let Some(conn) = self.conn.take() else {
+            return;
+        };
+        if !conn.is_autocommit() && conn.execute_batch("ROLLBACK;").is_err() {
+            return;
+        }
+        if !conn.is_autocommit() {
+            return;
+        }
+        if let Ok(mut pool) = self.pool.lock() {
+            if pool.len() < MAX_IDLE_DB_CONNECTIONS {
+                pool.push(conn);
+            }
+        }
+    }
+}
+/// Generation-counted wakeup signal so background workers sleep without
+/// high-frequency polling yet wake immediately on local mutations without
+/// missed notifications.
+#[derive(Default)]
+pub(crate) struct WakeSignal {
+    generation: Mutex<u64>,
+    cv: Condvar,
+}
+impl WakeSignal {
+    pub fn notify(&self) {
+        if let Ok(mut gen) = self.generation.lock() {
+            *gen = gen.wrapping_add(1);
+            self.cv.notify_all();
+        }
+    }
+    pub fn snapshot(&self) -> u64 {
+        self.generation.lock().map(|g| *g).unwrap_or(0)
+    }
+    pub fn wait_timeout_since(&self, seen: u64, timeout: Duration) {
+        if timeout.is_zero() {
+            return;
+        }
+        let Ok(guard) = self.generation.lock() else {
+            std::thread::sleep(timeout);
+            return;
+        };
+        if *guard != seen {
+            return;
+        }
+        let _ = self
+            .cv
+            .wait_timeout_while(guard, timeout, |gen| *gen == seen);
+    }
+}
+#[derive(Default)]
+pub(crate) struct WakeHub {
+    pub operations: WakeSignal,
+    pub directory_operations: WakeSignal,
+    pub sent_uploads: WakeSignal,
+    pub archive_jobs: WakeSignal,
+    pub rule_runs: WakeSignal,
+    pub eml_imports: WakeSignal,
+    pub scheduled: WakeSignal,
+    pub realtime: WakeSignal,
+}
 #[derive(Clone)]
 struct CachedCounts {
     stats: Stats,
@@ -17,18 +101,24 @@ struct CachedCounts {
 pub struct Store {
     pub root: PathBuf,
     db_flags: OpenFlags,
+    db_pool: Arc<Mutex<Vec<Connection>>>,
+    pub(crate) wake: Arc<WakeHub>,
     pub(crate) archive_gate: Arc<RwLock<()>>,
     pub(crate) conversation_cache: Arc<Mutex<Option<(i64, Arc<crate::conversation::Index>)>>>,
     counters_cache: Arc<Mutex<Option<(i64, CachedCounts)>>>,
+    pub(crate) page_cache: Arc<Mutex<Option<(i64, String, crate::paging::PageRows)>>>,
 }
 impl Store {
     fn with_db_flags(root: PathBuf, db_flags: OpenFlags) -> Self {
         Self {
             root,
             db_flags,
+            db_pool: Arc::new(Mutex::new(Vec::new())),
+            wake: Arc::new(WakeHub::default()),
             archive_gate: Arc::new(RwLock::new(())),
             conversation_cache: Arc::new(Mutex::new(None)),
             counters_cache: Arc::new(Mutex::new(None)),
+            page_cache: Arc::new(Mutex::new(None)),
         }
     }
     /// Open an already initialized desktop profile without running startup
@@ -212,6 +302,7 @@ impl Store {
         crate::plugins::initialize(&db)?;
         crate::compose_files::initialize(&db)?;
         crate::notification_open::initialize(&db)?;
+        drop(db);
         s.migrate_folder_roles()?;
         if let Err(error) = s.cleanup_archive_migration() {
             s.log(&format!("存档迁移清理待完成：{error}"))?;
@@ -233,12 +324,36 @@ impl Store {
     }
     // Write transactions use IMMEDIATE so the busy timeout applies before any
     // snapshot is read. DEFERRED read-to-write upgrades can fail with BUSY_SNAPSHOT.
-    pub fn db(&self) -> Result<Connection> {
-        let c = Connection::open_with_flags(self.root.join("mail.sqlite3"), self.db_flags)
-            .map_err(err)?;
-        c.busy_timeout(std::time::Duration::from_secs(10))
-            .map_err(err)?;
-        Ok(c)
+    pub fn db(&self) -> Result<PooledConnection> {
+        let conn = if let Ok(mut pool) = self.db_pool.lock() {
+            pool.pop()
+        } else {
+            None
+        };
+        let conn = match conn {
+            Some(c) => c,
+            None => {
+                let c = Connection::open_with_flags(self.root.join("mail.sqlite3"), self.db_flags)
+                    .map_err(err)?;
+                c.busy_timeout(Duration::from_secs(10)).map_err(err)?;
+                c
+            }
+        };
+        Ok(PooledConnection {
+            conn: Some(conn),
+            pool: self.db_pool.clone(),
+        })
+    }
+    /// Drop all idle pooled connections so SQLite can run a final WAL
+    /// checkpoint before process exit.
+    pub fn close_idle_connections(&self) {
+        if let Ok(mut pool) = self.db_pool.lock() {
+            pool.clear();
+        }
+    }
+    #[cfg(test)]
+    pub(crate) fn idle_db_connections(&self) -> usize {
+        self.db_pool.lock().map(|pool| pool.len()).unwrap_or(0)
     }
     pub fn accounts(&self) -> Result<Vec<Account>> {
         let db = self.db()?;
@@ -270,6 +385,9 @@ impl Store {
                 params![a.id, serde_json::to_string(a).map_err(err)?],
             )
             .map_err(err)?;
+        self.wake.realtime.notify();
+        self.wake.operations.notify();
+        self.wake.directory_operations.notify();
         Ok(())
     }
     pub fn reorder_accounts(&self, ids: &[String]) -> Result<()> {
@@ -356,6 +474,11 @@ impl Store {
         )
         .map_err(err)?;
         tx.commit().map_err(err)?;
+        self.wake.realtime.notify();
+        if enabled {
+            self.wake.operations.notify();
+            self.wake.directory_operations.notify();
+        }
         Ok(enabled)
     }
     // A completed sync may have begun before local preferences were edited.
@@ -453,7 +576,11 @@ impl Store {
             tx.execute("DELETE FROM sync_failures WHERE account_id=?1", [&a.id])
                 .map_err(err)?;
         }
-        tx.commit().map_err(err)
+        tx.commit().map_err(err)?;
+        self.wake.realtime.notify();
+        self.wake.operations.notify();
+        self.wake.directory_operations.notify();
+        Ok(())
     }
     pub fn remove_account(&self, id: &str) -> Result<()> {
         // Remove cache records before deleting online message rows: the
@@ -467,6 +594,7 @@ impl Store {
             .map_err(err)?;
         Self::remove_account_in(&tx, id, false)?;
         tx.commit().map_err(err)?;
+        self.wake.realtime.notify();
         crate::plugins::tag_actions::forget_credentials(self, id);
         self.log("已移除账号，所有本地存档均已保留")
     }
@@ -542,7 +670,7 @@ impl Store {
         tx.commit().map_err(err)
     }
     pub fn mail(&self, id: &str) -> Result<Mail> {
-        Self::mail_in(&self.db()?, id)
+        Self::mail_in(&*self.db()?, id)
     }
     pub(crate) fn mail_in(db: &Connection, id: &str) -> Result<Mail> {
         let raw: String = db
@@ -554,7 +682,7 @@ impl Store {
     }
     #[cfg(test)]
     pub fn update_mail(&self, m: &Mail) -> Result<()> {
-        Self::update_mail_in(&self.db()?, m)
+        Self::update_mail_in(&*self.db()?, m)
     }
     pub(crate) fn update_mail_in(db: &Connection, m: &Mail) -> Result<()> {
         db.execute(
@@ -744,13 +872,13 @@ impl Store {
         // legitimately change read/star/folder flags, so later steps must not
         // re-read those flags or "未读 → 标已读 → 归类" would stop after step one.
         let observed = rules::ObservedStatus::of(&m);
-        if Self::rule_blocks_move(&self.db()?, &m.id)? {
+        if Self::rule_blocks_move(&*self.db()?, &m.id)? {
             return Ok(0);
         }
         if m.saved_locally && !remote_only {
             archive::read_raw(&self.root, &m.hash)?;
         }
-        let non_unread = crate::search::is_non_unread_mail(&self.db()?, &m.id)?;
+        let non_unread = crate::search::is_non_unread_mail(&*self.db()?, &m.id)?;
         // Determine all required reads/saves before scheduling any earlier MOVE.
         // The continuation owns the full chain and keeps directory tasks held
         // until every ordered step has finished successfully.
@@ -827,7 +955,7 @@ impl Store {
                     } else {
                         continue;
                     }
-                    if r.stop || Self::unqueued_rule_failure_in(&self.db()?, r, &m.id)? {
+                    if r.stop || Self::unqueued_rule_failure_in(&*self.db()?, r, &m.id)? {
                         break;
                     }
                     continue;
@@ -1010,7 +1138,7 @@ impl Store {
             return Ok(0);
         }
         let mut n = 0;
-        for mail in Self::rule_candidates(&self.db()?)? {
+        for mail in Self::rule_candidates(&*self.db()?)? {
             if configured
                 .iter()
                 .any(|rule| rules::match_state(rule, &mail, false) != rules::MatchState::NoMatch)
@@ -1024,17 +1152,21 @@ impl Store {
     }
     pub fn log(&self, msg: &str) -> Result<()> {
         crate::diagnostics::append(&self.root, "INFO", "app", msg);
-        let db = self.db()?;
-        db.execute(
+        let mut db = self.db()?;
+        let tx = db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(err)?;
+        tx.execute(
             "INSERT INTO logs(time,message) VALUES(?1,?2)",
             params![chrono::Local::now().format("%m-%d %H:%M").to_string(), msg],
         )
         .map_err(err)?;
-        db.execute(
-            "DELETE FROM logs WHERE id NOT IN (SELECT id FROM logs ORDER BY id DESC LIMIT 500)",
+        tx.execute(
+            "DELETE FROM logs WHERE id <= (SELECT id FROM logs ORDER BY id DESC LIMIT 1 OFFSET 500)",
             [],
         )
         .map_err(err)?;
+        tx.commit().map_err(err)?;
         Ok(())
     }
     pub fn log_diagnostic(&self, level: &str, scope: &str, msg: &str) {

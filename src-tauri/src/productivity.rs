@@ -56,7 +56,7 @@ impl Store {
     }
     #[cfg(test)]
     pub fn unread_total(&self) -> Result<u64> {
-        Self::unread_total_in(&self.db()?)
+        Self::unread_total_in(&*self.db()?)
     }
     fn unread_total_in(db: &rusqlite::Connection) -> Result<u64> {
         let non_unread = crate::search::non_unread_mail_predicate("listing");
@@ -83,7 +83,7 @@ impl Store {
         Ok(Some((revision, Self::unread_total_in(&tx)?)))
     }
     pub fn preferences(&self) -> Result<Preferences> {
-        Self::preferences_in(&self.db()?)
+        Self::preferences_in(&*self.db()?)
     }
     fn preferences_in(db: &rusqlite::Connection) -> Result<Preferences> {
         let data: Option<String> = db
