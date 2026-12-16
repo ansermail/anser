@@ -9,7 +9,7 @@
 - Windows 验证只监听 `main` 与 Pull Request，已移除 `codex/windows-support`；Windows 验证和发版共享按平台区分的 Rust 构建缓存。
 - `0.1.57` 已用该流程完成正式发布：同一源码的 Checks、Windows validation 与 Preview Pages 先通过，随后五平台构建和 17 资源草稿成功。详细运行记录见 [0.1.57 发布工作点](working/releases/RELEASE_0_1_57_WORKING.md)，长期约束见 [测试、验收与发布规范](guidelines/testing-and-release.md#1-分层检查命令与发布全量门槛)。
 
-## 0.1.60 发布准备（2026-12-16）
+## 当前版本：0.1.60（2026-12-16）
 
 新增可选邮件标签页和右键批量关闭操作，增加 macOS 窗口唤起诊断。详见 [0.1.60 发布说明](releases/v0.1.60.md)和[发布工作点](working/releases/RELEASE_0_1_60_WORKING.md)。
 
