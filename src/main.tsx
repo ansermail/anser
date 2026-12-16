@@ -19,15 +19,38 @@ installBackspaceGuard();
 trackPointerFocus(document);
 initializeAppearance();
 const label = isTauri() ? getCurrentWebviewWindow().label : "main";
+const trackMainWindow =
+  isTauri() &&
+  label === "main" &&
+  document.documentElement.dataset.platform === "macos";
 function MainWindowReady() {
   React.useLayoutEffect(() => {
-    if (
-      isTauri() &&
-      label === "main" &&
-      document.documentElement.dataset.platform === "macos"
-    ) {
+    if (trackMainWindow) {
       void invoke("main_window_ready").catch(console.error);
     }
+  }, []);
+  React.useEffect(() => {
+    if (!trackMainWindow) return;
+    let live = true;
+    let frame = 0;
+    const subscription = getCurrentWebviewWindow()
+      .listen<number>("anser-main-window-resumed", ({ payload: id }) => {
+        if (!live) return;
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => {
+            void invoke("main_window_frame_sample", { id }).catch(
+              console.error,
+            );
+          });
+        });
+      })
+      .catch(console.error);
+    return () => {
+      live = false;
+      cancelAnimationFrame(frame);
+      void subscription.then((unlisten) => unlisten?.()).catch(console.error);
+    };
   }, []);
   return null;
 }

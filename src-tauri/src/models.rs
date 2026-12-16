@@ -466,6 +466,8 @@ pub struct Preferences {
     pub reading_cache_limit_mb: u64,
     #[serde(default)]
     pub english_quote_header: bool,
+    #[serde(default)]
+    pub mail_tabs_enabled: bool,
 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -480,6 +482,7 @@ impl Default for Preferences {
             reading_cache_days: default_reading_cache_days(),
             reading_cache_limit_mb: default_reading_cache_limit_mb(),
             english_quote_header: false,
+            mail_tabs_enabled: false,
         }
     }
 }

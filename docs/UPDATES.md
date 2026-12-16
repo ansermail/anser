@@ -9,7 +9,11 @@
 - Windows 验证只监听 `main` 与 Pull Request，已移除 `codex/windows-support`；Windows 验证和发版共享按平台区分的 Rust 构建缓存。
 - `0.1.57` 已用该流程完成正式发布：同一源码的 Checks、Windows validation 与 Preview Pages 先通过，随后五平台构建和 17 资源草稿成功。详细运行记录见 [0.1.57 发布工作点](working/releases/RELEASE_0_1_57_WORKING.md)，长期约束见 [测试、验收与发布规范](guidelines/testing-and-release.md#1-分层检查命令与发布全量门槛)。
 
-## 当前版本：0.1.57（2026-12-04）
+## 0.1.60 发布准备（2026-12-16）
+
+新增可选邮件标签页和右键批量关闭操作，增加 macOS 窗口唤起诊断。详见 [0.1.60 发布说明](releases/v0.1.60.md)和[发布工作点](working/releases/RELEASE_0_1_60_WORKING.md)。
+
+## 历史版本：0.1.57（2026-12-04）
 
 0.1.57 Alpha 将雁信带到 Linux `amd64` / `arm64` 桌面，提供 `.AppImage`、`.deb` 与 `.tar.gz`，其中 AppImage 支持应用内自动更新。本版同时加入邮件活动欢迎页、Windows 安装位置选择、全天未分配组空行与时间线开始时刻修正，以及三端品牌区和 Linux 窗口按钮改进。详细改动见 [0.1.57 发布说明](releases/v0.1.57.md)。
 

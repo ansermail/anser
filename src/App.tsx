@@ -18,6 +18,11 @@ import {
 } from "@/lib/i18n";
 import { LanguageSettings } from "./components/language-settings";
 import { WorkspaceSettings } from "./components/workspace-settings";
+import { MailTabSettings } from "./components/mail-tab-settings";
+import {
+  MailReaderTabs,
+  type MailReaderTab,
+} from "./components/mail-reader-tabs";
 import { ComposeQuoteSettings } from "./components/compose-quote-settings";
 import { OpenPgpSettings } from "./components/openpgp-settings";
 import { OpenPgpIndicator } from "./components/openpgp-banner";
@@ -394,6 +399,7 @@ export default function App({
     ),
     [sidebarOpen, setSidebarOpen] = useState(true),
     [selected, setSelected] = useState(initialMailId),
+    [mailTabs, setMailTabs] = useState<MailReaderTab[]>([]),
     [readerExpanded, setReaderExpanded] = useState(false),
     [detail, setDetail] = useState<Detail | null>(null),
     [headerMail, setHeaderMail] = useState<Mail | null>(null),
@@ -460,6 +466,10 @@ export default function App({
     [savingWorkbenchPreference, setSavingWorkbenchPreference] = useState(false),
     [englishQuoteHeader, setEnglishQuoteHeader] = useState(false),
     [savingQuotePreference, setSavingQuotePreference] = useState(false);
+  const [mailTabsEnabled, setMailTabsEnabled] = useState(false);
+  const [savingMailTabsPreference, setSavingMailTabsPreference] =
+    useState(false);
+  const activeMailTab = mailTabsEnabled && !!selected;
   const aiPreference = useAiPreference(demo);
   const showWorkbenchRef = useRef(showWorkbench);
   const taskPanelExpansion = useRef(new Map<string, boolean>());
@@ -473,18 +483,20 @@ export default function App({
         if (!live) return;
         setShowWorkbench(preferences.showWorkbench ?? true);
         setEnglishQuoteHeader(preferences.englishQuoteHeader ?? false);
+        setMailTabsEnabled(preferences.mailTabsEnabled ?? false);
         setWorkbenchPreferenceReady(true);
       })
       .catch((error) => {
         if (!live) return;
         setShowWorkbench(true);
+        setMailTabsEnabled(false);
         setWorkbenchPreferenceReady(true);
         toast.error(String(error));
       });
     return () => {
       live = false;
     };
-  }, []);
+  }, [demo]);
   useEffect(() => {
     let live = true;
     const revision = interfaceLanguageRevision();
@@ -1060,6 +1072,22 @@ export default function App({
       setSavingQuotePreference(false);
     }
   }
+  async function changeMailTabsEnabled(enabled: boolean) {
+    if (savingMailTabsPreference || enabled === mailTabsEnabled) return;
+    setSavingMailTabsPreference(true);
+    try {
+      await call("set_mail_tabs_enabled", { enabled });
+      if (demo !== isDemo()) return;
+      setMailTabsEnabled(enabled);
+      if (!enabled) {
+        setMailTabs([]);
+      }
+    } catch (error) {
+      toast.error(String(error));
+    } finally {
+      setSavingMailTabsPreference(false);
+    }
+  }
   const compose = useCallback(
     (mail?: Mail, forward = false, all = false, origin?: Detail) => {
       if (clearingDraftsNow.current) return;
@@ -1263,11 +1291,13 @@ export default function App({
   ) {
     ++notificationGeneration.current;
     setNotificationToken(null);
-    setNotificationSelected(null);
     notificationReading.current = "";
     setPage("mail");
     setSearch("");
-    setSelected("");
+    if (!mailTabsEnabled) {
+      setNotificationSelected(null);
+      setSelected("");
+    }
     setChecked([]);
     setActivityScope((scope) =>
       scope.accountId === accountId ? scope : { ...scope, accountId },
@@ -1403,7 +1433,7 @@ export default function App({
       navigationRequest.current++;
       navigationPending.current = false;
     };
-  }, [query, selected, page, demo, search]);
+  }, [query, selected, activeMailTab, page, demo, search]);
   function neighboringMail(
     direction: "previous" | "next",
     messages = data.messages,
@@ -1437,6 +1467,7 @@ export default function App({
   function canSeek() {
     if (
       !selected ||
+      activeMailTab ||
       dataScope.current !== readingScope() ||
       search !== query.search
     )
@@ -1455,6 +1486,7 @@ export default function App({
     );
   }
   function canNavigate(direction: "previous" | "next") {
+    if (activeMailTab) return false;
     if (neighboringMail(direction)) return true;
     return (
       canSeek() &&
@@ -1574,7 +1606,7 @@ export default function App({
     }
   }
   async function navigateReading(direction: "previous" | "next") {
-    if (navigationPending.current) return;
+    if (activeMailTab || navigationPending.current) return;
     const neighbor = neighboringMail(direction);
     if (neighbor) {
       await openMail(neighbor);
@@ -1665,7 +1697,35 @@ export default function App({
     }
   }
 
+  function selectReaderTab(id: string) {
+    if (selected === id) return;
+    ++notificationGeneration.current;
+    setNotificationToken(null);
+    readingNeighbors.current = null;
+    setSelected(id);
+  }
+
+  function closeReaderTabs(remaining: MailReaderTab[], fallbackId: string) {
+    if (!remaining.some((tab) => tab.id === selected)) {
+      selectReaderTab(fallbackId);
+    }
+    setMailTabs(remaining);
+  }
+
   async function openMail(m: Mail, messages = data.messages) {
+    if (mailTabsEnabled) {
+      const existing = mailTabs.find(
+        (tab) =>
+          tab.id === m.id ||
+          (grouped &&
+            !!m.conversationId &&
+            tab.conversationId === m.conversationId),
+      );
+      if (existing) {
+        selectReaderTab(existing.id);
+        return;
+      }
+    }
     ++notificationGeneration.current;
     setNotificationToken(null);
     setNotificationSelected(null);
@@ -1817,6 +1877,9 @@ export default function App({
     setOverviewPage("welcome");
     localChanges.current = new Map();
     refreshedReaderMetadata.current = null;
+    setMailTabs([]);
+    setMailTabsEnabled(false);
+    setWorkbenchPreferenceReady(false);
     if (demo) {
       leaveDemo();
       setDemo(false);
@@ -2759,6 +2822,15 @@ export default function App({
       : headerMail?.id === selected
         ? headerMail
         : null;
+  useLayoutEffect(() => {
+    if (!mailTabsEnabled || !activeMailBase) return;
+    const { id, subject, conversationId } = activeMailBase;
+    setMailTabs((tabs) =>
+      tabs.some((tab) => tab.id === id)
+        ? tabs
+        : [...tabs, { id, subject, conversationId }],
+    );
+  }, [activeMailBase, mailTabsEnabled]);
   const activeMail = activeMailBase
     ? {
         ...activeMailBase,
@@ -3994,6 +4066,7 @@ export default function App({
                         <DeleteArchiveDialog
                           onDeleted={() => {
                             setSelected("");
+                            setMailTabs([]);
                             setDetail(null);
                             void refresh();
                           }}
@@ -4017,6 +4090,15 @@ export default function App({
                         saving={savingWorkbenchPreference}
                         onVisibilityChange={(visible) =>
                           void changeWorkbenchVisibility(visible)
+                        }
+                      />
+                      <MailTabSettings
+                        enabled={mailTabsEnabled}
+                        disabled={
+                          !workbenchPreferenceReady || savingMailTabsPreference
+                        }
+                        onChange={(enabled) =>
+                          void changeMailTabsEnabled(enabled)
                         }
                       />
                       <AiPreference preference={aiPreference} />
@@ -4744,6 +4826,17 @@ export default function App({
                             </div>
                           </ContextMenuTrigger>
                           <ContextMenuContent>
+                            {mailTabsEnabled && (
+                              <>
+                                <ContextMenuItem
+                                  onSelect={() => void openMail(m)}
+                                >
+                                  <MailIcon />
+                                  {t("reader.tabs.open")}
+                                </ContextMenuItem>
+                                <ContextMenuSeparator />
+                              </>
+                            )}
                             {!isNonUnreadMail(m) && (
                               <ContextMenuItem
                                 onSelect={() =>
@@ -4924,10 +5017,16 @@ export default function App({
                 </section>
               }
             >
-              <section className="reader">
+              <MailReaderTabs
+                tabs={mailTabsEnabled ? mailTabs : []}
+                value={selected}
+                onSelect={selectReaderTab}
+                onClose={closeReaderTabs}
+              >
                 {activeMail ? (
                   <>
-                    {!!query.search &&
+                    {!activeMailTab &&
+                      !!query.search &&
                       search === query.search &&
                       !loading &&
                       dataScope.current === queryScope(query) &&
@@ -5565,7 +5664,7 @@ export default function App({
                 ) : (
                   readerWelcome
                 )}
-              </section>
+              </MailReaderTabs>
             </MailLayout>
           )}
         </SidebarInset>

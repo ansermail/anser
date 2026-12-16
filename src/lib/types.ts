@@ -353,6 +353,7 @@ export interface Preferences {
   readingCacheDays?: number;
   readingCacheLimitMb?: number;
   englishQuoteHeader?: boolean;
+  mailTabsEnabled?: boolean;
 }
 export interface NetworkProxy {
   name: string;

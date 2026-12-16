@@ -114,6 +114,9 @@ impl Store {
             std::mem::replace(&mut preferences.ai_enabled, enabled) != enabled
         })
     }
+    pub(crate) fn set_mail_tabs_enabled(&self, enabled: bool) -> Result<()> {
+        self.write_preferences(|preferences| preferences.mail_tabs_enabled = enabled)
+    }
     fn write_preferences<T>(&self, update: impl FnOnce(&mut Preferences) -> T) -> Result<T> {
         let mut db = self.db()?;
         let tx = db

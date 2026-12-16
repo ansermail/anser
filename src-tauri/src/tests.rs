@@ -1552,6 +1552,23 @@ fn configurable_sync_interval_and_wakeup_are_persistent_and_keep_busy_catchup_pe
 }
 
 #[test]
+fn mail_tabs_preference_defaults_to_off_and_updates_only_its_field() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path().into()).unwrap();
+    let legacy: Preferences = serde_json::from_str(r#"{"syncIntervalMinutes":15}"#).unwrap();
+    assert!(!legacy.mail_tabs_enabled);
+    store.save_preferences(&legacy).unwrap();
+    store.set_mail_tabs_enabled(true).unwrap();
+
+    let reopened = Store::new(dir.path().into()).unwrap();
+    let preferences = reopened.preferences().unwrap();
+    assert!(preferences.mail_tabs_enabled);
+    assert_eq!(preferences.sync_interval_minutes, 15);
+    reopened.set_mail_tabs_enabled(false).unwrap();
+    assert!(!store.preferences().unwrap().mail_tabs_enabled);
+}
+
+#[test]
 fn mail_lists_and_threads_order_instants_across_offsets_before_pagination() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::new(dir.path().into()).unwrap();

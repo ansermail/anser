@@ -1499,11 +1499,13 @@ export async function call<T = void>(
         result = readDemoPreferences();
         break;
       case "set_ai_enabled":
+      case "set_mail_tabs_enabled":
         demoStorage.setItem(
           key + "-preferences",
           JSON.stringify({
             ...readDemoPreferences(),
-            aiEnabled: args.enabled === true,
+            [command === "set_ai_enabled" ? "aiEnabled" : "mailTabsEnabled"]:
+              args.enabled === true,
           }),
         );
         break;
@@ -1531,6 +1533,7 @@ export async function call<T = void>(
           JSON.stringify({
             ...(args.preferences as Record<string, unknown>),
             aiEnabled: previous.aiEnabled,
+            mailTabsEnabled: previous.mailTabsEnabled,
             ...(Object.hasOwn(previous, "proxy")
               ? { proxy: previous.proxy }
               : {}),

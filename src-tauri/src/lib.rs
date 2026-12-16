@@ -804,11 +804,19 @@ async fn save_preferences(
             preferences.proxy = current.proxy.clone();
             preferences.do_not_disturb = current.do_not_disturb;
             preferences.ai_enabled = current.ai_enabled;
+            preferences.mail_tabs_enabled = current.mail_tabs_enabled;
             *current = preferences;
         })
     })
     .await
     .map_err(err)?
+}
+#[tauri::command]
+async fn set_mail_tabs_enabled(state: tauri::State<'_, AppState>, enabled: bool) -> Result<()> {
+    let store = state.store.clone();
+    tauri::async_runtime::spawn_blocking(move || store.set_mail_tabs_enabled(enabled))
+        .await
+        .map_err(err)?
 }
 #[tauri::command]
 async fn save_network_proxy(
@@ -2000,9 +2008,18 @@ fn show_main_window(app: &tauri::AppHandle) {
     show_main_window_now(app);
 }
 
+fn show_main_window_from_tray(app: &tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    startup_window::log_window(app, "Menu bar requested the main window".into());
+    show_main_window(app);
+}
+
 fn show_main_window_now(app: &tauri::AppHandle) {
     #[cfg(target_os = "macos")]
-    let _ = app.show();
+    {
+        startup_window::log_window(app, "Main window show requested".into());
+        let _ = app.show();
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -2017,6 +2034,15 @@ fn main_window_ready(window: tauri::WebviewWindow) {
     }
     #[cfg(not(target_os = "macos"))]
     let _ = window;
+}
+#[tauri::command]
+fn main_window_frame_sample(window: tauri::WebviewWindow, id: u32) {
+    #[cfg(target_os = "macos")]
+    if window.label() == "main" {
+        startup_window::frame_sample(window.app_handle(), id);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, id);
 }
 #[tauri::command]
 fn open_mail_ai_settings(app: tauri::AppHandle) -> Result<()> {
@@ -2657,7 +2683,7 @@ pub fn run() {
                 .menu(&tray_menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(move |app, event| match event.id().as_ref() {
-                    "tray-open" => show_main_window(app),
+                    "tray-open" => show_main_window_from_tray(app),
                     "tray-sync" => {
                         let store = app.state::<AppState>().store.clone();
                         let handle = app.clone();
@@ -2716,7 +2742,7 @@ pub fn run() {
                             ..
                         }
                     ) {
-                        show_main_window(tray.app_handle());
+                        show_main_window_from_tray(tray.app_handle());
                     }
                 })
                 .build(app)?;
@@ -2840,8 +2866,22 @@ pub fn run() {
             });
             Ok(())
         })
+        .on_page_load(|webview, payload| {
+            #[cfg(target_os = "macos")]
+            if webview.label() == "main"
+                && payload.event() == tauri::webview::PageLoadEvent::Finished
+            {
+                startup_window::log_window(webview.app_handle(), "Main WebView page loaded".into());
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (webview, payload);
+        })
         .on_window_event(|window, event| {
             if window.label() == "main" {
+                #[cfg(target_os = "macos")]
+                if let tauri::WindowEvent::Focused(focused) = event {
+                    startup_window::focus_changed(window.app_handle(), *focused);
+                }
                 #[cfg(target_os = "windows")]
                 if matches!(event, tauri::WindowEvent::Resized(_))
                     && window.is_minimized().unwrap_or(false)
@@ -2974,6 +3014,7 @@ pub fn run() {
             work_items::delete_work_item,
             open_mail_ai_settings,
             main_window_ready,
+            main_window_frame_sample,
             open_mail_reminder,
             translation::clear_translation_cache,
             get_preferences,
@@ -2982,6 +3023,7 @@ pub fn run() {
             get_interface_language,
             set_interface_language,
             save_preferences,
+            set_mail_tabs_enabled,
             save_network_proxy,
             desktop_settings,
             set_auto_start,
