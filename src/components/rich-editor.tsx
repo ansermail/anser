@@ -297,7 +297,9 @@ export function RichEditor({
   function closeAssistant() {
     if (!repairOpen) return false;
     setRepairOpen(false);
-    repairToggle.current?.focus({ preventScroll: true });
+    requestAnimationFrame(() =>
+      repairToggle.current?.focus({ preventScroll: true }),
+    );
     return true;
   }
   if (!editor) return null;

@@ -1,3 +1,4 @@
+import { ReaderSubject } from "./components/reader-subject";
 import { CalendarDays } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Workbench } from "@/components/workbench";
@@ -100,7 +101,13 @@ import { ToggleGroup, ToggleGroupItem } from "./components/ui/toggle-group";
 import { disableNativeContextMenu } from "./lib/context-menu";
 import { trackPointerFocus } from "./lib/webview-keys";
 import { useScrollFade } from "./lib/scroll-fade";
-import { NavigationLayout, MailLayout } from "./components/resizable-layout";
+import { useIsMobile } from "./hooks/use-mobile";
+import {
+  NavigationLayout,
+  MailLayout,
+  twoPaneWidth,
+  threePaneWidth,
+} from "./components/resizable-layout";
 import {
   MailBodySkeleton,
   MailListSkeleton,
@@ -320,6 +327,34 @@ function savedListMode(): "conversations" | "messages" {
 function queryScope(query: Query) {
   return JSON.stringify({ ...query, limit: 0 });
 }
+function MailListTitle({ title }: { title: string }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [clipped, setClipped] = useState(false);
+  useLayoutEffect(() => {
+    const el = heading.current;
+    if (!el) return;
+    const measure = () => setClipped(el.scrollWidth > el.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [title]);
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <h1 ref={heading} tabIndex={clipped ? 0 : undefined}>
+          {title}
+        </h1>
+      </TooltipTrigger>
+      {clipped && (
+        <TooltipContent className="max-w-[min(24rem,90vw)] wrap-anywhere">
+          {title}
+        </TooltipContent>
+      )}
+    </Tooltip>
+  );
+}
+
 export default function App({
   initialPage = "mail",
   initialSettingsSection = "accounts",
@@ -332,6 +367,10 @@ export default function App({
   initialDraft?: Compose | null;
 } = {}) {
   useLanguage();
+  const singlePane = useIsMobile(twoPaneWidth);
+  const [compactPage, setCompactPage] = useState<"list" | "reader" | null>(
+    null,
+  );
   const [overviewPage, setOverviewPage] = useState<"welcome" | "activity">(
     "welcome",
   );
@@ -469,6 +508,9 @@ export default function App({
   const [mailTabsEnabled, setMailTabsEnabled] = useState(false);
   const [savingMailTabsPreference, setSavingMailTabsPreference] =
     useState(false);
+  const singleView = singlePane
+    ? (compactPage ?? (selected ? "reader" : "list"))
+    : undefined;
   const activeMailTab = mailTabsEnabled && !!selected;
   const aiPreference = useAiPreference(demo);
   const showWorkbenchRef = useRef(showWorkbench);
@@ -629,6 +671,7 @@ export default function App({
         });
         readingNeighbors.current = null;
         setHeaderMail(mail);
+        setCompactPage(null);
         setSelected(mail.id);
         setDetailRetry((value) => value + 1);
       })
@@ -658,6 +701,10 @@ export default function App({
   useEffect(() => {
     if (data.remoteFolders) setServerFolders(data.remoteFolders);
   }, [data.remoteFolders]);
+  useEffect(() => {
+    if (!singlePane) setCompactPage(null);
+    else setReaderExpanded(false);
+  }, [singlePane]);
   useEffect(() => {
     if (!selected || page !== "mail") setReaderExpanded(false);
   }, [selected, page]);
@@ -1209,7 +1256,7 @@ export default function App({
         !e.shiftKey &&
         ["ArrowUp", "ArrowDown"].includes(e.key)
       ) {
-        if (page !== "mail" || !selected) return;
+        if (page !== "mail" || !selected || singleView === "list") return;
         const direction = e.key === "ArrowUp" ? "previous" : "next";
         if (canNavigate(direction)) {
           e.preventDefault();
@@ -1220,6 +1267,7 @@ export default function App({
       const action = mailShortcut(e);
       if (action) {
         if (
+          singleView === "list" ||
           page !== "mail" ||
           loading ||
           checked.length ||
@@ -1259,7 +1307,11 @@ export default function App({
         searchRef.current
       ) {
         e.preventDefault();
-        searchRef.current?.focus();
+        if (singleView === "reader" || readerExpanded) {
+          if (singleView) setCompactPage("list");
+          setReaderExpanded(false);
+          requestAnimationFrame(() => searchRef.current?.focus());
+        } else searchRef.current.focus();
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n") {
         e.preventDefault();
@@ -1271,6 +1323,8 @@ export default function App({
   }, [
     compose,
     page,
+    singleView,
+    readerExpanded,
     draft,
     selected,
     data,
@@ -1293,6 +1347,7 @@ export default function App({
     setNotificationToken(null);
     notificationReading.current = "";
     setPage("mail");
+    setCompactPage(singlePane ? "list" : null);
     setSearch("");
     if (!mailTabsEnabled) {
       setNotificationSelected(null);
@@ -1689,6 +1744,7 @@ export default function App({
       notificationReading.current = "";
       setNotificationToken(null);
       setNotificationSelected(null);
+      setCompactPage(null);
       setSelected(mail.id);
       setHeaderMail(mail);
     } catch {
@@ -1698,6 +1754,7 @@ export default function App({
   }
 
   function selectReaderTab(id: string) {
+    setCompactPage(null);
     if (selected === id) return;
     ++notificationGeneration.current;
     setNotificationToken(null);
@@ -1713,6 +1770,7 @@ export default function App({
   }
 
   async function openMail(m: Mail, messages = data.messages) {
+    setCompactPage(null);
     if (mailTabsEnabled) {
       const existing = mailTabs.find(
         (tab) =>
@@ -2837,6 +2895,30 @@ export default function App({
         ...localChanges.current.get(activeMailBase.id),
       }
     : null;
+  const senderBlock = activeMail && (
+    <div className="sender-block">
+      <span className="sender-avatar">
+        {senderName(activeMail.sender).slice(0, 1)}
+      </span>
+      <div>
+        <SenderIdentity
+          sender={activeMail.sender}
+          onComposeAddress={composeAddress}
+          onAddContact={saveContactAddress}
+        />
+        {activeMail.senderOnBehalfOf && (
+          <span
+            className="sender-on-behalf-of"
+            title={activeMail.senderOnBehalfOf}
+          >
+            {t("reader.sentBehalf", {
+              value0: activeMail.senderOnBehalfOf,
+            })}
+          </span>
+        )}
+      </div>
+    </div>
+  );
   const tagNameValue = tagNameDialog?.value.trim() || "";
   const tagNameInvalid =
     !tagNameValue ||
@@ -2858,6 +2940,7 @@ export default function App({
   const shell = (
     <SidebarProvider
       className={`app-shell ${readerExpanded ? "reader-expanded" : ""}`}
+      mobileBreakpoint={threePaneWidth}
       open={sidebarOpen}
       onOpenChange={setSidebarOpen}
     >
@@ -2894,6 +2977,7 @@ export default function App({
           variant="ghost"
           size="sm"
           className="connection"
+          aria-label={publicPreview ? t("app.backgroundTasks") : undefined}
           title={
             syncEmail
               ? `${t("app.backgroundTasks")} · ${t("mail.sync.checkingAccount", { value0: syncEmail })}`
@@ -4348,6 +4432,8 @@ export default function App({
             </section>
           ) : (
             <MailLayout
+              single={singleView}
+              onBack={() => setCompactPage("list")}
               expanded={readerExpanded}
               list={
                 <section className="message-list">
@@ -4358,8 +4444,8 @@ export default function App({
                         aria-label={t("app.toggleSidebar")}
                       />
                       <span className="list-heading-text inline-flex min-w-0 items-baseline gap-2">
-                        <h1 title={title}>{title}</h1>
-                        <span className="shrink-0 tabular-nums">
+                        <MailListTitle title={title} />
+                        <span className="list-heading-count shrink-0 tabular-nums">
                           {grouped
                             ? data.matched === 1
                               ? t("mail.list.conversation")
@@ -4374,6 +4460,22 @@ export default function App({
                         </span>
                       </span>
                     </div>
+                    {singlePane && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={
+                          selected
+                            ? t("reader.returnToMail")
+                            : overviewPage === "activity"
+                              ? t("mail.activity.title")
+                              : t("mail.activity.backToWelcome")
+                        }
+                        onClick={() => setCompactPage("reader")}
+                      >
+                        <ArrowRight />
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -5038,30 +5140,9 @@ export default function App({
                           </AlertDescription>
                         </Alert>
                       )}
-                    <div className="message-heading">
+                    <div key={activeMail.id} className="message-heading">
                       <div className="sender-line">
-                        <div className="sender-block">
-                          <span className="sender-avatar">
-                            {senderName(activeMail.sender).slice(0, 1)}
-                          </span>
-                          <div>
-                            <SenderIdentity
-                              sender={activeMail.sender}
-                              onComposeAddress={composeAddress}
-                              onAddContact={saveContactAddress}
-                            />
-                            {activeMail.senderOnBehalfOf && (
-                              <span
-                                className="sender-on-behalf-of"
-                                title={activeMail.senderOnBehalfOf}
-                              >
-                                {t("reader.sentBehalf", {
-                                  value0: activeMail.senderOnBehalfOf,
-                                })}
-                              </span>
-                            )}
-                          </div>
-                        </div>
+                        {!singlePane && senderBlock}
                         <div className="reader-toolbar">
                           <div>
                             <Tooltip>
@@ -5449,6 +5530,7 @@ export default function App({
                             )}
                           </Button>
                         </div>
+                        {singlePane && senderBlock}
                       </div>
                       <div className="recipient-line">
                         <MailRecipients
@@ -5529,7 +5611,7 @@ export default function App({
                         </div>
                       </div>
                       <div className="message-title-row">
-                        <h1>{activeMail.subject}</h1>
+                        <ReaderSubject subject={activeMail.subject} />
                         <div className="shrink-0" ref={setTranslationActions} />
                       </div>
                       <div ref={setTranslatedSubject} />

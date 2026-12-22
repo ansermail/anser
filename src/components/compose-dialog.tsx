@@ -36,7 +36,15 @@ import {
   detectAttachmentReminder,
 } from "@/lib/attachment-reminder";
 import { SelectField, SelectOption } from "@/components/ui/select-field";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Paperclip,
   Send,
@@ -163,6 +171,29 @@ export function ComposeDialog({
     useState("");
   const [deliveryPreview, setDeliveryPreview] = useState(false);
   const deliveryPreviewTrigger = useRef<HTMLButtonElement>(null);
+  const previewClose = useRef<HTMLButtonElement>(null);
+  const restorePreviewFocus = useRef(false);
+  const [compactPreview, setCompactPreview] = useState(false);
+  const previewOnly = deliveryPreview && compactPreview;
+  useLayoutEffect(() => {
+    const workspace = dialogElement.current?.parentElement;
+    if (!workspace || !deliveryPreview) return;
+    const measure = (width: number) =>
+      setCompactPreview(width > 0 && width <= 1060);
+    measure(workspace.clientWidth);
+    const observer = new ResizeObserver(([entry]) =>
+      measure(entry.contentRect.width),
+    );
+    observer.observe(workspace);
+    return () => observer.disconnect();
+  }, [deliveryPreview]);
+  useLayoutEffect(() => {
+    if (previewOnly) previewClose.current?.focus({ preventScroll: true });
+    if (!deliveryPreview && restorePreviewFocus.current) {
+      restorePreviewFocus.current = false;
+      deliveryPreviewTrigger.current?.focus({ preventScroll: true });
+    }
+  }, [deliveryPreview, previewOnly]);
   const previewContent = useMemo(
     () =>
       deliveryPreview && value
@@ -284,6 +315,7 @@ export function ComposeDialog({
           const rect = dialogElement.current?.getBoundingClientRect();
           if (
             !rect ||
+            dialogElement.current?.inert ||
             !insideComposeDrop(
               event.payload.position,
               rect,
@@ -639,8 +671,8 @@ export function ComposeDialog({
     }
   }
   function closeDeliveryPreview() {
+    restorePreviewFocus.current = true;
     setDeliveryPreview(false);
-    deliveryPreviewTrigger.current?.focus({ preventScroll: true });
   }
   const format = value ? composeFormat(value) : "plain";
   const hasContent = !!value && hasDraftContent(value);
@@ -804,6 +836,7 @@ export function ComposeDialog({
       }}
     >
       <DialogContent
+        data-preview-only={previewOnly || undefined}
         className={`compose-workspace ${expanded ? "compose-expanded" : ""}`}
         showCloseButton={false}
         onInteractOutside={(e) => e.preventDefault()}
@@ -824,7 +857,7 @@ export function ComposeDialog({
           }
         }}
       >
-        <div className="compose-dialog" ref={dialogElement}>
+        <div className="compose-dialog" ref={dialogElement} inert={previewOnly}>
           <DialogHeader>
             <div className="compose-heading">
               <DialogTitle>
@@ -1378,6 +1411,9 @@ export function ComposeDialog({
                 >
                   <PopoverTrigger asChild>
                     <Button
+                      className="compose-secondary-action"
+                      title={t("compose.scheduleSend")}
+                      aria-label={t("compose.scheduleSend")}
                       variant="outline"
                       disabled={
                         sending ||
@@ -1390,7 +1426,7 @@ export function ComposeDialog({
                       }
                     >
                       <Clock3 size={16} />
-                      {t("compose.scheduleSend")}
+                      <span>{t("compose.scheduleSend")}</span>
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent
@@ -1430,12 +1466,15 @@ export function ComposeDialog({
                     </Label>
                   )}
                 <Button
+                  className="compose-secondary-action"
+                  title={t("compose.addAttachment")}
+                  aria-label={t("compose.addAttachment")}
                   variant="outline"
                   onClick={() => void attach()}
                   disabled={sending || closing}
                 >
                   <Paperclip data-icon="inline-start" />
-                  {t("compose.addAttachment")}
+                  <span>{t("compose.addAttachment")}</span>
                 </Button>
                 <ComposePgpControl
                   accountId={value.accountId}
@@ -1520,6 +1559,7 @@ export function ComposeDialog({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
+                ref={previewClose}
                 aria-label={t("compose.closeSendPreview")}
                 onClick={closeDeliveryPreview}
               >

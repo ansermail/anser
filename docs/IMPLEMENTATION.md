@@ -1,5 +1,9 @@
 # 实施与验收状态
 
+## 自适应主窗口（2026-12-23，开发版）
+
+`src/components/resizable-layout.tsx` 根据列表、阅读区和导航的可用宽度切换分栏。单栏保留相同的列表和阅读实例，隐藏区域设为 inert。用户拖动分栏后记录偏好，临时布局变化只在当前窗口生效。三份主窗口配置下限统一为 680×650。写信预览、工作台清单和设置分类各自按实际容器宽度切换。验收结果及限制见[布局工作点](working/features/ADAPTIVE_LAYOUT_AUDIT_WORKING.md)。
+
 ## 本机 MCP 邮件与工作台接口（2026-12-06，开发预览）
 
 桌面二进制由 MCP 客户端以 `--mcp` 启动独立 stdio 进程，处理 JSON-RPC 初始化与工具发现、调用。兼容初始化握手式 MCP 2024-11-05 至 2025-11-25。stdio 分支在 Tauri、单实例转发、凭据、代理及后台任务初始化之前返回，不监听端口。stdout 仅承载协议消息，请求单行上限为 128 KiB。 [MCP stdio 规范](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#stdio)

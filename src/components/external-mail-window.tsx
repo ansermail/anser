@@ -1,3 +1,4 @@
+import { ReaderSubject } from "./reader-subject";
 import { AiEnabledContext, useAiPreference } from "@/hooks/use-ai-preference";
 import { DesktopTitlebar } from "./desktop-titlebar";
 import { formatMailTime, t, useLanguage } from "@/lib/i18n";
@@ -454,7 +455,12 @@ export function ExternalMailWindow() {
                 </div>
               </div>
               <div className="message-title-row">
-                <h1>{document.detail.mail.subject || t("outbox.noSubject")}</h1>
+                <ReaderSubject
+                  key={document.detail.mail.id}
+                  subject={
+                    document.detail.mail.subject || t("outbox.noSubject")
+                  }
+                />
                 <div className="shrink-0" ref={setTranslationActions} />
               </div>
               <div ref={setTranslatedSubject} />

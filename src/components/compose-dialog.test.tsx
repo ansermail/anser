@@ -118,6 +118,35 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 describe("compose formats and scheduling", () => {
+  it.each([1060, 1061])(
+    "protects the draft and restores focus at preview width %i",
+    async (width) => {
+      const workspace = document.querySelector(".compose-workspace")!;
+      Object.defineProperty(workspace, "clientWidth", {
+        configurable: true,
+        value: width,
+      });
+      const selector = 'textarea[aria-label="邮件正文"]';
+      await input(selector, "未发送的草稿");
+      await click("发送预览");
+      expect(workspace.hasAttribute("data-preview-only")).toBe(width === 1060);
+      expect(
+        workspace.querySelector(".compose-dialog")?.hasAttribute("inert"),
+      ).toBe(width === 1060);
+      if (width === 1060)
+        expect(document.activeElement?.getAttribute("aria-label")).toBe(
+          "关闭发送预览",
+        );
+      await click("关闭发送预览");
+      expect(document.activeElement?.getAttribute("aria-label")).toBe(
+        "发送预览",
+      );
+      expect(
+        (document.querySelector(selector) as HTMLTextAreaElement).value,
+      ).toBe("未发送的草稿");
+      expect(workspace.querySelector("[inert]")).toBeNull();
+    },
+  );
   it("renders original separately, previews delivery, and saves the include-original choice", async () => {
     seed = {
       ...seed,

@@ -92,6 +92,7 @@ export function SettingsLayout({
   accountCount: number;
 } & Record<Section, ReactNode>) {
   const container = useRef<HTMLDivElement>(null);
+  const navigation = useRef<HTMLDivElement>(null);
   const panelContainer = useRef<HTMLDivElement>(null);
   const scrollPositions = useRef(new Map<string, number>());
   useLayoutEffect(() => {
@@ -104,6 +105,26 @@ export function SettingsLayout({
       return observeScrollFade(panelContainer.current, "vertical");
   }, []);
   const [compact, setCompact] = useState(false);
+  useLayoutEffect(() => {
+    const el = navigation.current;
+    if (!compact || !el) return;
+    const reveal = () => {
+      const selected = el.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (!selected || el.scrollWidth <= el.clientWidth) return;
+      const offset =
+        selected.getBoundingClientRect().left - el.getBoundingClientRect().left;
+      if (offset < 0 || offset + selected.offsetWidth > el.clientWidth)
+        el.scrollLeft += offset - (el.clientWidth - selected.offsetWidth) / 2;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [compact, value]);
+  useEffect(() => {
+    if (compact && navigation.current)
+      return observeScrollFade(navigation.current, "horizontal");
+  }, [compact]);
   useEffect(() => {
     const element = container.current;
     if (!element) return;
@@ -123,6 +144,7 @@ export function SettingsLayout({
         className="settings-layout"
       >
         <TabsList
+          ref={navigation}
           aria-label={t("settings.categories")}
           className="settings-navigation"
         >
