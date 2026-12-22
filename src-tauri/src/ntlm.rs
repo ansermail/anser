@@ -105,7 +105,7 @@ pub fn parse_type2(raw: &[u8]) -> Result<NtlmChallenge, String> {
                 )
             }
             7 if alen == 8 => timestamp = Some(u64::from_le_bytes(val.try_into().unwrap())),
-            9 if alen == 4 => mic_required = u32::from_le_bytes(val.try_into().unwrap()) & 0x2 != 0,
+            6 if alen == 4 => mic_required = u32::from_le_bytes(val.try_into().unwrap()) & 0x2 != 0,
             _ => {}
         }
         j += 4 + alen;
@@ -150,9 +150,9 @@ pub fn type3(
     blob.extend_from_slice(&0u32.to_le_bytes());
     let mut info = ch.target_info.clone();
     if ch.mic_required {
-        // 在终止符前插入 MsvAvFlags(9, len 4, value 0x2)
+        // 在终止符前插入 MsvAvFlags(6, len 4, value 0x2)（MS-NLMP 2.2.2.1）
         let term = info.len().saturating_sub(4);
-        let mut av = 9u16.to_le_bytes().to_vec();
+        let mut av = 6u16.to_le_bytes().to_vec();
         av.extend_from_slice(&4u16.to_le_bytes());
         av.extend_from_slice(&2u32.to_le_bytes());
         info.splice(term..term, av);
@@ -263,6 +263,50 @@ mod tests {
         assert_eq!(flags & 0x02000000, 0); // 不带 VERSION（服务器接受形态）
     }
     #[test]
+    fn type2_av_flags_6_sets_mic_and_type3_appends_mic() {
+        let ch = parse_type2(&scripted_type2_with_av_flags()).unwrap();
+        assert!(
+            ch.mic_required,
+            "Type2 携带 MsvAvFlags(6)=0x2 时应检出 MIC 要求"
+        );
+        let t3 = type3(&ch, "zhang_mao", "pw", "").unwrap();
+        // MIC 追加在全部 payload 之后：各 security buffer 的终点应比消息末尾少 16 字节
+        let mut payload_end = 0usize;
+        for off in [12, 20, 28, 36, 44, 52] {
+            let (l, _, o) = sec(&t3, off);
+            payload_end = payload_end.max(o + l);
+        }
+        assert_eq!(payload_end + 16, t3.len());
+        // 不打印密码派生值：仅以布尔断言 MIC 已被填入（非全零占位）
+        assert!(
+            t3[t3.len() - 16..].iter().any(|&b| b != 0),
+            "MIC 不应为全零占位"
+        );
+        // NTLMv2 blob（nt 响应去掉前 16 字节 proof）的 target_info 应含 MsvAvFlags(6, len 4, value 0x2)
+        let (nl, _, no) = sec(&t3, 20);
+        let blob = &t3[no + 16..no + nl];
+        // blob 头：0x01 0x01 + 保留 4 + 时间戳 8 + 客户端挑战 8 + 保留 4 = 28 字节
+        let info = &blob[28..];
+        let mut found = false;
+        let mut j = 0;
+        while j + 4 <= info.len() {
+            let id = u16::from_le_bytes(info[j..j + 2].try_into().unwrap());
+            let len = u16::from_le_bytes(info[j + 2..j + 4].try_into().unwrap()) as usize;
+            if id == 0 {
+                break;
+            }
+            if id == 6
+                && len == 4
+                && j + 8 <= info.len()
+                && info[j + 4..j + 8] == 2u32.to_le_bytes()
+            {
+                found = true;
+            }
+            j += 4 + len;
+        }
+        assert!(found, "blob target_info 缺少 MsvAvFlags(6)=0x2 AV 对");
+    }
+    #[test]
     fn handshake_three_legs() {
         let t2 = scripted_type2();
         let mut legs = 0;
@@ -352,6 +396,13 @@ mod tests {
     }
     // 固定 AV 对构造的 Type2：domain=KINGDEE、无 AvFlags
     fn scripted_type2() -> Vec<u8> {
+        scripted_type2_impl(false)
+    }
+    // 同上，但在终止符前携带 MsvAvFlags(6, len 4, value 0x2)
+    fn scripted_type2_with_av_flags() -> Vec<u8> {
+        scripted_type2_impl(true)
+    }
+    fn scripted_type2_impl(with_av_flags: bool) -> Vec<u8> {
         let mut info = Vec::new();
         let mut push_av = |id: u16, val: Vec<u8>| {
             info.extend_from_slice(&id.to_le_bytes());
@@ -361,6 +412,9 @@ mod tests {
         push_av(2, utf16("KINGDEE")); // MsvAvNbDomainName
         push_av(4, utf16("kingdee.gbl")); // MsvAvDnsDomainName
         push_av(7, 132_500_000_000_000_000u64.to_le_bytes().to_vec()); // MsvAvTimestamp
+        if with_av_flags {
+            push_av(6, 2u32.to_le_bytes().to_vec()); // MsvAvFlags：要求 MIC
+        }
         info.extend_from_slice(&[0u8; 4]); // MsvAvEOL
         let mut v = b"NTLMSSP\0".to_vec();
         v.extend_from_slice(&2u32.to_le_bytes());
