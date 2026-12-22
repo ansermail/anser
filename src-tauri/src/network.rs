@@ -1764,8 +1764,10 @@ fn ews_fault_check(body: &[u8]) -> Result<()> {
 /// 故障类＝服务器明确拒绝：SOAP Fault/认证/URL（错误串携带 account.editor.ews* key
 /// 或 401 认证文案）。传输类（「EWS 请求失败：…」等）与其他错误不判来源无效，
 /// 与 isolate_folder 的既有原则一致：仅传输失败绝不隔离目录。
+/// ErrorServerBusy 是 Exchange 限流，瞬时故障：与传输类同列，同步失败也不隔离目录。
 fn ews_is_fault_class(e: &str) -> bool {
-    e.contains("account.editor.ews") || e.contains("EWS 认证失败")
+    !e.contains("ErrorServerBusy")
+        && (e.contains("account.editor.ews") || e.contains("EWS 认证失败"))
 }
 /// 与 IMAP 侧同一原则：只按完整名称精确匹配角色，绝不按用户路径子串猜测。
 fn ews_folder_role(row: &crate::ews::FolderRow) -> Option<FolderRole> {
@@ -2931,6 +2933,59 @@ mod tests {
             .unwrap();
         assert_eq!(trusted, 1);
         // 在途回写意图不被改成 isolated，恢复后仍可完成。
+        let status: String = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT status FROM server_operations WHERE id=?1",
+                [&op.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(status, "running");
+        let logged: bool = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM logs WHERE message LIKE '%EWS 同步失败%')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(logged);
+    }
+    #[test]
+    fn ews_sync_server_busy_keeps_folder_trusted() {
+        let (_temp, s, a, op) = ews_flag_seed();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                if soap.contains("FindFolder") {
+                    Ok((200, EWS_FOLDERS.to_vec()))
+                } else {
+                    Ok((
+                        500,
+                        ews_fault_xml("ErrorServerBusy", "The server is busy.").into_bytes(),
+                    ))
+                }
+            },
+            seen,
+        );
+        let err = sync_ews_with_transport(&s, &a, "p", "INBOX", &t, || {}).unwrap_err();
+        assert!(err.contains("ErrorServerBusy"), "err={err}");
+        // Exchange 限流是瞬时故障：与传输类同一原则，不隔离目录、不登记 folder_health。
+        assert!(s.folder_isolated_reason(&a.id, "INBOX").unwrap().is_none());
+        let trusted: i64 = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT COUNT(*) FROM trusted_sources WHERE account_id=?1 AND folder='INBOX' AND remote_id='ews:ITEM_A' AND active=1",
+                [&a.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(trusted, 1);
+        // 在途回写意图不被改成 isolated，退避后仍可完成。
         let status: String = s
             .db()
             .unwrap()
