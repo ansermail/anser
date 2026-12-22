@@ -2101,17 +2101,22 @@ pub fn ews_prepare(a: &Account) -> Result<crate::ews::EwsClient> {
 }
 /// 发信失败分类沿用 SMTP 语义（send_with 的 (&'static str, String) 约定）：
 /// 服务器明确裁决（认证失败 / SOAP Fault / 异常 HTTP 状态）＝结果已知 → failed；
-/// 传输类错误（「EWS 请求失败：…」）可能发生在 POST 已送达之后 → 结果不明 uncertain。
+/// 传输类错误可能发生在 POST 已送达之后 → 结果不明 uncertain。两个传输错误前缀
+/// 都属此类：「EWS 请求失败：…」（req.send() 失败）与「EWS 响应读取失败：…」
+/// （响应体读取失败，发生在 POST 已送达、响应头已返回之后）。
 /// 两类都绝不自动重发：outbox 记录保留，重发必须经人工确认（outbox_draft）。
 fn ews_send_failure(e: String) -> (&'static str, String) {
-    if e.starts_with("EWS 请求失败") {
+    if e.starts_with("EWS 请求失败") || e.starts_with("EWS 响应读取失败") {
         ("uncertain", e)
     } else {
         ("failed", e)
     }
 }
 /// 可注入传输的发送核心：MIME 原件逐字节 base64 进 CreateItem，不做任何改写。
-/// 200 响应仍可能携带 ResponseClass=Error 的故障，沿用 ews_fault_check 复核。
+/// 200 响应仍可能携带 ResponseClass=Error 的故障，沿用 ews_fault_check 复核；
+/// 无故障不等于成功——还必须有正面凭据（CreateItemResponseMessage 的
+/// ResponseClass="Success" 或 ResponseCode NoError）。200 的登录页 / 代理 HTML
+/// 两者皆无：POST 可能已送达，按结果不明 uncertain 处理，绝不标记已发送。
 pub(crate) fn ews_deliver_with_transport(
     client: &crate::ews::EwsClient,
     raw: &[u8],
@@ -2126,7 +2131,14 @@ pub(crate) fn ews_deliver_with_transport(
         &crate::ews::create_item_soap(&b64),
     )
     .map_err(ews_send_failure)?;
-    ews_fault_check(&body).map_err(ews_send_failure)
+    ews_fault_check(&body).map_err(ews_send_failure)?;
+    if !crate::ews::create_item_succeeded(&body) {
+        return Err((
+            "uncertain",
+            "EWS CreateItem 响应缺少成功凭据（ResponseClass=Success），无法确认服务器已发送，可能遇到登录页或代理拦截".into(),
+        ));
+    }
+    Ok(())
 }
 fn ews_deliver_raw(
     client: &crate::ews::EwsClient,
@@ -2142,6 +2154,62 @@ fn ews_deliver(
     message: &Message,
 ) -> std::result::Result<(), (&'static str, String)> {
     ews_deliver_raw(&client, &message.formatted())
+}
+/// EWS + PGP 即时发送：保护路径与 schedule/queue_send 完全一致（build_prepared_raw，
+/// 内部经 openpgp::protect_outgoing_mime 签名/加密），outbox 冻结保护后的原件。
+/// 保护失败发生在任何 POST 之前＝确定未发送，沿用 ews_prepare 的既有 failed 语义
+/// （直接报错、不留发送记录、草稿保留）；绝不回退明文投递。
+/// 流程与 send_with 的 EWS 分支一致，仅投递字节改为保护原件（deliver 缝按 &[u8] 注入）。
+pub(crate) fn ews_send_protected_with<T>(
+    store: &Store,
+    c: &Compose,
+    prepare: impl FnOnce(&Account) -> Result<T>,
+    deliver: impl FnOnce(T, &[u8]) -> std::result::Result<(), (&'static str, String)>,
+) -> Result<String> {
+    let db = store.db()?;
+    let exists: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM outbox WHERE id=?1)",
+            [&c.id],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    if exists {
+        return Err("这封邮件已有发送记录，请在发送记录中检查状态或准备重发".into());
+    }
+    let a = store.account(&c.account_id)?;
+    if !a.enabled {
+        return Err("此账号已暂停，请先启用".into());
+    }
+    let (_, raw) = build_prepared_raw(store, &a, c)?;
+    let transport = prepare(&a)?;
+    store.save_draft(c)?;
+    db.execute(
+        "INSERT INTO outbox(id,status,data,raw,updated_at,raw_hash) VALUES(?1,'sending',?2,?3,?4,?5)",
+        rusqlite::params![
+            c.id,
+            serde_json::to_string(c).map_err(err)?,
+            raw,
+            chrono::Utc::now().to_rfc3339(),
+            archive::digest(&raw)
+        ],
+    )
+    .map_err(err)?;
+    if let Err((status, error)) = deliver(transport, &raw) {
+        db.execute(
+            "UPDATE outbox SET status=?2,error=?3,updated_at=?4 WHERE id=?1",
+            rusqlite::params![c.id, status, error, chrono::Utc::now().to_rfc3339()],
+        )
+        .map_err(err)?;
+        return Err(format!(
+            "发送未完成：{error}。草稿和发送记录已保留，请检查发送记录。"
+        ));
+    }
+    store.confirm_smtp(&a, &c.id)?;
+    // SendAndSaveCopy：服务器已保存已发送副本，不做本地 Sent ingest（同 send_with EWS 分支）。
+    db.execute("DELETE FROM drafts WHERE id=?1", [&c.id])
+        .map_err(err)?;
+    Ok(ews_submitted_text(store))
 }
 /// 发送成功文案走 i18n 目录（notification.send.ewsSubmitted），按界面语言解析。
 fn ews_submitted_text(store: &Store) -> String {
@@ -2449,6 +2517,12 @@ pub fn send(store: &Store, c: &Compose) -> Result<String> {
         };
     }
     if a.protocol == "ews" {
+        if c.pgp_sign || c.pgp_encrypt {
+            // PGP 保护与定时/队列路径一致（build_prepared_raw）；保护失败绝不发明文。
+            return ews_send_protected_with(store, c, ews_prepare, |client, raw| {
+                ews_deliver_raw(&client, raw)
+            });
+        }
         return send_with(store, c, ews_prepare, ews_deliver);
     }
     send_with(
@@ -3345,6 +3419,178 @@ mod tests {
             ews_send_failure("EWS 请求失败：timeout".into()).0,
             "uncertain"
         );
+        // 响应体读取失败发生在 POST 已送达、响应头已返回之后 → 同样结果不明。
+        assert_eq!(
+            ews_send_failure("EWS 响应读取失败：connection closed mid-body".into()).0,
+            "uncertain"
+        );
+    }
+    #[test]
+    fn ews_send_pgp_sign_delivers_protected_mime() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        crate::openpgp::generate_key(&store, &a.id, "Test", &a.email, "ed25519", None, None)
+            .unwrap();
+        let mut draft = crate::tests::draft();
+        draft.pgp_sign = true;
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                assert!(soap.contains("CreateItem"));
+                Ok((200, ews_create_ok_xml().into_bytes()))
+            },
+            seen.clone(),
+        );
+        let result = ews_send_protected_with(
+            &store,
+            &draft,
+            |_| Ok(ews_send_client(&a)),
+            |client, raw| ews_deliver_with_transport(&client, raw, &t),
+        )
+        .unwrap();
+        assert_eq!(
+            result,
+            crate::interface_language::text("zh-CN", "notification.send.ewsSubmitted")
+        );
+        let bodies = seen.borrow();
+        assert_eq!(bodies.len(), 1);
+        assert!(bodies[0].contains(r#"MessageDisposition="SendAndSaveCopy""#));
+        let delivered = ews_mime_b64(&bodies[0]);
+        // 投递的必须是保护后的原件，而不是明文 formatted()。
+        let plaintext = build_prepared_message(&store, &a, &draft)
+            .unwrap()
+            .formatted();
+        assert_ne!(delivered, plaintext, "EWS+PGP 不得投递明文");
+        let text = String::from_utf8_lossy(&delivered);
+        assert!(text.contains("multipart/signed"), "RFC 3156 签名结构");
+        assert!(text.contains("application/pgp-signature"));
+        assert!(text.contains("-----BEGIN PGP SIGNATURE-----"));
+        // outbox 冻结的原件与投递字节一致（与定时路径同一保护原件语义）。
+        let raw: Vec<u8> = store
+            .db()
+            .unwrap()
+            .query_row("SELECT raw FROM outbox WHERE id=?1", [&draft.id], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(raw, delivered);
+        assert_eq!(store.outbox().unwrap()[0].status, "sent");
+        assert!(store.drafts().unwrap().is_empty());
+        assert_eq!(ews_sent_ingest_count(&store, &draft.id), 0);
+    }
+    #[test]
+    fn ews_send_pgp_encrypt_delivers_protected_mime() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        crate::openpgp::generate_key(&store, &a.id, "Test", &a.email, "ed25519", None, None)
+            .unwrap();
+        // 收件人（to/cc/bcc）公钥齐备才允许加密发送。
+        for (id, email) in [
+            ("acc-alex", "alex@example.com"),
+            ("acc-other", "other@example.com"),
+            ("acc-private", "private@example.com"),
+        ] {
+            crate::openpgp::generate_key(&store, id, "", email, "ed25519", None, None).unwrap();
+        }
+        let mut draft = crate::tests::draft();
+        draft.pgp_sign = true;
+        draft.pgp_encrypt = true;
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                assert!(soap.contains("CreateItem"));
+                Ok((200, ews_create_ok_xml().into_bytes()))
+            },
+            seen.clone(),
+        );
+        ews_send_protected_with(
+            &store,
+            &draft,
+            |_| Ok(ews_send_client(&a)),
+            |client, raw| ews_deliver_with_transport(&client, raw, &t),
+        )
+        .unwrap();
+        let bodies = seen.borrow();
+        assert_eq!(bodies.len(), 1);
+        let delivered = ews_mime_b64(&bodies[0]);
+        let plaintext = build_prepared_message(&store, &a, &draft)
+            .unwrap()
+            .formatted();
+        assert_ne!(delivered, plaintext, "EWS+PGP 不得投递明文");
+        let text = String::from_utf8_lossy(&delivered);
+        assert!(text.contains("multipart/encrypted"), "RFC 3156 加密结构");
+        assert!(text.contains("application/pgp-encrypted"));
+        assert!(text.contains("-----BEGIN PGP MESSAGE-----"));
+        assert!(!text.contains("Hello Alex"), "明文正文不得出现在投递原件中");
+        let raw: Vec<u8> = store
+            .db()
+            .unwrap()
+            .query_row("SELECT raw FROM outbox WHERE id=?1", [&draft.id], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(raw, delivered);
+        assert_eq!(store.outbox().unwrap()[0].status, "sent");
+        assert!(store.drafts().unwrap().is_empty());
+        assert_eq!(ews_sent_ingest_count(&store, &draft.id), 0);
+    }
+    #[test]
+    fn ews_send_pgp_protection_failure_never_delivers() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        // 未配置任何 OpenPGP 密钥：保护必然失败。
+        let mut draft = crate::tests::draft();
+        draft.pgp_sign = true;
+        let err = ews_send_protected_with(
+            &store,
+            &draft,
+            |_| Ok(ews_send_client(&a)),
+            |_, _| panic!("保护失败绝不投递任何字节（包括明文）"),
+        )
+        .unwrap_err();
+        assert!(err.contains("OpenPGP"), "err={err}");
+        // 保护失败发生在任何 POST 之前＝确定未发送：不留发送记录，更不得发明文。
+        assert!(store.outbox().unwrap().is_empty());
+    }
+    #[test]
+    fn ews_send_200_without_success_evidence_is_uncertain() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let draft = crate::tests::draft();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        // 200 + HTML 登录页（FBA 表单认证 / 代理拦截）：没有任何 SOAP 成功凭据。
+        let t = ews_fake_transport(
+            |_| Ok((200, b"<html><body>Please sign in</body></html>".to_vec())),
+            seen.clone(),
+        );
+        let err = send_with(
+            &store,
+            &draft,
+            |_| Ok(ews_send_client(&a)),
+            |client, message| ews_deliver_with_transport(&client, &message.formatted(), &t),
+        )
+        .unwrap_err();
+        assert!(err.contains("成功凭据"), "err={err}");
+        // POST 可能已送达：不得标 sent、不得删草稿、不得自动重发。
+        assert_eq!(store.outbox().unwrap()[0].status, "uncertain");
+        assert_eq!(store.drafts().unwrap()[0].id, draft.id);
+        assert_eq!(ews_sent_ingest_count(&store, &draft.id), 0);
+        assert!(send_with(
+            &store,
+            &draft,
+            |_| Ok(()),
+            |(): (), _| panic!("结果不明不得自动重发"),
+        )
+        .is_err());
+        assert_eq!(seen.borrow().len(), 1);
     }
     #[test]
     fn ews_scheduled_send_uses_create_item_and_skips_local_sent() {

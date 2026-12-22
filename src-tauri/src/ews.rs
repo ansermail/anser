@@ -396,6 +396,30 @@ pub fn fault(xml: &[u8]) -> Option<(String, String)> {
     }
 }
 
+/// CreateItem 成功的正面凭据：CreateItemResponseMessage 携带 ResponseClass="Success"，
+/// 或其子树内出现 ResponseCode=NoError。200 的登录页 / 代理 HTML 两者皆无 → false，
+/// 调用方必须按「结果不明」处理（POST 可能已送达），绝不据此标记已发送。
+pub fn create_item_succeeded(xml: &[u8]) -> bool {
+    let mut ok = false;
+    let _ = scan(xml, |path, ev| match ev {
+        Ev::Open(a)
+            if last(path) == "CreateItemResponseMessage"
+                && attr(&a, "ResponseClass") == "Success" =>
+        {
+            ok = true;
+        }
+        Ev::Text(t)
+            if last(path) == "ResponseCode"
+                && t.trim() == "NoError"
+                && path.iter().any(|p| p == "CreateItemResponseMessage") =>
+        {
+            ok = true;
+        }
+        _ => {}
+    });
+    ok
+}
+
 pub fn map_fault(code: &str) -> &'static str {
     match code {
         "ErrorAccessDenied" | "ErrorInvalidUserOrPassword" => "account.editor.ewsAuthFailed",
@@ -511,6 +535,70 @@ mod tests {
   </s:Body>
 </s:Envelope>"#;
         assert!(fault(ok).is_none());
+    }
+    #[test]
+    fn create_item_success_requires_positive_evidence() {
+        let ok = br#"<?xml version="1.0"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+  <s:Body>
+    <m:CreateItemResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages"
+                          xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types">
+      <m:ResponseMessages>
+        <m:CreateItemResponseMessage ResponseClass="Success">
+          <m:ResponseCode>NoError</m:ResponseCode>
+        </m:CreateItemResponseMessage>
+      </m:ResponseMessages>
+    </m:CreateItemResponse>
+  </s:Body>
+</s:Envelope>"#;
+        assert!(create_item_succeeded(ok));
+        // ResponseCode NoError 本身即正面凭据（即使 ResponseClass 缺失/异常写法）。
+        let no_error_only = br#"<?xml version="1.0"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+  <s:Body>
+    <m:CreateItemResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages">
+      <m:ResponseMessages>
+        <m:CreateItemResponseMessage>
+          <m:ResponseCode>NoError</m:ResponseCode>
+        </m:CreateItemResponseMessage>
+      </m:ResponseMessages>
+    </m:CreateItemResponse>
+  </s:Body>
+</s:Envelope>"#;
+        assert!(create_item_succeeded(no_error_only));
+        // 200 登录页 / 代理 HTML、空响应：没有任何凭据 → 不得判成功。
+        assert!(!create_item_succeeded(
+            b"<html><body>Please sign in</body></html>"
+        ));
+        assert!(!create_item_succeeded(b""));
+        // ResponseClass=Error 且无 NoError → 无成功凭据。
+        let error = br#"<?xml version="1.0"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+  <s:Body>
+    <m:CreateItemResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages">
+      <m:ResponseMessages>
+        <m:CreateItemResponseMessage ResponseClass="Error">
+          <m:ResponseCode>ErrorAccessDenied</m:ResponseCode>
+        </m:CreateItemResponseMessage>
+      </m:ResponseMessages>
+    </m:CreateItemResponse>
+  </s:Body>
+</s:Envelope>"#;
+        assert!(!create_item_succeeded(error));
+        // 其他操作（FindFolder）的 NoError 不是 CreateItem 的成功凭据。
+        let find_folder_ok = br#"<?xml version="1.0"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+  <s:Body>
+    <m:FindFolderResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages">
+      <m:ResponseMessages>
+        <m:FindFolderResponseMessage ResponseClass="Success">
+          <m:ResponseCode>NoError</m:ResponseCode>
+        </m:FindFolderResponseMessage>
+      </m:ResponseMessages>
+    </m:FindFolderResponse>
+  </s:Body>
+</s:Envelope>"#;
+        assert!(!create_item_succeeded(find_folder_ok));
     }
     #[test]
     fn parse_update_returns_new_change_key() {
