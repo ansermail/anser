@@ -29,14 +29,14 @@
 
 ## 验证证据（2026-12-18，本机 macOS arm64）
 
-- **Rust 全量**：`pnpm test:rust` 600 passed / 0 failed / 9 ignored，另有 1 项集成测试通过。各任务评审轮计数：Task 2 修复轮 ntlm 8+1ign、Task 4 修复轮 589 passed、Task 5 修复轮 600 passed。
+- **Rust 全量**：`pnpm test:rust` 602 passed / 0 failed / 9 ignored，另有 1 项集成测试通过。各任务评审轮计数：Task 2 修复轮 ntlm 8+1ign、Task 4 修复轮 589 passed、Task 5 修复轮 600 passed；终审修复波新增 ErrorItemNotFound 竞态 2 项后 602 passed，NTLM 校准（ignored）复跑 PASS。
 - **校准**：NTLMv2 对服务器接受向量逐字节匹配（PASS）；向量文件不入仓库。
 - **全量门禁**（Task 6，逐项）：
   - `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`：通过。
-  - `pnpm test:rust`：600 passed / 9 ignored（+1 集成）。
+  - `pnpm test:rust`：602 passed / 9 ignored（+1 集成）。
   - `cargo test --manifest-path src-tauri/vendor/imap-proto/Cargo.toml`：40 passed。
   - `pnpm check:ui`：通过。
-  - `pnpm check:i18n`：通过（2,322 条双语键，键与插值一致）。
+  - `pnpm check:i18n`：通过（2,320 条双语键，键与插值一致；终审删除 2 个未接线键）。
   - `pnpm format:check`：通过。
   - `pnpm test:changed`：纯文档改动无用例入选（`--passWithNoTests` 通过）；另行直跑 EWS 相关前端文件（见下）。
   - `pnpm build`（含 check:ui / check:i18n / tsc -b / vite build）：通过。
@@ -46,11 +46,11 @@
 
 ## 实机验收证据（2026-12-22，Task 7，用户明确授权的例外）
 
-环境：内网 Exchange 2010（kdmail.kingdee.com/EWS/Exchange.asmx），直连无代理（`ews::http_client` 内置 `no_proxy`），TLS 走系统信任链（内部 CA 已入本机钥匙串），未跳过任何校验。凭据经用户同意存 macOS 钥匙串（service=anser-ews-acceptance），运行时 `security … -w` 经 stdin 进入 harness 内存，不进 argv/日志/文件/Git；harness 为临时 `#[ignore]` 测试（network.rs 内临时模块），运行后整块删除、未入 Git；断言输出仅计数/布尔/状态码，不含密码、NTLM 值与真实邮件主题/正文/地址。
+环境：内网 Exchange 2010（mail.example.internal/EWS/Exchange.asmx，主机名脱敏），直连无代理（`ews::http_client` 内置 `no_proxy`），TLS 走系统信任链（内部 CA 已入本机钥匙串），未跳过任何校验。凭据经用户同意存 macOS 钥匙串（service=anser-ews-acceptance），运行时 `security … -w` 经 stdin 进入 harness 内存，不进 argv/日志/文件/Git；harness 为临时 `#[ignore]` 测试（network.rs 内临时模块），运行后整块删除、未入 Git；断言输出仅计数/布尔/状态码，不含密码、NTLM 值与真实邮件主题/正文/地址。
 
-- **NTLM 握手**：Type1 → 401 挑战 → Type3（KINGDEE 域，key 与域字段自洽的生产形态）→ 末腿 HTTP 200。**遗留裁定实证：服务器接受 KINGDEE 域 Type3，无需改域字段**。Type2 无 AvFlags（mic_required=false），MIC 路径实网未覆盖（与抓包一致）。
+- **NTLM 握手**：Type1 → 401 挑战 → Type3（企业域，key 与域字段自洽的生产形态）→ 末腿 HTTP 200。**遗留裁定实证：服务器接受企业域 Type3，无需改域字段**。Type2 无 AvFlags（mic_required=false），MIC 路径实网未覆盖（与抓包一致）。
 - **只读同步**：`ews_folders` 生产入口返回 9 个文件夹（INBOX TotalCount=76）；`sync_ews` 生产入口 INBOX 入库 76 封；最新一封真实邮件的 MIME 存档与 GetItem 原件逐字节一致，store 检索/FTS 路径命中（matched=1）。
-- **自发自收**：主题「雁信联调」、收件人仅 zhang_mao@kingdee.com、无抄送密送。seam：`send_with` + 仓库真实投递核心 `ews_deliver_with_transport`（prepare 缝注入内存凭据以绕开钥匙串应用集成，直连传输由 `ews::http_transport` 构建）。CreateItem 正面成功凭据（ResponseClass=Success）、outbox 状态 sent；Sent 文件夹（显示名「已发送邮件」）参数化同步带回服务器保存副本；INBOX 增量同步收到自收副本。观察：CreateItem 成功后 Sent 副本非即时可见（Exchange 异步保存），数秒后的同步才带回——harness 以轮询等待处理，非客户端缺陷。
+- **自发自收**：主题「雁信联调」、收件人仅本人公司邮箱（地址脱敏）、无抄送密送。seam：`send_with` + 仓库真实投递核心 `ews_deliver_with_transport`（prepare 缝注入内存凭据以绕开钥匙串应用集成，直连传输由 `ews::http_transport` 构建）。CreateItem 正面成功凭据（ResponseClass=Success）、outbox 状态 sent；Sent 文件夹（显示名「已发送邮件」）参数化同步带回服务器保存副本；INBOX 增量同步收到自收副本。观察：CreateItem 成功后 Sent 副本非即时可见（Exchange 异步保存），数秒后的同步才带回——harness 以轮询等待处理，非客户端缺陷。
 - **已读回写**：operations worker 路径（change_mail → due/claim → `apply_ews_read_with_transport` → finish），UpdateItem Success，新 ChangeKey 持久化且与旧值不同，本地已读态一致。
 - **清理**：仅按精确 ItemId 对本次自建两封（INBOX 副本 + Sent 副本）执行 EWS DeleteItem（DeleteType=MoveToDeletedItems，可恢复删除；仓库无 DeleteItem 构造器，清理信封由 harness 构造、仍经仓库 `call_with` NTLM 传输投递），两封均 Success；随后同步的 Delete 事件将两条来源置 active=0 确认服务器侧删除。测试副本留在「已删除邮件」，未触碰其他真实邮件；本地临时库运行后销毁。
 - **仍未验证**：云端构建、正式发布；PGP+EWS 实网发送（用户无 PGP 密钥，不扩授权）；定时发送实网（`send_scheduled` 钥匙串路由）；`send()`/`send_scheduled()` 完整钥匙串路由（harness 走 send_with seam）；MIC 路径（服务器 Type2 无 AvFlags，无法实网触发）。
@@ -70,6 +70,6 @@
 
 ## 下一步
 
-1. **Task 7 授权实机验收已完成（2026-12-22）**：结果见上「实机验收证据」；KINGDEE 域 Type3 被接受，无需改码；MIC 路径因服务器 Type2 无 AvFlags 无法实网触发，维持单测覆盖。
+1. **Task 7 授权实机验收已完成（2026-12-22）**：结果见上「实机验收证据」；企业域 Type3 被接受，无需改码；MIC 路径因服务器 Type2 无 AvFlags 无法实网触发，维持单测覆盖。
 2. **Task 8 PR**：`gh auth login` 浏览器确认（用户闸门）后 push `feat/ews-exchange`，PR 至 `ansermail/anser:main`，body 含动机/实测证据/设计链接/测试/授权验收/局限。
 3. 云端构建与正式发布未验证；未验收分支不混入正式发布。

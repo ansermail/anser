@@ -668,7 +668,7 @@ mod tests {
     fn ews_account_validates_with_url() {
         let mut a = account();
         a.protocol = "ews".into();
-        a.ews_url = "https://kdmail.kingdee.com/EWS/Exchange.asmx".into();
+        a.ews_url = "https://mail.example.internal/EWS/Exchange.asmx".into();
         a.incoming_host = String::new();
         a.smtp_host = String::new();
         assert!(a.validate().is_ok());

@@ -253,9 +253,9 @@ mod tests {
     #[test]
     fn type2_parse_and_type3_shape() {
         let ch = parse_type2(&scripted_type2()).unwrap();
-        assert_eq!(ch.domain, "KINGDEE");
+        assert_eq!(ch.domain, "EXAMPLE");
         assert!(!ch.mic_required);
-        let t3 = type3(&ch, "zhang_mao", "pw", "").unwrap();
+        let t3 = type3(&ch, "testuser", "pw", "").unwrap();
         assert_eq!(u32::from_le_bytes(t3[8..12].try_into().unwrap()), 3);
         let nt_len = u16::from_le_bytes(t3[20..22].try_into().unwrap()) as usize;
         assert!(nt_len > 24); // NTLMv2
@@ -269,7 +269,7 @@ mod tests {
             ch.mic_required,
             "Type2 携带 MsvAvFlags(6)=0x2 时应检出 MIC 要求"
         );
-        let t3 = type3(&ch, "zhang_mao", "pw", "").unwrap();
+        let t3 = type3(&ch, "testuser", "pw", "").unwrap();
         // MIC 追加在全部 payload 之后：各 security buffer 的终点应比消息末尾少 16 字节
         let mut payload_end = 0usize;
         for off in [12, 20, 28, 36, 44, 52] {
@@ -442,7 +442,7 @@ mod tests {
     fn b64d(s: &str) -> Vec<u8> {
         base64::engine::general_purpose::STANDARD.decode(s).unwrap()
     }
-    // 固定 AV 对构造的 Type2：domain=KINGDEE、无 AvFlags
+    // 固定 AV 对构造的 Type2：domain=EXAMPLE、无 AvFlags
     fn scripted_type2() -> Vec<u8> {
         scripted_type2_impl(false)
     }
@@ -457,8 +457,8 @@ mod tests {
             info.extend_from_slice(&(val.len() as u16).to_le_bytes());
             info.extend_from_slice(&val);
         };
-        push_av(2, utf16("KINGDEE")); // MsvAvNbDomainName
-        push_av(4, utf16("kingdee.gbl")); // MsvAvDnsDomainName
+        push_av(2, utf16("EXAMPLE")); // MsvAvNbDomainName
+        push_av(4, utf16("example.internal")); // MsvAvDnsDomainName
         push_av(7, 132_500_000_000_000_000u64.to_le_bytes().to_vec()); // MsvAvTimestamp
         if with_av_flags {
             push_av(6, 2u32.to_le_bytes().to_vec()); // MsvAvFlags：要求 MIC

@@ -1787,6 +1787,17 @@ fn ews_is_fault_class(e: &str) -> bool {
     !e.contains("ErrorServerBusy")
         && (e.contains("account.editor.ews") || e.contains("EWS 认证失败"))
 }
+/// 单封邮件级「已被服务器删除/移走」：SyncFolderItems 列表与 GetItem 取原件之间、
+/// 或回写冲突刷新期间，别的客户端删信是常见竞态。这不是文件夹级拒绝：
+/// 同步按删除置墓碑并继续本页，回写只阻断该条操作；均不隔离、不登记 folder_health。
+/// 覆盖两种响应形态：非 200 SOAP Fault（call_with 已映射为携带 ResponseCode 的
+/// Err 串）与 HTTP 200 但 ResponseClass=Error（fault 提取 ErrorItemNotFound）。
+fn ews_item_not_found(body: &std::result::Result<Vec<u8>, String>) -> bool {
+    match body {
+        Err(e) => e.contains("ErrorItemNotFound"),
+        Ok(b) => matches!(crate::ews::fault(b), Some((code, _)) if code == "ErrorItemNotFound"),
+    }
+}
 /// 与 IMAP 侧同一原则：只按完整名称精确匹配角色，绝不按用户路径子串猜测。
 fn ews_folder_role(row: &crate::ews::FolderRow) -> Option<FolderRole> {
     match row.display.trim().to_lowercase().as_str() {
@@ -1930,7 +1941,15 @@ fn sync_ews_pages(
                         &a.username,
                         password,
                         &crate::ews::get_item_soap(&change.item_id),
-                    )?;
+                    );
+                    if ews_item_not_found(&body) {
+                        // 邮件已在服务器上消失：与 Delete 事件同一墓碑路径
+                        // （无本地记录时为空操作），继续本页其余变更并正常推进
+                        // SyncState，不隔离目录、不记故障，避免整页反复重放卡死。
+                        store.ews_delete_item(&a.id, folder, &change.item_id)?;
+                        continue;
+                    }
+                    let body = body?;
                     ews_fault_check(&body)?;
                     let (item_id, change_key, raw) = crate::ews::parse_item(&body)?;
                     let latest = store.account(&a.id)?;
@@ -2062,8 +2081,15 @@ pub(crate) fn apply_ews_read_with_transport(
                 &a.username,
                 password,
                 &crate::ews::get_item_soap(item_id),
-            )
-            .map_err(|e| ews_write_failure(store, a, op, e))?;
+            );
+            if ews_item_not_found(&body) {
+                // 邮件已被服务器删除：只阻断这一条操作，不登记 folder_health、
+                // 不隔离目录（下一次完整同步的 Delete 事件会置墓碑）。
+                return Err(Failure::Blocked(
+                    "该邮件已被服务器删除或移走，请重新收取后再操作".into(),
+                ));
+            }
+            let body = body.map_err(|e| ews_write_failure(store, a, op, e))?;
             ews_fault_check(&body).map_err(|e| ews_write_failure(store, a, op, e))?;
             let (fresh_id, fresh_key, _raw) =
                 crate::ews::parse_item(&body).map_err(|e| ews_write_failure(store, a, op, e))?;
@@ -3223,6 +3249,163 @@ mod tests {
             )
             .unwrap();
         assert!(logged);
+    }
+    #[test]
+    fn ews_sync_item_not_found_tombstones_and_continues() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        // 预置 ITEM_GONE：GetItem 命中 ErrorItemNotFound 时应走删除墓碑路径。
+        let raw_gone = String::from_utf8(crate::tests::raw())
+            .unwrap()
+            .replace("Project invoice", "Gone message");
+        store
+            .ingest(&a, "INBOX", "ews:ITEM_GONE", raw_gone.as_bytes(), false)
+            .unwrap();
+        let mail_gone = store
+            .source_mail_id(&a.id, "INBOX", "ews:ITEM_GONE")
+            .unwrap()
+            .unwrap();
+        store
+            .ews_upsert_item(&a.id, "INBOX", "ITEM_GONE", "CKG", &mail_gone)
+            .unwrap();
+        let item_xml = ews_item_xml("ITEM_A", "CK1", &crate::tests::raw());
+        // 同一页三条 Create：ITEM_GONE（有本地记录）、ITEM_A（正常）、
+        // ITEM_MISSING（无本地记录，同样命中 ErrorItemNotFound，应跳过不报错）。
+        let page = ews_sync_page_xml(
+            r#"<t:Create><t:ItemId Id="ITEM_GONE" ChangeKey="CKG2"/></t:Create><t:Create><t:ItemId Id="ITEM_A" ChangeKey="CK1"/></t:Create><t:Create><t:ItemId Id="ITEM_MISSING" ChangeKey="CKM"/></t:Create>"#,
+            "S1",
+            false,
+        );
+        // ITEM_MISSING 用另一种真实形态：HTTP 200 + ResponseClass=Error。
+        let not_found_200 = ews_envelope(
+            r#"<m:GetItemResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages"><m:ResponseMessages><m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:MessageText>The specified object was not found in the store.</m:MessageText></m:GetItemResponseMessage></m:ResponseMessages></m:GetItemResponse>"#,
+        );
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            move |soap| {
+                if soap.contains("FindFolder") {
+                    Ok((200, EWS_FOLDERS.to_vec()))
+                } else if soap.contains("SyncFolderItems") {
+                    Ok((200, page.as_bytes().to_vec()))
+                } else if soap.contains("ITEM_GONE") {
+                    Ok((
+                        500,
+                        ews_fault_xml(
+                            "ErrorItemNotFound",
+                            "The specified object was not found in the store.",
+                        )
+                        .into_bytes(),
+                    ))
+                } else if soap.contains("ITEM_MISSING") {
+                    Ok((200, not_found_200.as_bytes().to_vec()))
+                } else if soap.contains("GetItem") {
+                    Ok((200, item_xml.as_bytes().to_vec()))
+                } else {
+                    panic!("未预期的 SOAP 请求")
+                }
+            },
+            seen,
+        );
+        let n = sync_ews_with_transport(&store, &a, "p", "INBOX", &t, || {}).unwrap();
+        assert_eq!(n, 1, "其余邮件必须正常入库");
+        assert!(store.has_source(&a.id, "INBOX", "ews:ITEM_A").unwrap());
+        assert_eq!(store.ews_state(&a.id, "INBOX").unwrap().unwrap(), "S1");
+        // 单封邮件消失不是文件夹级拒绝：不隔离、不登记 folder_health。
+        assert!(store
+            .folder_isolated_reason(&a.id, "INBOX")
+            .unwrap()
+            .is_none());
+        // ITEM_GONE 与 Delete 事件同一路径：来源停用、change_key 失效、存档保留。
+        let active_gone: i64 = store
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT active FROM sources WHERE account_id=?1 AND folder='INBOX' AND remote_id='ews:ITEM_GONE'",
+                [&a.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(active_gone, 0);
+        assert!(store
+            .ews_change_key(&a.id, "INBOX", "ITEM_GONE")
+            .unwrap()
+            .is_none());
+        assert!(store.mail(&mail_gone).is_ok());
+        // 无本地记录的消失邮件只是跳过，不产生来源。
+        assert!(!store
+            .has_source(&a.id, "INBOX", "ews:ITEM_MISSING")
+            .unwrap());
+        // 本页按成功完成：没有同步失败日志，SyncState 已推进不会重放。
+        let logged: bool = store
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM logs WHERE message LIKE '%EWS 同步失败%')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(!logged);
+    }
+    #[test]
+    fn ews_read_writeback_refresh_item_not_found_blocks_only_operation() {
+        let (_temp, s, a, op) = ews_flag_seed();
+        let updates = std::rc::Rc::new(std::cell::Cell::new(0u32));
+        let count = updates.clone();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            move |soap| {
+                if soap.contains("GetItem") {
+                    Ok((
+                        500,
+                        ews_fault_xml(
+                            "ErrorItemNotFound",
+                            "The specified object was not found in the store.",
+                        )
+                        .into_bytes(),
+                    ))
+                } else {
+                    count.set(count.get() + 1);
+                    Ok((
+                        500,
+                        ews_fault_xml(
+                            "ErrorChangeKeyRequiredForAllUpdates",
+                            "The change key is invalid.",
+                        )
+                        .into_bytes(),
+                    ))
+                }
+            },
+            seen,
+        );
+        let failure = match apply_ews_read_with_transport(&s, &a, "p", &op, &t) {
+            Err(crate::operations::Failure::Blocked(e)) => e,
+            Err(crate::operations::Failure::Retry(e)) => {
+                panic!("已删除邮件不得落自动重试：{e}")
+            }
+            Ok(()) => panic!("已删除邮件不得判成功"),
+        };
+        assert!(failure.contains("已被服务器删除"), "err={failure}");
+        assert_eq!(updates.get(), 1, "刷新命中已删除后不得再次 UpdateItem");
+        // 只阻断这一条操作：不登记 folder_health、不隔离目录，来源保持可信。
+        assert!(s.folder_isolated_reason(&a.id, "INBOX").unwrap().is_none());
+        let trusted: i64 = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT COUNT(*) FROM trusted_sources WHERE account_id=?1 AND folder='INBOX' AND remote_id='ews:ITEM_A' AND active=1",
+                [&a.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(trusted, 1);
+        s.finish_operation(&op, Err(crate::operations::Failure::Blocked(failure)))
+            .unwrap();
+        let snapshot = s.server_operations().unwrap();
+        assert_eq!(snapshot.blocked, 1);
+        assert_eq!(snapshot.pending, 0);
     }
     #[test]
     fn ews_read_writeback_server_busy_retries() {

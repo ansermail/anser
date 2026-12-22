@@ -1,20 +1,20 @@
 # Exchange EWS 账户支持方案（EWS_EXCHANGE_PLAN）
 
-日期：2026-12-18 · 状态：设计已批准，待实施 · 分支：`feat/ews-exchange`
+日期：2026-12-18 · 状态：已实施；自动测试与授权实机验收通过（2026-12-22）；云端构建/正式发布未验证 · 分支：`feat/ews-exchange`
 
 ## 1. 背景与实测证据
 
-目标：让雁信能接入只暴露 EWS 的企业内网 Exchange 邮箱（实测环境：Kingdee 内网 Exchange 2010，CAS 主机名 `KDEXCHCAS05.kingdee.gbl`）。2026-12-18 实测：
+目标：让雁信能接入只暴露 EWS 的企业内网 Exchange 邮箱（实测环境：某企业内网 Exchange 2010，CAS 主机名 `cas.example.internal`；本节主机名与 IP 均为脱敏占位，技术事实保留）。2026-12-18 实测：
 
 | 项 | 结果 |
 | --- | --- |
-| `mail.kingdee.com` / `autodiscover.kingdee.com` / `kdmail.kingdee.com` | 同指 192.168.200.205 |
+| `webmail.example.internal` / `autodiscover.example.internal` / `mail.example.internal` | 同指 192.0.2.10（RFC 5737 文档地址段） |
 | IMAP 143/993、POP3 995、SMTP 465/587 | 全部关闭 |
 | POP3 110 | 开，Exchange 2010 POP3；STLS 仅旧版 TLS（openssl 以 TLS1.2/1.1 均握手失败） |
 | SMTP 25 | 开，仅明文 AUTH NTLM LOGIN，EHLO 无 STARTTLS |
 | HTTPS 443 | TLS 1.2 可协商（ECDHE-RSA-AES256-SHA384） |
-| 证书 SAN | 仅 `kdmail.kingdee.com`、`autodiscover.kingdee.com`（**不含 mail**）；系统信任库已含该内网 CA（不带 `-k` 请求返回 401 而非证书错误） |
-| `https://kdmail.kingdee.com/EWS/Exchange.asmx` 与 autodiscover 同名端点 | 401，`WWW-Authenticate: Negotiate` + `NTLM`，**无 Basic** |
+| 证书 SAN | 仅 `mail.example.internal`、`autodiscover.example.internal`（**不含 webmail**）；系统信任库已含该内网 CA（不带 `-k` 请求返回 401 而非证书错误） |
+| `https://mail.example.internal/EWS/Exchange.asmx` 与 autodiscover 同名端点 | 401，`WWW-Authenticate: Negotiate` + `NTLM`，**无 Basic** |
 
 结论：IMAP/POP3/SMTP 路均不可用或不满足「强制证书校验 + 加密」红线；EWS over HTTPS + NTLM 是唯一全功能路。本方案新增 `ews` 协议后端，不改动 IMAP/POP3/SMTP 既有行为。
 
@@ -54,7 +54,7 @@
 ## 5. EWS SOAP 客户端（新模块 `src-tauri/src/ews.rs`）
 
 - 传输：reqwest blocking（现有依赖，native-tls 系统信任库）+ quick-xml 0.42 手写 SOAP envelope；`RequestServerVersion Version="Exchange2010"`（2010 RTM 安全，更新服务器亦接受旧版本请求）。
-- TLS 策略：始终校验原服务器名与系统信任链（红线 rust-backend.md:28/55），不提供跳过校验选项；URL host 不在证书 SAN 时握手失败并给出「URL 主机名与证书不符」双语错误（实测 mail 不在 SAN，提示改用 kdmail/autodiscover）。
+- TLS 策略：始终校验原服务器名与系统信任链（红线 rust-backend.md:28/55），不提供跳过校验选项；URL host 不在证书 SAN 时握手失败，按传输类错误直出「EWS 请求失败：{reqwest 原始错误}」，无专用提示键（实测 webmail 主机名不在 SAN，需改用证书包含的 mail/autodiscover 主机名，见 §10）。
 - 代理：全局 ProxyConfig 覆盖 ews（红线 :53-55），reqwest::Proxy 按 kind 建 http/https/socks5，代理密码从 vault 取；直连回退仅限发信数据前（沿用现有语义）。
 - 重定向：SOAP POST 不跟随重定向；3xx 视为配置错误 surfaced。
 - 操作集：`FindFolder`（文件夹树）、`SyncFolderItems`（增量）、`GetItem`（含 `MimeContent` base64 与 ItemId/ChangeKey）、`CreateItem`（发信）、`UpdateItem`（IsRead）。SOAP Fault 解析出 ResponseCode/MessageText 映射双语错误（§10）。
@@ -94,18 +94,18 @@
 - providers.ts 预设：Provider 类型加可选 `ews?: boolean`；新增 `{ id: "exchange", name: t("account.provider.exchange"), domain: "", ews: true }`；makeAccount 对 exchange 设 protocol ews、auth password、ewsUrl 空串 + 派生占位（§3）。
 - account-dialog.tsx：protocol ews 时表单仅 显示名称/邮箱地址/EWS URL/用户名/密码；隐藏 incoming/smtp host/port/加密下拉与 OAuth 区；URL 输入 placeholder `https://mail.example.com/EWS/Exchange.asmx`；校验镜像 models.rs ews 分支；连接中/失败文案双语。组件全 shadcn/ui（UI 铁律）。
 - account-dialog.test.tsx 增 ews 用例（字段显隐、校验、预设顺序不破坏既有用例）。
-- i18n 新键（zh-CN/en 同步，check:i18n 绿）：`account.provider.exchange`、`account.editor.ewsUrl`、`account.editor.ewsUrlPlaceholder`、`account.editor.ewsUrlInvalid`、`account.editor.ewsUrlHostMismatch`、`account.editor.ewsConnected`、`account.editor.ewsAuthFailed`、`account.editor.ewsFault`（插值 ResponseCode）、`ews.syncFailed`（插值文件夹与原因）。
+- i18n 新键（zh-CN/en 同步，check:i18n 绿）：`account.provider.exchange`、`account.editor.ewsUrl`、`account.editor.ewsUrlPlaceholder`、`account.editor.ewsUrlInvalid`、`account.editor.ewsConnected`、`account.editor.ewsAuthFailed`、`account.editor.ewsFault`（插值 ResponseCode）。原稿另列的 `ewsUrlHostMismatch` 与 `ews.syncFailed` 未接线，已随终审删除（见 §10 实际行为）。
 
 ## 10. 错误映射
 
 | 情形 | 用户可见（双语键） |
 | --- | --- |
 | NTLM 401 终态 | ewsAuthFailed（用户名或密码错误，或账户不允许 NTLM） |
-| TLS 握手/主机名不符 | ewsUrlHostMismatch / 既有 TLS 错误文案 |
+| TLS 握手/主机名不符 | 「EWS 请求失败：{reqwest 原始错误}」（传输层原始错误直出，无专用提示键；需自行改用证书包含的主机名） |
 | SOAP Fault ErrorAccessDenied | ewsAuthFailed |
 | SOAP Fault ErrorInvalidUrl / ErrorServerNotFound | ewsUrlInvalid |
 | 其他 Fault | ewsFault（带 ResponseCode） |
-| 同步网络中断 | ews.syncFailed + folder_health，下周期重试（不自动重发任何写操作） |
+| 同步网络中断 | 仅记日志（文件夹保持可见，传输类瞬时错误绝不隔离），下周期重试（不自动重发任何写操作） |
 
 诊断日志只输出协议结构与任务状态（红线 architecture-and-security.md:24），不含密码/NTLM 中间值/邮件正文。
 
