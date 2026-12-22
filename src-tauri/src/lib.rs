@@ -15,6 +15,7 @@ mod durable_file;
 mod eml_files;
 mod eml_imports;
 mod eml_input;
+mod ews;
 mod file_associations;
 mod folder_health;
 mod idle;

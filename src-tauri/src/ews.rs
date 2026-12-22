@@ -1,0 +1,534 @@
+//! EWS SOAP 客户端：Exchange Web Services 请求构造、响应解析与可注入传输。
+//! NTLM 握手复用 crate::ntlm；生产传输为 reqwest blocking（不跟随重定向）。
+#![allow(dead_code)] // 由后续任务接入 network.rs；接入后移除本允许
+
+use base64::Engine;
+use quick_xml::events::Event;
+use quick_xml::Reader;
+
+pub struct EwsClient {
+    pub url: String,
+    pub user: String,
+    pub password: String,
+    pub proxy: Option<crate::models::ProxyConfig>,
+}
+
+/// 可注入传输：(url, soap_body, authorization) → (状态码, 响应头, 响应体)。
+pub type Transport =
+    dyn Fn(&str, &str, Option<&str>) -> Result<(u16, Vec<(String, String)>, Vec<u8>), String>;
+
+/// NTLM 握手 + SOAP POST：握手两腿与最终请求都发送同一 soap 正文。
+pub fn call_with(
+    t: &Transport,
+    url: &str,
+    user: &str,
+    password: &str,
+    soap: &str,
+) -> Result<Vec<u8>, String> {
+    crate::ntlm::authenticate(
+        |auth| {
+            let (s, hs, b) = t(url, soap, auth.as_deref())?;
+            let wa = hs
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("www-authenticate"))
+                .map(|(_, v)| v.clone());
+            Ok((s, wa, b))
+        },
+        user,
+        password,
+    )
+}
+
+fn esc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+const NS_M: &str = "http://schemas.microsoft.com/exchange/services/2006/messages";
+
+fn envelope(header_extra: &str, body: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\
+<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" \
+xmlns:t=\"http://schemas.microsoft.com/exchange/services/2006/types\">\
+<s:Header><t:RequestServerVersion Version=\"Exchange2010\"/>{header_extra}</s:Header>\
+<s:Body>{body}</s:Body></s:Envelope>"
+    )
+}
+
+pub fn find_folder_soap() -> String {
+    envelope(
+        "",
+        &format!(
+            "<m:FindFolder xmlns:m=\"{NS_M}\" Traversal=\"Deep\">\
+<m:FolderShape><t:BaseShape>AllProperties</t:BaseShape></m:FolderShape>\
+<m:ParentFolderIds><t:DistinguishedFolderId Id=\"msgfolderroot\"/></m:ParentFolderIds>\
+</m:FindFolder>"
+        ),
+    )
+}
+
+pub fn sync_folder_soap(folder_id: &str, state: Option<&str>) -> String {
+    let state_element = state
+        .map(|s| format!("<m:SyncState>{}</m:SyncState>", esc(s)))
+        .unwrap_or_default();
+    envelope(
+        "",
+        &format!(
+            "<m:SyncFolderItems xmlns:m=\"{NS_M}\">\
+<m:ItemShape><t:BaseShape>IdOnly</t:BaseShape></m:ItemShape>\
+<m:SyncFolderId><t:FolderId Id=\"{}\"/></m:SyncFolderId>{state_element}\
+<m:MaxChangesReturned>512</m:MaxChangesReturned></m:SyncFolderItems>",
+            esc(folder_id)
+        ),
+    )
+}
+
+pub fn get_item_soap(item_id: &str) -> String {
+    envelope(
+        "",
+        &format!(
+            "<m:GetItem xmlns:m=\"{NS_M}\">\
+<m:ItemShape><t:BaseShape>IdOnly</t:BaseShape>\
+<t:AdditionalProperties><t:FieldURI FieldURI=\"item:MimeContent\"/></t:AdditionalProperties></m:ItemShape>\
+<m:ItemIds><t:ItemId Id=\"{}\"/></m:ItemIds></m:GetItem>",
+            esc(item_id)
+        ),
+    )
+}
+
+pub fn create_item_soap(mime_b64: &str) -> String {
+    envelope(
+        "",
+        &format!(
+            "<m:CreateItem xmlns:m=\"{NS_M}\" MessageDisposition=\"SendAndSaveCopy\">\
+<m:Items><t:Message><t:MimeContent>{mime_b64}</t:MimeContent></t:Message></m:Items>\
+</m:CreateItem>"
+        ),
+    )
+}
+
+pub fn update_item_read_soap(item_id: &str, change_key: &str, read: bool) -> String {
+    envelope(
+        "",
+        &format!(
+            "<m:UpdateItem xmlns:m=\"{NS_M}\" ConflictResolution=\"AlwaysOverwrite\" MessageDisposition=\"SaveOnly\">\
+<m:ItemChanges><t:ItemChange><t:ItemId Id=\"{}\" ChangeKey=\"{}\"/>\
+<t:Updates><t:SetItemField><t:FieldURI FieldURI=\"message:IsRead\"/>\
+<t:Message><t:IsRead>{read}</t:IsRead></t:Message></t:SetItemField></t:Updates>\
+</t:ItemChange></m:ItemChanges></m:UpdateItem>",
+            esc(item_id),
+            esc(change_key)
+        ),
+    )
+}
+
+pub struct FolderRow {
+    pub id: String,
+    pub display: String,
+    pub class: String,
+    pub parent: String,
+}
+
+pub struct SyncChange {
+    pub kind: String,
+    pub item_id: String,
+    pub change_key: String,
+}
+
+pub struct SyncPage {
+    pub changes: Vec<SyncChange>,
+    pub state: String,
+    pub more: bool,
+}
+
+/// 扫描事件：Open 携带属性（local-name → 反转义值），Text 为已解码文本，Close 为元素收尾。
+enum Ev {
+    Open(Vec<(String, String)>),
+    Text(String),
+    Close,
+}
+
+fn local_name(name: quick_xml::name::LocalName<'_>) -> String {
+    name.into_inner().to_owned()
+}
+
+fn attrs(e: &quick_xml::events::BytesStart<'_>) -> Result<Vec<(String, String)>, String> {
+    let mut out = Vec::new();
+    for a in e.attributes() {
+        let a = a.map_err(|e| format!("EWS XML 属性解析失败：{e}"))?;
+        let v = a
+            .normalized_value(quick_xml::XmlVersion::Implicit1_0)
+            .map_err(|e| format!("EWS XML 属性反转义失败：{e}"))?;
+        out.push((local_name(a.key.local_name()), v.into_owned()));
+    }
+    Ok(out)
+}
+
+fn resolve_ref(e: &quick_xml::events::BytesRef<'_>) -> Result<String, String> {
+    if let Some(c) = e
+        .resolve_char_ref()
+        .map_err(|err| format!("EWS XML 字符引用无效：{err}"))?
+    {
+        return Ok(c.to_string());
+    }
+    match e.as_ref() {
+        "amp" => Ok("&".into()),
+        "lt" => Ok("<".into()),
+        "gt" => Ok(">".into()),
+        "quot" => Ok("\"".into()),
+        "apos" => Ok("'".into()),
+        other => Err(format!("EWS XML 含未定义实体：{other}")),
+    }
+}
+
+/// 维护元素栈（全部按 local-name，任意命名空间前缀均可），逐事件回调。
+fn scan(xml: &[u8], mut visit: impl FnMut(&[String], Ev)) -> Result<(), String> {
+    let mut reader = Reader::from_reader(xml);
+    reader.config_mut().expand_empty_elements = true; // Empty 统一为 Start+End
+    let mut stack: Vec<String> = Vec::new();
+    loop {
+        let ev = reader
+            .read_event()
+            .map_err(|e| format!("EWS XML 解析失败：{e}"))?;
+        match ev {
+            Event::Start(e) => {
+                stack.push(local_name(e.local_name()));
+                visit(&stack, Ev::Open(attrs(&e)?));
+            }
+            Event::End(_) => {
+                visit(&stack, Ev::Close);
+                stack.pop();
+            }
+            Event::Text(e) => visit(&stack, Ev::Text(e.as_ref().to_owned())),
+            Event::CData(e) => visit(&stack, Ev::Text(e.as_ref().to_owned())),
+            Event::GeneralRef(e) => visit(&stack, Ev::Text(resolve_ref(&e)?)),
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn attr(attrs: &[(String, String)], key: &str) -> String {
+    attrs
+        .iter()
+        .find(|(k, _)| k == key)
+        .map(|(_, v)| v.clone())
+        .unwrap_or_default()
+}
+
+fn last(path: &[String]) -> &str {
+    path.last().map(String::as_str).unwrap_or("")
+}
+
+pub fn parse_folders(xml: &[u8]) -> Result<Vec<FolderRow>, String> {
+    let mut rows: Vec<FolderRow> = Vec::new();
+    let mut cur: Option<FolderRow> = None;
+    scan(xml, |path, ev| {
+        let name = last(path);
+        match ev {
+            Ev::Open(a) => match name {
+                "Folder" => {
+                    cur = Some(FolderRow {
+                        id: String::new(),
+                        display: String::new(),
+                        class: String::new(),
+                        parent: String::new(),
+                    })
+                }
+                "FolderId" => {
+                    if let Some(r) = cur.as_mut() {
+                        r.id = attr(&a, "Id");
+                    }
+                }
+                "ParentFolderId" => {
+                    if let Some(r) = cur.as_mut() {
+                        r.parent = attr(&a, "Id");
+                    }
+                }
+                _ => {}
+            },
+            Ev::Text(t) => {
+                if let Some(r) = cur.as_mut() {
+                    match name {
+                        "DisplayName" => r.display.push_str(&t),
+                        "FolderClass" => r.class.push_str(&t),
+                        _ => {}
+                    }
+                }
+            }
+            Ev::Close => {
+                if name == "Folder" {
+                    if let Some(r) = cur.take() {
+                        rows.push(r);
+                    }
+                }
+            }
+        }
+    })?;
+    Ok(rows)
+}
+
+pub fn parse_sync(xml: &[u8]) -> Result<SyncPage, String> {
+    let mut page = SyncPage {
+        changes: Vec::new(),
+        state: String::new(),
+        more: false,
+    };
+    let mut cur: Option<SyncChange> = None;
+    scan(xml, |path, ev| {
+        let name = last(path);
+        match ev {
+            Ev::Open(a) => match name {
+                "Create" | "Update" | "Delete" => {
+                    cur = Some(SyncChange {
+                        kind: name.to_ascii_lowercase(),
+                        item_id: String::new(),
+                        change_key: String::new(),
+                    })
+                }
+                "ItemId" => {
+                    if let Some(c) = cur.as_mut() {
+                        c.item_id = attr(&a, "Id");
+                        c.change_key = attr(&a, "ChangeKey");
+                    }
+                }
+                _ => {}
+            },
+            Ev::Text(t) => match name {
+                "SyncState" => page.state.push_str(&t),
+                "MoreChangesAvailable" => page.more = t.trim() == "true",
+                _ => {}
+            },
+            Ev::Close => {
+                if matches!(name, "Create" | "Update" | "Delete") {
+                    if let Some(c) = cur.take() {
+                        page.changes.push(c);
+                    }
+                }
+            }
+        }
+    })?;
+    Ok(page)
+}
+
+pub fn parse_item(xml: &[u8]) -> Result<(String, String, Vec<u8>), String> {
+    let mut id = String::new();
+    let mut change_key = String::new();
+    let mut mime = String::new();
+    scan(xml, |path, ev| match ev {
+        Ev::Open(a) if last(path) == "ItemId" && id.is_empty() => {
+            id = attr(&a, "Id");
+            change_key = attr(&a, "ChangeKey");
+        }
+        Ev::Text(t) if last(path) == "MimeContent" => mime.push_str(&t),
+        _ => {}
+    })?;
+    if id.is_empty() {
+        return Err("EWS GetItem 响应缺少 ItemId".into());
+    }
+    if mime.is_empty() {
+        return Err("EWS GetItem 响应缺少 MimeContent".into());
+    }
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(mime.trim())
+        .map_err(|e| format!("EWS MimeContent 解码失败：{e}"))?;
+    Ok((id, change_key, raw))
+}
+
+/// 提取首个 ResponseCode/MessageText（按 local-name，兼容任意前缀）。
+/// 成功响应也会携带 ResponseCode=NoError，调用方须自行判别。
+pub fn fault(xml: &[u8]) -> Option<(String, String)> {
+    let mut code = String::new();
+    let mut msg = String::new();
+    let _ = scan(xml, |path, ev| {
+        if let Ev::Text(t) = ev {
+            match last(path) {
+                "ResponseCode" if code.is_empty() => code.push_str(&t),
+                "MessageText" if msg.is_empty() => msg.push_str(&t),
+                _ => {}
+            }
+        }
+    });
+    if code.is_empty() {
+        None
+    } else {
+        Some((code, msg))
+    }
+}
+
+pub fn map_fault(code: &str) -> &'static str {
+    match code {
+        "ErrorAccessDenied" | "ErrorInvalidUserOrPassword" => "account.editor.ewsAuthFailed",
+        "ErrorInvalidUrl" | "ErrorServerNotFound" | "ErrorNonExistentMailbox" => {
+            "account.editor.ewsUrlInvalid"
+        }
+        _ => "account.editor.ewsFault",
+    }
+}
+
+/// 生产传输：POST SOAP；3xx 不跟随，返回 ewsUrlInvalid 文案 key 由调用方映射。
+pub fn http_transport(
+    client: &reqwest::blocking::Client,
+) -> impl Fn(&str, &str, Option<&str>) -> Result<(u16, Vec<(String, String)>, Vec<u8>), String> + '_
+{
+    move |url, soap, auth| {
+        let mut req = client
+            .post(url)
+            .header("Content-Type", "text/xml; charset=utf-8")
+            .body(soap.to_owned());
+        if let Some(a) = auth {
+            req = req.header("Authorization", a);
+        }
+        let resp = req.send().map_err(|e| format!("EWS 请求失败：{e}"))?;
+        let status = resp.status().as_u16();
+        if (300..400).contains(&status) {
+            return Err("account.editor.ewsUrlInvalid".into());
+        }
+        let headers = resp
+            .headers()
+            .iter()
+            .map(|(k, v)| {
+                (
+                    k.as_str().to_owned(),
+                    v.to_str().unwrap_or_default().to_owned(),
+                )
+            })
+            .collect();
+        let body = resp
+            .bytes()
+            .map_err(|e| format!("EWS 响应读取失败：{e}"))?
+            .to_vec();
+        Ok((status, headers, body))
+    }
+}
+
+/// 生产客户端：不跟随重定向、60 秒超时；代理复用全局 http_proxy（密码由调用方传入已解密值）。
+pub fn http_client(
+    proxy: Option<&crate::models::ProxyConfig>,
+    proxy_password: &str,
+) -> Result<reqwest::blocking::Client, String> {
+    let mut builder = reqwest::blocking::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(60));
+    if let Some(config) = proxy {
+        builder = builder.proxy(crate::proxy::http_proxy(config, proxy_password)?);
+    }
+    builder
+        .build()
+        .map_err(|e| format!("EWS HTTP 客户端初始化失败：{e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const FOLDERS: &[u8] = include_bytes!("../tests/fixtures/ews_folders.xml");
+    const SYNC: &[u8] = include_bytes!("../tests/fixtures/ews_sync.xml");
+    const ITEM: &[u8] = include_bytes!("../tests/fixtures/ews_item.xml");
+    const FAULT: &[u8] = include_bytes!("../tests/fixtures/ews_fault.xml");
+    #[test]
+    fn parse_folders_rows() {
+        let rows = parse_folders(FOLDERS).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].display, "收件箱");
+    }
+    #[test]
+    fn parse_sync_page() {
+        let p = parse_sync(SYNC).unwrap();
+        assert_eq!(p.changes.len(), 2);
+        assert_eq!(p.changes[0].kind, "create");
+        assert!(p.more);
+        assert!(!p.state.is_empty());
+    }
+    #[test]
+    fn parse_item_mime() {
+        let (id, ck, raw) = parse_item(ITEM).unwrap();
+        assert!(!id.is_empty());
+        assert!(!ck.is_empty());
+        assert!(raw.starts_with(b"From:"));
+    }
+    #[test]
+    fn fault_mapping() {
+        let (code, _) = fault(FAULT).unwrap();
+        assert_eq!(code, "ErrorAccessDenied");
+        assert_eq!(map_fault(&code), "account.editor.ewsAuthFailed");
+        assert_eq!(map_fault("ErrorInvalidUrl"), "account.editor.ewsUrlInvalid");
+        assert_eq!(map_fault("ErrorWhatever"), "account.editor.ewsFault");
+    }
+    #[test]
+    fn call_with_ntlm_legs() {
+        // Transport 是 dyn Fn（别名隐含 'static）：计数用 Rc<Cell> 内部可变并 move 进闭包
+        let legs = std::rc::Rc::new(std::cell::Cell::new(0u32));
+        let count = legs.clone();
+        let t = move |_: &str,
+                      _: &str,
+                      auth: Option<&str>|
+              -> Result<(u16, Vec<(String, String)>, Vec<u8>), String> {
+            count.set(count.get() + 1);
+            if count.get() == 1 {
+                assert!(auth.unwrap().starts_with("NTLM "));
+                Ok((
+                    401,
+                    vec![(
+                        "WWW-Authenticate".into(),
+                        format!(
+                            "NTLM {}",
+                            base64::engine::general_purpose::STANDARD
+                                .encode(scripted_type2_bytes())
+                        ),
+                    )],
+                    Vec::new(),
+                ))
+            } else {
+                Ok((200, vec![], FOLDERS.to_vec()))
+            }
+        };
+        let out = call_with(
+            &t,
+            "https://x/EWS/Exchange.asmx",
+            "u",
+            "p",
+            &find_folder_soap(),
+        )
+        .unwrap();
+        assert_eq!(out, FOLDERS);
+        assert_eq!(legs.get(), 2);
+    }
+
+    // 固定 AV 对构造的合成 Type2：domain=TEST、无 AvFlags（不要求 MIC）
+    fn scripted_type2_bytes() -> Vec<u8> {
+        let utf16 =
+            |s: &str| -> Vec<u8> { s.encode_utf16().flat_map(|u| u.to_le_bytes()).collect() };
+        let mut info = Vec::new();
+        let mut push_av = |id: u16, val: Vec<u8>| {
+            info.extend_from_slice(&id.to_le_bytes());
+            info.extend_from_slice(&(val.len() as u16).to_le_bytes());
+            info.extend_from_slice(&val);
+        };
+        push_av(2, utf16("TEST")); // MsvAvNbDomainName
+        info.extend_from_slice(&[0u8; 4]); // MsvAvEOL
+        let mut v = b"NTLMSSP\0".to_vec();
+        v.extend_from_slice(&2u32.to_le_bytes());
+        v.extend_from_slice(&[0u8; 8]); // TargetName fields 为空
+        v.extend_from_slice(&0x0289_8206u32.to_le_bytes());
+        v.extend_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]); // 固定 server challenge
+        v.extend_from_slice(&[0u8; 8]); // reserved
+        v.extend_from_slice(&(info.len() as u16).to_le_bytes());
+        v.extend_from_slice(&(info.len() as u16).to_le_bytes());
+        v.extend_from_slice(&48u32.to_le_bytes());
+        v.extend_from_slice(&info);
+        v
+    }
+}

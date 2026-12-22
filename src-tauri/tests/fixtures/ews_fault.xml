@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+  <s:Body>
+    <s:Fault>
+      <faultcode xmlns:a="http://schemas.microsoft.com/exchange/services/2006/messages">a:ErrorAccessDenied</faultcode>
+      <faultstring>Access denied</faultstring>
+      <detail>
+        <m:ResponseCode xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages">ErrorAccessDenied</m:ResponseCode>
+        <m:MessageText xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages">Access is denied. Check credentials and try again.</m:MessageText>
+      </detail>
+    </s:Fault>
+  </s:Body>
+</s:Envelope>

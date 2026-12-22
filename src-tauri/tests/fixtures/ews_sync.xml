@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+  <s:Body>
+    <m:SyncFolderItemsResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages" xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types">
+      <m:ResponseMessages>
+        <m:SyncFolderItemsResponseMessage ResponseClass="Success">
+          <m:ResponseCode>NoError</m:ResponseCode>
+          <m:SyncState>state-1</m:SyncState>
+          <m:IncludesLastItemInRange>false</m:IncludesLastItemInRange>
+          <m:MoreChangesAvailable>true</m:MoreChangesAvailable>
+          <m:Changes>
+            <t:Create>
+              <t:Message>
+                <t:ItemId Id="AA-item-1" ChangeKey="ck1"/>
+              </t:Message>
+            </t:Create>
+            <t:Update>
+              <t:Message>
+                <t:ItemId Id="AA-item-2" ChangeKey="ck2"/>
+              </t:Message>
+            </t:Update>
+          </m:Changes>
+        </m:SyncFolderItemsResponseMessage>
+      </m:ResponseMessages>
+    </m:SyncFolderItemsResponse>
+  </s:Body>
+</s:Envelope>
