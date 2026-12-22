@@ -74,6 +74,7 @@ describe("provider order", () => {
       "腾讯企业邮箱",
       "网易邮箱",
       "网易企业邮箱",
+      "Exchange（EWS）",
       "自定义邮箱",
     ]);
   });
@@ -174,6 +175,116 @@ describe("server encryption and standard ports", () => {
     expect(done).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("加密方式与服务器端口不匹配");
     expect(document.body.textContent).toContain("993");
+  });
+});
+
+describe("Exchange EWS setup", () => {
+  function input(id: string, text: string) {
+    const element = document.getElementById(id) as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(element, text);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  async function openExchange(done = vi.fn()) {
+    await act(async () =>
+      root.render(<AccountDialog open onOpenChange={() => {}} onDone={done} />),
+    );
+    const provider = [...document.querySelectorAll(".providers button")].find(
+      (button) => button.textContent === "Exchange（EWS）",
+    ) as HTMLButtonElement;
+    expect(provider).toBeTruthy();
+    await act(async () => provider.click());
+    return done;
+  }
+  async function submit() {
+    await act(async () =>
+      document
+        .querySelector("form")!
+        .dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true }),
+        ),
+    );
+  }
+
+  it("creates an EWS preset with password auth and empty placeholder hosts", () => {
+    expect(makeAccount("exchange")).toMatchObject({
+      provider: "exchange",
+      protocol: "ews",
+      auth: "password",
+      ewsUrl: "",
+      incomingHost: "",
+      smtpHost: "",
+      incomingPort: 443,
+      smtpPort: 443,
+      incomingTls: "tls",
+      smtpTls: "tls",
+    });
+  });
+
+  it("shows the EWS URL field and hides server/port/TLS sections", async () => {
+    await openExchange();
+    expect(document.querySelector('label[for="ews-url"]')?.textContent).toBe(
+      "EWS URL",
+    );
+    expect(
+      (document.getElementById("ews-url") as HTMLInputElement)?.placeholder,
+    ).toBe("https://mail.example.com/EWS/Exchange.asmx");
+    expect(document.body.textContent).not.toContain("SMTP 服务器");
+    expect(document.body.textContent).not.toContain("收件服务器");
+    expect(document.body.textContent).not.toContain("STARTTLS");
+    expect(document.querySelector(".advanced-toggle")).toBeNull();
+  });
+
+  it("rejects an invalid EWS URL before connecting", async () => {
+    const connect = vi.spyOn(api, "call");
+    const done = await openExchange();
+    await act(async () => {
+      input("email", "fixture@example.com");
+      input("password", "fake-password");
+      input("ews-url", "ftp://x");
+    });
+    await submit();
+    expect(done).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalledWith(
+      "connect_account",
+      expect.anything(),
+    );
+    expect(document.body.textContent).toContain(
+      "EWS URL 无效：需 https 完整地址",
+    );
+  });
+
+  it("connects with the trimmed EWS URL and derived placeholder hosts", async () => {
+    const connect = vi.spyOn(api, "call").mockResolvedValue(undefined);
+    const done = await openExchange();
+    await act(async () => {
+      input("email", "fixture@example.com");
+      input("password", "fake-password");
+      input("ews-url", " https://mail.example.com/EWS/Exchange.asmx ");
+    });
+    await submit();
+    expect(connect).toHaveBeenCalledWith(
+      "connect_account",
+      expect.objectContaining({
+        account: expect.objectContaining({
+          provider: "exchange",
+          protocol: "ews",
+          auth: "password",
+          email: "fixture@example.com",
+          username: "fixture@example.com",
+          ewsUrl: "https://mail.example.com/EWS/Exchange.asmx",
+          incomingHost: "mail.example.com",
+          smtpHost: "mail.example.com",
+          incomingPort: 443,
+          smtpPort: 443,
+          incomingTls: "tls",
+          smtpTls: "tls",
+        }),
+      }),
+    );
+    expect(done).toHaveBeenCalledOnce();
   });
 });
 

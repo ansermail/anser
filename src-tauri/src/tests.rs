@@ -482,6 +482,7 @@ pub(super) fn account() -> Account {
         server_retention_days: None,
         last_sync: None,
         error: None,
+        ews_url: String::new(),
     }
 }
 pub(super) fn raw() -> Vec<u8> {

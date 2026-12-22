@@ -78,6 +78,16 @@ export const providers = [
     oauth: false,
   },
   {
+    id: "exchange",
+    name: "account.provider.exchange",
+    domain: "",
+    imap: "",
+    pop: "",
+    smtp: "",
+    oauth: false,
+    ews: true,
+  },
+  {
     id: "custom",
     name: "account.provider.customEmail",
     domain: "",
@@ -87,25 +97,36 @@ export const providers = [
     oauth: false,
   },
 ] as const;
+export type Provider = (typeof providers)[number];
 export function makeAccount(provider = "custom"): Account {
   const p = providers.find((p) => p.id === provider)!;
-  const smtpPort = "smtpPort" in p ? p.smtpPort : p.oauth ? 587 : 465;
+  const isEws = "ews" in p && p.ews;
+  const smtpPort = isEws
+    ? 443
+    : "smtpPort" in p
+      ? p.smtpPort
+      : p.oauth
+        ? 587
+        : 465;
   return {
     id: crypto.randomUUID(),
     name: t(p.name),
     email: "",
     provider,
-    protocol: "imap",
-    incomingHost: p.imap,
-    incomingPort: 993,
+    protocol: isEws ? "ews" : "imap",
+    // EWS accounts keep empty placeholder hosts until the dialog derives
+    // them from the entered URL; network entry points branch on protocol.
+    incomingHost: isEws ? "" : p.imap,
+    incomingPort: isEws ? 443 : 993,
     incomingTls: "tls",
-    smtpHost: p.smtp,
+    smtpHost: isEws ? "" : p.smtp,
     smtpPort,
-    smtpTls: tlsForServerPort("smtp", smtpPort, "tls"),
+    smtpTls: isEws ? "tls" : tlsForServerPort("smtp", smtpPort, "tls"),
     username: "",
     smtpUsername: "",
-    auth: p.oauth ? "oauth" : "password",
+    auth: isEws ? "password" : p.oauth ? "oauth" : "password",
     oauthClientId: "",
+    ewsUrl: "",
     enabled: true,
     saveLocally: true,
     lastSync: null,

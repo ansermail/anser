@@ -34,6 +34,9 @@ pub struct Account {
     pub last_sync: Option<String>,
     #[serde(default)]
     pub error: Option<String>,
+    /// Full https EWS endpoint (path included) for `protocol == "ews"`.
+    #[serde(default)]
+    pub ews_url: String,
 }
 impl Account {
     pub fn same_connection(&self, other: &Self) -> bool {
@@ -51,6 +54,7 @@ impl Account {
             && self.smtp_username == other.smtp_username
             && self.auth == other.auth
             && self.oauth_client_id == other.oauth_client_id
+            && self.ews_url == other.ews_url
     }
     pub fn validate(&self) -> Result<()> {
         if self
@@ -62,43 +66,55 @@ impl Account {
         if self.email.parse::<lettre::Address>().is_err() {
             return Err("请输入有效的邮箱地址".into());
         }
-        if !["imap", "pop3"].contains(&self.protocol.as_str()) {
+        if !["imap", "pop3", "ews"].contains(&self.protocol.as_str()) {
             return Err("收件协议无效".into());
         }
         if !["password", "oauth"].contains(&self.auth.as_str()) {
             return Err("认证方式无效".into());
         }
-        for (kind, host, port, tls) in [
-            (
-                if self.protocol == "imap" {
-                    Some((993, 143))
-                } else {
-                    Some((995, 110))
-                },
-                &self.incoming_host,
-                self.incoming_port,
-                &self.incoming_tls,
-            ),
-            (
-                Some((465, 587)),
-                &self.smtp_host,
-                self.smtp_port,
-                &self.smtp_tls,
-            ),
-        ] {
-            if host.is_empty() || host.contains(['\r', '\n', '/', ' ', '\t']) || port == 0 {
-                return Err("请检查服务器地址与端口".into());
+        if self.protocol == "ews" {
+            // EWS uses a single https endpoint; the incoming/smtp fields are
+            // display-only placeholders and never open IMAP/SMTP connections.
+            let Some(rest) = self.ews_url.strip_prefix("https://") else {
+                return Err("EWS URL 无效：需 https 完整地址".into());
+            };
+            let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+            if host.is_empty() || host.chars().any(|c| c.is_whitespace() || c.is_control()) {
+                return Err("EWS URL 无效：需 https 完整地址".into());
             }
-            if !["tls", "starttls"].contains(&tls.as_str()) {
-                return Err("请选择 TLS 或 STARTTLS 加密".into());
-            }
-            let (implicit_tls_port, explicit_tls_port) = kind.unwrap_or((0, 0));
-            if (implicit_tls_port == port && tls != "tls")
-                || (explicit_tls_port == port && tls != "starttls")
-            {
-                return Err(
-                    "加密方式与服务器端口不匹配：TLS 使用 993/465（POP3 为 995），STARTTLS 使用 143/587（POP3 为 110）".into(),
-                );
+        } else {
+            for (kind, host, port, tls) in [
+                (
+                    if self.protocol == "imap" {
+                        Some((993, 143))
+                    } else {
+                        Some((995, 110))
+                    },
+                    &self.incoming_host,
+                    self.incoming_port,
+                    &self.incoming_tls,
+                ),
+                (
+                    Some((465, 587)),
+                    &self.smtp_host,
+                    self.smtp_port,
+                    &self.smtp_tls,
+                ),
+            ] {
+                if host.is_empty() || host.contains(['\r', '\n', '/', ' ', '\t']) || port == 0 {
+                    return Err("请检查服务器地址与端口".into());
+                }
+                if !["tls", "starttls"].contains(&tls.as_str()) {
+                    return Err("请选择 TLS 或 STARTTLS 加密".into());
+                }
+                let (implicit_tls_port, explicit_tls_port) = kind.unwrap_or((0, 0));
+                if (implicit_tls_port == port && tls != "tls")
+                    || (explicit_tls_port == port && tls != "starttls")
+                {
+                    return Err(
+                        "加密方式与服务器端口不匹配：TLS 使用 993/465（POP3 为 995），STARTTLS 使用 143/587（POP3 为 110）".into(),
+                    );
+                }
             }
         }
         if self.username.is_empty()
@@ -592,6 +608,7 @@ mod tests {
             server_retention_days: None,
             last_sync: None,
             error: None,
+            ews_url: String::new(),
         }
     }
 
@@ -641,5 +658,30 @@ mod tests {
         custom.smtp_port = 2525;
         custom.smtp_tls = "starttls".into();
         assert!(custom.validate().is_ok());
+    }
+
+    #[test]
+    fn ews_account_validates_with_url() {
+        let mut a = account();
+        a.protocol = "ews".into();
+        a.ews_url = "https://kdmail.kingdee.com/EWS/Exchange.asmx".into();
+        a.incoming_host = String::new();
+        a.smtp_host = String::new();
+        assert!(a.validate().is_ok());
+        a.ews_url = "http://x/EWS/Exchange.asmx".into();
+        assert!(a.validate().is_err());
+        a.ews_url = "https://x y/EWS/Exchange.asmx".into();
+        assert!(a.validate().is_err());
+    }
+
+    #[test]
+    fn ews_same_connection_tracks_url_changes() {
+        let mut a = account();
+        a.protocol = "ews".into();
+        a.ews_url = "https://mail.example.com/EWS/Exchange.asmx".into();
+        let mut b = a.clone();
+        assert!(a.same_connection(&b));
+        b.ews_url = "https://other.example.com/EWS/Exchange.asmx".into();
+        assert!(!a.same_connection(&b));
     }
 }
