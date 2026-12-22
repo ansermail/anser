@@ -247,6 +247,8 @@ QQ、网易等通常需在邮箱官网启用 IMAP/POP3/SMTP 并获取授权码�
 
 连接 iCloud 邮件（开发版）时，先在 Apple 账户开启双重认证，在「登录与安全 → App 专用密码」生成密码，再到雁信「添加账号 → iCloud 邮件」填写 iCloud 邮箱地址与这组密码。预设使用 `imap.mail.me.com:993`（TLS）收件和 `smtp.mail.me.com:587`（STARTTLS）发件，两者共用这组密码。若 IMAP 用邮箱名登录失败，可在「服务器与高级配置」把收件用户名改为完整邮箱地址。SMTP 默认使用完整地址。Apple 可能在 `LOGOUT` 时直接关闭连接，雁信会把登录成功后的退出视为 best effort，不再因此误报连接失败。 [Apple 专用密码指南](https://support.apple.com/102654) · [Apple 邮件服务器设置](https://support.apple.com/zh-cn/102525)
 
+连接「Exchange（EWS）」（开发版）适用于只开放 EWS 的企业内网 Exchange 服务器（请求按 Exchange2010 schema 发送，更新的服务器亦接受）。在「添加账号 → Exchange（EWS）」填写邮箱地址、完整 https EWS URL（如 `https://mail.example.com/EWS/Exchange.asmx`）、用户名和密码；认证使用 NTLM，域由服务器挑战提供，密码只存本地加密凭据库，收件与发信共用同一端点，连接测试显示「EWS 端点已验证（收件与发信同端点）」。EWS URL 的主机名必须在服务器证书的 SAN（证书声明覆盖的主机名列表）内，不符时 TLS 握手失败并提示改用证书包含的主机名；证书仍按系统信任链校验，没有跳过校验的选项。该账户类型没有实时推送（按设置的补查间隔轮询收取），没有日历与联系人，也不提供服务器侧移动/复制和服务器规则动作（本地规则仍生效）；星标只保存在本机，已读状态会回写服务器。发信与定时发送经同一 EWS 端点提交并由服务器保存已发送副本；结果不明时不会自动重发。真实内网 Exchange 实机验收尚未执行，见 [开发进度](DEVELOPMENT_STATUS.md)。
+
 Gmail / Microsoft 的 OAuth 需要注册属于本产品的应用。可以在账号高级设置填写 Client ID，或构建前设置 `MAIL_GOOGLE_CLIENT_ID`、`MAIL_MICROSOFT_CLIENT_ID`；Google 桌面应用如需 client secret，可设置 `MAIL_GOOGLE_CLIENT_SECRET`。不要提交实际凭据。原生应用中的 client secret 不是可保密的服务端秘密。
 
 本机开发可在项目根目录的 `.env.local` 填写上述变量；`pnpm desktop` 和 `pnpm desktop:build` 会加载，已有进程环境变量优先。该文件已被 Git 忽略，建议权限设为 `600`，不要使用 `VITE_` 前缀暴露到前端。修改后需要重新启动开发应用，让 Rust 重新编译配置。添加账号时选择 Gmail、填写邮箱地址，OAuth Client ID 留空即可使用本机默认配置，再点击连接并在系统浏览器完成 Google 授权。Google 控制台处于测试状态时，需要将登录账号加入测试用户；实际登录与收发仍需验收。本机配置不会自动进入 GitHub 发布流水线；组织仓库通过同名 GitHub Secrets 单独配置 Google Client ID / Secret，在下一次双架构构建中生效，已发布安装包不变。换 Client 后，原客户端签发的令牌不能直接迁到新客户端，已有 Gmail 账号如刷新授权失败需重新连接授权；高级设置手填的 Client ID 优先于构建默认值，应与新客户端配置一致。
