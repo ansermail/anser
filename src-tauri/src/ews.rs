@@ -17,7 +17,9 @@ pub struct EwsClient {
 pub type Transport =
     dyn Fn(&str, &str, Option<&str>) -> Result<(u16, Vec<(String, String)>, Vec<u8>), String>;
 
-/// NTLM 握手 + SOAP POST：握手两腿与最终请求都发送同一 soap 正文。
+/// NTLM 握手 + SOAP POST：握手两腿发送同一 soap 正文；首腿即 200 时不重发。
+/// 最终腿按状态码映射：200 → 响应体；401 → 认证失败文案；
+/// 其余（如 500 SOAP Fault）→ fault() 提取 ResponseCode/MessageText，Err 携带 i18n key + ResponseCode。
 pub fn call_with(
     t: &Transport,
     url: &str,
@@ -25,7 +27,7 @@ pub fn call_with(
     password: &str,
     soap: &str,
 ) -> Result<Vec<u8>, String> {
-    crate::ntlm::authenticate(
+    let (status, body) = crate::ntlm::authenticate(
         |auth| {
             let (s, hs, b) = t(url, soap, auth.as_deref())?;
             let wa = hs
@@ -36,7 +38,15 @@ pub fn call_with(
         },
         user,
         password,
-    )
+    )?;
+    match status {
+        200 => Ok(body),
+        401 => Err("EWS 认证失败：用户名或密码错误，或账户不允许 NTLM".into()),
+        s => match fault(&body) {
+            Some((code, msg)) => Err(format!("{}: {code} {msg}", map_fault(&code))),
+            None => Err(format!("EWS 响应异常（HTTP {s}）")),
+        },
+    }
 }
 
 fn esc(s: &str) -> String {
@@ -379,10 +389,10 @@ pub fn map_fault(code: &str) -> &'static str {
 }
 
 /// 生产传输：POST SOAP；3xx 不跟随，返回 ewsUrlInvalid 文案 key 由调用方映射。
+/// client 按值移入闭包以满足 Transport 隐含的 'static（reqwest Client 内部引用计数，clone 开销极小）。
 pub fn http_transport(
-    client: &reqwest::blocking::Client,
-) -> impl Fn(&str, &str, Option<&str>) -> Result<(u16, Vec<(String, String)>, Vec<u8>), String> + '_
-{
+    client: reqwest::blocking::Client,
+) -> impl Fn(&str, &str, Option<&str>) -> Result<(u16, Vec<(String, String)>, Vec<u8>), String> {
     move |url, soap, auth| {
         let mut req = client
             .post(url)
@@ -522,6 +532,85 @@ mod tests {
         .unwrap();
         assert_eq!(out, FOLDERS);
         assert_eq!(legs.get(), 2);
+    }
+    #[test]
+    fn http_transport_coerces_to_static_transport() {
+        // 编译期证明：按值持有 client 的闭包可 coerce 到 &Transport（隐含 'static）。
+        // 只构造与 coerce，不发网络请求。
+        let client = http_client(None, "").unwrap();
+        let t: &Transport = &http_transport(client);
+        drop(t);
+    }
+    #[test]
+    fn call_with_final_500_fault_maps_to_i18n_key() {
+        // 最终腿 500 + ErrorAccessDenied Fault：Err 须携带 i18n key 与 ResponseCode
+        let legs = std::rc::Rc::new(std::cell::Cell::new(0u32));
+        let count = legs.clone();
+        let t = move |_: &str,
+                      _: &str,
+                      _: Option<&str>|
+              -> Result<(u16, Vec<(String, String)>, Vec<u8>), String> {
+            count.set(count.get() + 1);
+            if count.get() == 1 {
+                Ok(challenge_response())
+            } else {
+                Ok((500, vec![], FAULT.to_vec()))
+            }
+        };
+        let err = call_with(
+            &t,
+            "https://x/EWS/Exchange.asmx",
+            "u",
+            "p",
+            &find_folder_soap(),
+        )
+        .unwrap_err();
+        assert!(err.contains("account.editor.ewsAuthFailed"), "err={err}");
+        assert!(err.contains("ErrorAccessDenied"), "err={err}");
+        assert_eq!(legs.get(), 2);
+    }
+    #[test]
+    fn call_with_final_401_auth_error_two_legs() {
+        // 最终腿 401：Err 为认证失败文案，且恰好两腿（无第三腿重试）
+        let legs = std::rc::Rc::new(std::cell::Cell::new(0u32));
+        let count = legs.clone();
+        let t = move |_: &str,
+                      _: &str,
+                      _: Option<&str>|
+              -> Result<(u16, Vec<(String, String)>, Vec<u8>), String> {
+            count.set(count.get() + 1);
+            assert!(count.get() <= 2, "不应发起第三腿");
+            if count.get() == 1 {
+                Ok(challenge_response())
+            } else {
+                Ok((401, vec![], Vec::new()))
+            }
+        };
+        let err = call_with(
+            &t,
+            "https://x/EWS/Exchange.asmx",
+            "u",
+            "p",
+            &find_folder_soap(),
+        )
+        .unwrap_err();
+        assert!(err.contains("EWS 认证失败"), "err={err}");
+        assert_eq!(legs.get(), 2);
+    }
+
+    // 首腿 401 + NTLM 挑战响应（合成 Type2）
+    fn challenge_response() -> (u16, Vec<(String, String)>, Vec<u8>) {
+        (
+            401,
+            vec![(
+                "WWW-Authenticate".into(),
+                format!(
+                    "NTLM {}",
+                    base64::engine::general_purpose::STANDARD.encode(scripted_type2_bytes())
+                ),
+            )],
+            Vec::new(),
+        )
     }
 
     // 固定 AV 对构造的合成 Type2：domain=TEST、无 AvFlags（不要求 MIC）

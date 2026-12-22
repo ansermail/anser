@@ -200,15 +200,19 @@ pub fn type3(
     }
     Ok(v)
 }
+/// NTLM 握手：返回最终一腿的 (HTTP 状态码, 响应体)，任何状态码（200/401/500…）都以 Ok 返回，
+/// 由调用方按状态码与 SOAP Fault 映射错误。Err 只保留给握手协议失败：
+/// 首响应非 401/200、401 缺失或非 NTLM 的 WWW-Authenticate、base64 解码失败、Type2 畸形、传输 Err。
+/// 首响应即 200 时直接返回该响应体（已认证连接复用），不再重发同一正文——避免 CreateItem 重复提交。
 pub fn authenticate(
     mut post: impl FnMut(Option<String>) -> Result<(u16, Option<String>, Vec<u8>), String>,
     user: &str,
     password: &str,
-) -> Result<Vec<u8>, String> {
+) -> Result<(u16, Vec<u8>), String> {
     let b64e = |v: &[u8]| base64::engine::general_purpose::STANDARD.encode(v);
-    let (s1, h1, _) = post(Some(format!("NTLM {}", b64e(&type1()))))?;
+    let (s1, h1, b1) = post(Some(format!("NTLM {}", b64e(&type1()))))?;
     if s1 == 200 {
-        return post(None).map(|(_, _, b)| b); // 已认证连接复用
+        return Ok((200, b1)); // 已认证连接复用：首腿响应即结果
     }
     if s1 != 401 {
         return Err(format!("EWS 认证首响应异常（{s1}）"));
@@ -225,10 +229,7 @@ pub fn authenticate(
     ch.raw_type2 = raw;
     let t3 = type3(&ch, user, password, "")?;
     let (s2, _, body) = post(Some(format!("NTLM {}", b64e(&t3))))?;
-    if s2 != 200 {
-        return Err("EWS 认证失败：用户名或密码错误，或账户不允许 NTLM".into());
-    }
-    Ok(body)
+    Ok((s2, body))
 }
 
 #[cfg(test)]
@@ -310,7 +311,7 @@ mod tests {
     fn handshake_three_legs() {
         let t2 = scripted_type2();
         let mut legs = 0;
-        let body = authenticate(
+        let (status, body) = authenticate(
             |auth| {
                 legs += 1;
                 match legs {
@@ -332,8 +333,56 @@ mod tests {
             "p",
         )
         .unwrap();
+        assert_eq!(status, 200);
         assert_eq!(body, b"ok");
         assert_eq!(legs, 2);
+    }
+    #[test]
+    fn final_leg_401_returned_as_ok_not_err() {
+        // 最终腿 401：原样返回 (401, body) 交给调用方映射，不发第三腿
+        let t2 = scripted_type2();
+        let mut legs = 0;
+        let (status, body) = authenticate(
+            |auth| {
+                legs += 1;
+                match legs {
+                    1 => {
+                        assert!(auth.unwrap().starts_with("NTLM "));
+                        Ok((401, Some(format!("NTLM {}", b64(&t2))), Vec::new()))
+                    }
+                    2 => {
+                        assert!(auth.unwrap().starts_with("NTLM "));
+                        Ok((401, None, b"denied".to_vec()))
+                    }
+                    _ => panic!("不应发起第三腿"),
+                }
+            },
+            "u",
+            "p",
+        )
+        .unwrap();
+        assert_eq!(status, 401);
+        assert_eq!(body, b"denied");
+        assert_eq!(legs, 2);
+    }
+    #[test]
+    fn first_leg_200_returns_body_without_second_post() {
+        // 首腿即 200（已认证连接复用）：恰好一次 post，直接返回该响应体，不重发正文
+        let mut posts = 0;
+        let (status, body) = authenticate(
+            |auth| {
+                posts += 1;
+                assert_eq!(posts, 1, "首腿 200 后不应再次 POST 同一正文");
+                assert!(auth.unwrap().starts_with("NTLM "));
+                Ok((200, None, b"already-ok".to_vec()))
+            },
+            "u",
+            "p",
+        )
+        .unwrap();
+        assert_eq!(status, 200);
+        assert_eq!(body, b"already-ok");
+        assert_eq!(posts, 1);
     }
     #[test]
     #[ignore] // 本地校准：EWS_CALIBRATION_FILE 指向 /tmp 解析出的 json（含 type2/type3 base64 与密码），严禁提交向量
