@@ -1761,6 +1761,12 @@ fn ews_fault_check(body: &[u8]) -> Result<()> {
         None => Ok(()),
     }
 }
+/// 故障类＝服务器明确拒绝：SOAP Fault/认证/URL（错误串携带 account.editor.ews* key
+/// 或 401 认证文案）。传输类（「EWS 请求失败：…」等）与其他错误不判来源无效，
+/// 与 isolate_folder 的既有原则一致：仅传输失败绝不隔离目录。
+fn ews_is_fault_class(e: &str) -> bool {
+    e.contains("account.editor.ews") || e.contains("EWS 认证失败")
+}
 /// 与 IMAP 侧同一原则：只按完整名称精确匹配角色，绝不按用户路径子串猜测。
 fn ews_folder_role(row: &crate::ews::FolderRow) -> Option<FolderRole> {
     match row.display.trim().to_lowercase().as_str() {
@@ -1857,7 +1863,11 @@ pub(crate) fn sync_ews_with_transport(
     if let Err(reason) = &result {
         // 账号暂停/配置变化是主动停止，不是目录故障；不做隔离。
         if reason != SYNC_STOPPED_BY_ACCOUNT_CHANGE && !account_stopped(store, a) {
-            let _ = store.isolate_folder(a, folder, reason, &Default::default());
+            // 只有服务器明确拒绝（SOAP Fault/认证/URL）才隔离目录；
+            // 传输类失败仅记日志并返回 Err，trusted_sources 与在途回写不受影响。
+            if ews_is_fault_class(reason) {
+                let _ = store.isolate_folder(a, folder, reason, &Default::default());
+            }
             let _ = store.log(&format!("文件夹「{folder}」EWS 同步失败：{reason}"));
         }
     }
@@ -1963,6 +1973,8 @@ fn ews_update_read_once(
 }
 /// 服务器明确拒绝（SOAP Fault/认证/URL）复用既有不可重试分类，
 /// 同时记录 folder_health 与日志，失败可见、不静默丢弃；传输类失败保持自动重试。
+/// ErrorServerBusy 是 Exchange 限流（携带 BackOffMilliseconds），瞬时故障：
+/// 走既有退避重试，不登记 folder_health、不落 blocked。
 fn ews_write_failure(
     store: &Store,
     a: &Account,
@@ -1970,7 +1982,9 @@ fn ews_write_failure(
     e: String,
 ) -> crate::operations::Failure {
     use crate::operations::Failure;
-    if e.contains("account.editor.ews") || e.contains("EWS 认证失败") {
+    if e.contains("ErrorServerBusy") {
+        Failure::Retry(e)
+    } else if ews_is_fault_class(&e) {
         let _ = store.record_folder_fault(a, &op.folder, &e);
         let _ = store.log(&format!(
             "{} 文件夹「{}」EWS 已读回写失败：{e}",
@@ -2887,6 +2901,85 @@ mod tests {
             apply_ews_read_with_transport(&s, &a, "p", &op, &t),
             Err(crate::operations::Failure::Blocked(_))
         ));
+    }
+    #[test]
+    fn ews_sync_transport_failure_keeps_folder_trusted() {
+        let (_temp, s, a, op) = ews_flag_seed();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                if soap.contains("FindFolder") {
+                    Ok((200, EWS_FOLDERS.to_vec()))
+                } else {
+                    Err("EWS 请求失败：connection refused".into())
+                }
+            },
+            seen,
+        );
+        let err = sync_ews_with_transport(&s, &a, "p", "INBOX", &t, || {}).unwrap_err();
+        assert!(err.contains("EWS 请求失败"), "err={err}");
+        // 传输类失败不判来源无效：folder_health 无记录，trusted_sources 仍含该来源。
+        assert!(s.folder_isolated_reason(&a.id, "INBOX").unwrap().is_none());
+        let trusted: i64 = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT COUNT(*) FROM trusted_sources WHERE account_id=?1 AND folder='INBOX' AND remote_id='ews:ITEM_A' AND active=1",
+                [&a.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(trusted, 1);
+        // 在途回写意图不被改成 isolated，恢复后仍可完成。
+        let status: String = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT status FROM server_operations WHERE id=?1",
+                [&op.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(status, "running");
+        let logged: bool = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM logs WHERE message LIKE '%EWS 同步失败%')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(logged);
+    }
+    #[test]
+    fn ews_read_writeback_server_busy_retries() {
+        let (_temp, s, a, op) = ews_flag_seed();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |_| {
+                Ok((
+                    500,
+                    ews_fault_xml("ErrorServerBusy", "The server is busy.").into_bytes(),
+                ))
+            },
+            seen,
+        );
+        let failure = match apply_ews_read_with_transport(&s, &a, "p", &op, &t) {
+            Err(crate::operations::Failure::Retry(e)) => e,
+            Err(crate::operations::Failure::Blocked(e)) => {
+                panic!("Exchange 限流（ErrorServerBusy）是瞬时故障，不得落 blocked：{e}")
+            }
+            Ok(()) => panic!("限流响应不得判成功"),
+        };
+        assert!(failure.contains("ErrorServerBusy"), "err={failure}");
+        // 瞬时故障不登记 folder_health，也不落 blocked。
+        assert!(s.folder_isolated_reason(&a.id, "INBOX").unwrap().is_none());
+        s.finish_operation(&op, Err(crate::operations::Failure::Retry(failure)))
+            .unwrap();
+        let snapshot = s.server_operations().unwrap();
+        assert_eq!(snapshot.blocked, 0);
+        assert_eq!(snapshot.pending, 1);
     }
 
     fn idle_round(mode: &'static str) -> (Result<WatchOutcome>, usize, Vec<String>) {
