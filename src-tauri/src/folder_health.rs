@@ -90,6 +90,49 @@ impl Store {
         tx.commit().map_err(err)?;
         Ok(true)
     }
+    /// Record folder-level fault evidence without touching flag intents.
+    /// EWS 已读回写的永久失败由 operations 的既有分类（blocked）承载；
+    /// 这里只登记 folder_health 供目录页展示与信任恢复，不改写任何意图状态。
+    pub(crate) fn record_folder_fault(
+        &self,
+        a: &Account,
+        folder: &str,
+        reason: &str,
+    ) -> Result<()> {
+        let mut db = self.db()?;
+        let tx = db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(err)?;
+        let current: Option<String> = tx
+            .query_row("SELECT data FROM accounts WHERE id=?1", [&a.id], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(err)?;
+        let Some(current) = current else {
+            return Ok(());
+        };
+        let current: Account = serde_json::from_str(&current).map_err(err)?;
+        if !current.enabled || operations::identity(a) != operations::identity(&current) {
+            return Ok(());
+        }
+        let was_isolated: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM folder_health WHERE account_id=?1 AND folder=?2)",
+                params![a.id, folder],
+                |r| r.get(0),
+            )
+            .map_err(err)?;
+        if !was_isolated {
+            tx.execute(
+                "UPDATE conversation_revision SET version=version+1 WHERE id=1",
+                [],
+            )
+            .map_err(err)?;
+        }
+        tx.execute("INSERT INTO folder_health VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(account_id,folder) DO UPDATE SET identity=excluded.identity,reason=excluded.reason,checked_at=excluded.checked_at,evidence=excluded.evidence", params![a.id,folder,operations::identity(a),reason,chrono::Utc::now().to_rfc3339(),serde_json::to_string(&SelectionEvidence::default()).map_err(err)?]).map_err(err)?;
+        tx.commit().map_err(err)
+    }
     /// Only a complete successful scan reconciles old provenance. A successful
     /// EXAMINE/SEARCH probe alone must never restore old locations or writes.
     pub(crate) fn restore_folder_trust(&self, a: &Account, folder: &str) -> Result<()> {

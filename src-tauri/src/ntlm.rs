@@ -1,6 +1,5 @@
 //! NTLMv2 客户端（MS-NLMP 子集）：为 EWS Exchange 账号提供 HTTP NTLM 认证。
 //! 仅实现 Type1/Type2/Type3 消息与 NTOWFv2/NTLMv2 响应计算，不含会话签名。
-#![allow(dead_code)] // 由后续 EWS SOAP 客户端任务接入；接入后移除本允许
 
 use base64::Engine;
 use hmac::{Hmac, Mac};

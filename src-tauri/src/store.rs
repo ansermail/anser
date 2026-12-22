@@ -185,6 +185,10 @@ impl Store {
         .map_err(err)?;
         db.execute_batch("CREATE TABLE IF NOT EXISTS folder_mappings(account_id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS remote_folders(account_id TEXT NOT NULL,name TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(account_id,name)); CREATE TABLE IF NOT EXISTS contacts(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT NOT NULL COLLATE NOCASE UNIQUE); CREATE TABLE IF NOT EXISTS preferences(key TEXT PRIMARY KEY,data TEXT NOT NULL);")
             .map_err(err)?;
+        // EWS 增量同步：SyncState 按账号+文件夹持久化；ews_items 记录 ItemId→ChangeKey
+        // 与本地邮件映射。active=0 为服务器删除墓碑，本地存档不受影响。
+        db.execute_batch("CREATE TABLE IF NOT EXISTS ews_items(account_id TEXT NOT NULL, folder TEXT NOT NULL, item_id TEXT NOT NULL, change_key TEXT NOT NULL, mail_id TEXT, active INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(account_id,folder,item_id)); CREATE TABLE IF NOT EXISTS ews_sync_state(account_id TEXT NOT NULL, folder TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(account_id,folder));")
+            .map_err(err)?;
         db.execute_batch("CREATE TABLE IF NOT EXISTS work_items(id TEXT PRIMARY KEY, revision INTEGER NOT NULL, work_date TEXT NOT NULL, data TEXT NOT NULL); CREATE INDEX IF NOT EXISTS work_items_date ON work_items(work_date,id);").map_err(err)?;
         crate::work_items::initialize(&db)?;
         crate::openpgp::init_schema(&db)?;
@@ -618,6 +622,10 @@ impl Store {
             .map_err(err)?;
         db.execute("DELETE FROM sync_failures WHERE account_id=?1", [id])
             .map_err(err)?;
+        db.execute("DELETE FROM ews_items WHERE account_id=?1", [id])
+            .map_err(err)?;
+        db.execute("DELETE FROM ews_sync_state WHERE account_id=?1", [id])
+            .map_err(err)?;
         db.execute(
             "UPDATE archive_jobs SET status='cancelled',revision=revision+1,error=CASE WHEN ?2 THEN '账号已移除，本地存档已按确认范围清理' ELSE '账号已移除，本地存档保留' END WHERE json_extract(data,'$.accountId')=?1 AND status!='completed'",
             rusqlite::params![id, archives_deleted],
@@ -695,6 +703,84 @@ impl Store {
     #[cfg(test)]
     pub fn has_source(&self, account: &str, folder: &str, remote: &str) -> Result<bool> {
         self.db()?.query_row("SELECT EXISTS(SELECT 1 FROM sources WHERE account_id=?1 AND folder=?2 AND remote_id=?3)",params![account,folder,remote],|r|r.get(0)).map_err(err)
+    }
+    /// EWS SyncState 持久化：同一账号+文件夹只保留最新一页的游标。
+    pub fn ews_set_state(&self, account: &str, folder: &str, state: &str) -> Result<()> {
+        self.db()?.execute("INSERT INTO ews_sync_state(account_id,folder,state) VALUES(?1,?2,?3) ON CONFLICT(account_id,folder) DO UPDATE SET state=excluded.state", params![account,folder,state]).map_err(err)?;
+        Ok(())
+    }
+    pub fn ews_state(&self, account: &str, folder: &str) -> Result<Option<String>> {
+        self.db()?
+            .query_row(
+                "SELECT state FROM ews_sync_state WHERE account_id=?1 AND folder=?2",
+                params![account, folder],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(err)
+    }
+    /// 记录 ItemId→ChangeKey 与本地邮件映射；服务器重建同一 ItemId 时重新激活。
+    pub fn ews_upsert_item(
+        &self,
+        account: &str,
+        folder: &str,
+        item_id: &str,
+        change_key: &str,
+        mail_id: &str,
+    ) -> Result<()> {
+        self.db()?.execute("INSERT INTO ews_items(account_id,folder,item_id,change_key,mail_id,active) VALUES(?1,?2,?3,?4,?5,1) ON CONFLICT(account_id,folder,item_id) DO UPDATE SET change_key=excluded.change_key,mail_id=excluded.mail_id,active=1", params![account,folder,item_id,change_key,mail_id]).map_err(err)?;
+        Ok(())
+    }
+    /// 仅活跃条目的 ChangeKey 可用于回写；墓碑条目返回 None。
+    pub fn ews_change_key(
+        &self,
+        account: &str,
+        folder: &str,
+        item_id: &str,
+    ) -> Result<Option<String>> {
+        self.db()?
+            .query_row(
+                "SELECT change_key FROM ews_items WHERE account_id=?1 AND folder=?2 AND item_id=?3 AND active=1",
+                params![account, folder, item_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(err)
+    }
+    /// 服务器删除：ews_items 置墓碑并停用对应来源。不做 reconcile_folder
+    /// 全量对账（EWS 无 IMAP UID 语义），本地存档与 MIME 一律保留。
+    pub fn ews_delete_item(&self, account: &str, folder: &str, item_id: &str) -> Result<()> {
+        let mut db = self.db()?;
+        let tx = db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(err)?;
+        tx.execute(
+            "UPDATE ews_items SET active=0 WHERE account_id=?1 AND folder=?2 AND item_id=?3",
+            params![account, folder, item_id],
+        )
+        .map_err(err)?;
+        tx.execute(
+            "UPDATE sources SET active=0 WHERE account_id=?1 AND folder=?2 AND remote_id=?3",
+            params![account, folder, format!("ews:{item_id}")],
+        )
+        .map_err(err)?;
+        tx.commit().map_err(err)
+    }
+    /// 来源对应的本地邮件 id（ingest 只返回是否新邮件，不回传 id）。
+    pub(crate) fn source_mail_id(
+        &self,
+        account: &str,
+        folder: &str,
+        remote: &str,
+    ) -> Result<Option<String>> {
+        self.db()?
+            .query_row(
+                "SELECT mail_id FROM sources WHERE account_id=?1 AND folder=?2 AND remote_id=?3",
+                params![account, folder, remote],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(err)
     }
     pub fn ingest(
         &self,
@@ -1806,4 +1892,85 @@ pub(crate) fn json_rows<T: serde::de::DeserializeOwned>(
         .map_err(err)?;
     rows.map(|r| serde_json::from_str(&r.map_err(err)?).map_err(err))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn ews_state_and_items_roundtrip_delete_and_reactivate() {
+        let temp = tempfile::tempdir().unwrap();
+        let s = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        s.save_account(&a).unwrap();
+        assert!(s.ews_state(&a.id, "INBOX").unwrap().is_none());
+        s.ews_set_state(&a.id, "INBOX", "S1").unwrap();
+        s.ews_set_state(&a.id, "INBOX", "S2").unwrap();
+        assert_eq!(s.ews_state(&a.id, "INBOX").unwrap().unwrap(), "S2");
+        s.ingest(&a, "INBOX", "ews:ITEM_A", &crate::tests::raw(), false)
+            .unwrap();
+        let mail_id = s
+            .source_mail_id(&a.id, "INBOX", "ews:ITEM_A")
+            .unwrap()
+            .unwrap();
+        s.ews_upsert_item(&a.id, "INBOX", "ITEM_A", "CK1", &mail_id)
+            .unwrap();
+        s.ews_upsert_item(&a.id, "INBOX", "ITEM_A", "CK2", &mail_id)
+            .unwrap();
+        assert_eq!(
+            s.ews_change_key(&a.id, "INBOX", "ITEM_A").unwrap().unwrap(),
+            "CK2"
+        );
+        s.ews_delete_item(&a.id, "INBOX", "ITEM_A").unwrap();
+        assert!(s
+            .ews_change_key(&a.id, "INBOX", "ITEM_A")
+            .unwrap()
+            .is_none());
+        let active: i64 = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT active FROM sources WHERE account_id=?1 AND folder='INBOX' AND remote_id='ews:ITEM_A'",
+                [&a.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(active, 0);
+        assert!(s.mail(&mail_id).is_ok());
+        // 服务器重建同一 ItemId 时重新激活并刷新 ChangeKey。
+        s.ews_upsert_item(&a.id, "INBOX", "ITEM_A", "CK3", &mail_id)
+            .unwrap();
+        assert_eq!(
+            s.ews_change_key(&a.id, "INBOX", "ITEM_A").unwrap().unwrap(),
+            "CK3"
+        );
+    }
+    #[test]
+    fn remove_account_clears_ews_tables() {
+        let temp = tempfile::tempdir().unwrap();
+        let s = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        s.save_account(&a).unwrap();
+        s.ews_set_state(&a.id, "INBOX", "S1").unwrap();
+        s.ingest(&a, "INBOX", "ews:ITEM_A", &crate::tests::raw(), false)
+            .unwrap();
+        let mail_id = s
+            .source_mail_id(&a.id, "INBOX", "ews:ITEM_A")
+            .unwrap()
+            .unwrap();
+        s.ews_upsert_item(&a.id, "INBOX", "ITEM_A", "CK1", &mail_id)
+            .unwrap();
+        s.remove_account(&a.id).unwrap();
+        let remaining: i64 = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT (SELECT count(*) FROM ews_items)+(SELECT count(*) FROM ews_sync_state)",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(remaining, 0);
+        assert!(s.mail(&mail_id).is_ok());
+    }
 }

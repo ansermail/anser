@@ -485,6 +485,16 @@ pub(super) fn account() -> Account {
         ews_url: String::new(),
     }
 }
+/// EWS 账号夹具：ews_url 为唯一连接端点，incoming/smtp 字段仅展示占位。
+pub(super) fn ews_account() -> Account {
+    Account {
+        protocol: "ews".into(),
+        ews_url: "https://mail.example.com/EWS/Exchange.asmx".into(),
+        incoming_host: String::new(),
+        smtp_host: String::new(),
+        ..account()
+    }
+}
 pub(super) fn raw() -> Vec<u8> {
     b"From: Alice <alice@example.com>\r\nTo: test@example.com\r\nSubject: Project invoice\r\nDate: Tue, 29 Sep 2026 10:00:00 +0800\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=boundary123\r\n\r\n--boundary123\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nPlease keep this invoice.\r\n--boundary123\r\nContent-Type: application/octet-stream; name=invoice.txt\r\nContent-Disposition: attachment; filename=invoice.txt\r\nContent-Transfer-Encoding: base64\r\n\r\naW52b2ljZSBjb250ZW50\r\n--boundary123--\r\n".to_vec()
 }

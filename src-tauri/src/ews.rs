@@ -1,11 +1,11 @@
 //! EWS SOAP 客户端：Exchange Web Services 请求构造、响应解析与可注入传输。
 //! NTLM 握手复用 crate::ntlm；生产传输为 reqwest blocking（不跟随重定向）。
-#![allow(dead_code)] // 由后续任务接入 network.rs；接入后移除本允许
 
 use base64::Engine;
 use quick_xml::events::Event;
 use quick_xml::Reader;
 
+#[allow(dead_code)] // 连接参数聚合结构，供后续发送任务（Task 5）使用
 pub struct EwsClient {
     pub url: String,
     pub user: String,
@@ -117,6 +117,7 @@ pub fn get_item_soap(item_id: &str) -> String {
     )
 }
 
+#[allow(dead_code)] // 发送链路在 Task 5 接入
 pub fn create_item_soap(mime_b64: &str) -> String {
     envelope(
         "",
@@ -357,6 +358,25 @@ pub fn parse_item(xml: &[u8]) -> Result<(String, String, Vec<u8>), String> {
     Ok((id, change_key, raw))
 }
 
+/// UpdateItem 成功响应：取回服务端返回的 ItemId/ChangeKey（调用方已先查 fault）。
+/// 回写成功后必须用新 ChangeKey 覆盖本地记录，否则下一次回写必然冲突。
+pub fn parse_update(xml: &[u8]) -> Result<(String, String), String> {
+    let mut id = String::new();
+    let mut change_key = String::new();
+    scan(xml, |path, ev| {
+        if let Ev::Open(a) = ev {
+            if last(path) == "ItemId" && id.is_empty() {
+                id = attr(&a, "Id");
+                change_key = attr(&a, "ChangeKey");
+            }
+        }
+    })?;
+    if id.is_empty() || change_key.is_empty() {
+        return Err("EWS UpdateItem 响应缺少 ItemId/ChangeKey".into());
+    }
+    Ok((id, change_key))
+}
+
 /// 提取首个 ResponseCode/MessageText（按 local-name，兼容任意前缀）。
 /// Some 即存在故障；成功响应的 ResponseCode=NoError 与缺失均返回 None。
 pub fn fault(xml: &[u8]) -> Option<(String, String)> {
@@ -495,6 +515,27 @@ mod tests {
         assert!(fault(ok).is_none());
     }
     #[test]
+    fn parse_update_returns_new_change_key() {
+        let ok = br#"<?xml version="1.0"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+  <s:Body>
+    <m:UpdateItemResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages"
+                          xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types">
+      <m:ResponseMessages>
+        <m:UpdateItemResponseMessage ResponseClass="Success">
+          <m:ResponseCode>NoError</m:ResponseCode>
+          <m:Items><t:Message><t:ItemId Id="ITEM-1" ChangeKey="CK-NEW"/></t:Message></m:Items>
+        </m:UpdateItemResponseMessage>
+      </m:ResponseMessages>
+    </m:UpdateItemResponse>
+  </s:Body>
+</s:Envelope>"#;
+        let (id, ck) = parse_update(ok).unwrap();
+        assert_eq!(id, "ITEM-1");
+        assert_eq!(ck, "CK-NEW");
+        assert!(parse_update(b"<x/>").is_err());
+    }
+    #[test]
     fn call_with_ntlm_legs() {
         // Transport 是 dyn Fn（别名隐含 'static）：计数用 Rc<Cell> 内部可变并 move 进闭包
         let legs = std::rc::Rc::new(std::cell::Cell::new(0u32));
@@ -539,7 +580,7 @@ mod tests {
         // 只构造与 coerce，不发网络请求。
         let client = http_client(None, "").unwrap();
         let t: &Transport = &http_transport(client);
-        drop(t);
+        let _ = t;
     }
     #[test]
     fn call_with_final_500_fault_maps_to_i18n_key() {
@@ -612,29 +653,30 @@ mod tests {
             Vec::new(),
         )
     }
+}
 
-    // 固定 AV 对构造的合成 Type2：domain=TEST、无 AvFlags（不要求 MIC）
-    fn scripted_type2_bytes() -> Vec<u8> {
-        let utf16 =
-            |s: &str| -> Vec<u8> { s.encode_utf16().flat_map(|u| u.to_le_bytes()).collect() };
-        let mut info = Vec::new();
-        let mut push_av = |id: u16, val: Vec<u8>| {
-            info.extend_from_slice(&id.to_le_bytes());
-            info.extend_from_slice(&(val.len() as u16).to_le_bytes());
-            info.extend_from_slice(&val);
-        };
-        push_av(2, utf16("TEST")); // MsvAvNbDomainName
-        info.extend_from_slice(&[0u8; 4]); // MsvAvEOL
-        let mut v = b"NTLMSSP\0".to_vec();
-        v.extend_from_slice(&2u32.to_le_bytes());
-        v.extend_from_slice(&[0u8; 8]); // TargetName fields 为空
-        v.extend_from_slice(&0x0289_8206u32.to_le_bytes());
-        v.extend_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]); // 固定 server challenge
-        v.extend_from_slice(&[0u8; 8]); // reserved
-        v.extend_from_slice(&(info.len() as u16).to_le_bytes());
-        v.extend_from_slice(&(info.len() as u16).to_le_bytes());
-        v.extend_from_slice(&48u32.to_le_bytes());
-        v.extend_from_slice(&info);
-        v
-    }
+/// 固定 AV 对构造的合成 Type2：domain=TEST、无 AvFlags（不要求 MIC）。
+/// 供本模块与 network.rs 的 EWS 测试共用（假 NTLM 挑战，不含真实凭据材料）。
+#[cfg(test)]
+pub(crate) fn scripted_type2_bytes() -> Vec<u8> {
+    let utf16 = |s: &str| -> Vec<u8> { s.encode_utf16().flat_map(|u| u.to_le_bytes()).collect() };
+    let mut info = Vec::new();
+    let mut push_av = |id: u16, val: Vec<u8>| {
+        info.extend_from_slice(&id.to_le_bytes());
+        info.extend_from_slice(&(val.len() as u16).to_le_bytes());
+        info.extend_from_slice(&val);
+    };
+    push_av(2, utf16("TEST")); // MsvAvNbDomainName
+    info.extend_from_slice(&[0u8; 4]); // MsvAvEOL
+    let mut v = b"NTLMSSP\0".to_vec();
+    v.extend_from_slice(&2u32.to_le_bytes());
+    v.extend_from_slice(&[0u8; 8]); // TargetName fields 为空
+    v.extend_from_slice(&0x0289_8206u32.to_le_bytes());
+    v.extend_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]); // 固定 server challenge
+    v.extend_from_slice(&[0u8; 8]); // reserved
+    v.extend_from_slice(&(info.len() as u16).to_le_bytes());
+    v.extend_from_slice(&(info.len() as u16).to_le_bytes());
+    v.extend_from_slice(&48u32.to_le_bytes());
+    v.extend_from_slice(&info);
+    v
 }

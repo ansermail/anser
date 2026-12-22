@@ -79,7 +79,11 @@ impl Account {
                 return Err("EWS URL 无效：需 https 完整地址".into());
             };
             let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-            if host.is_empty() || host.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            // userinfo（@ 前的凭据段）会把密码明文带进 URL 与日志，入库前拒绝。
+            if host.is_empty()
+                || host.contains('@')
+                || host.chars().any(|c| c.is_whitespace() || c.is_control())
+            {
                 return Err("EWS URL 无效：需 https 完整地址".into());
             }
         } else {
@@ -671,6 +675,17 @@ mod tests {
         a.ews_url = "http://x/EWS/Exchange.asmx".into();
         assert!(a.validate().is_err());
         a.ews_url = "https://x y/EWS/Exchange.asmx".into();
+        assert!(a.validate().is_err());
+    }
+
+    #[test]
+    fn ews_url_with_userinfo_is_rejected() {
+        let mut a = account();
+        a.protocol = "ews".into();
+        a.incoming_host = String::new();
+        a.smtp_host = String::new();
+        // userinfo（@ 前的凭据段）会把密码明文带进 URL 与日志，必须在入库前拒绝。
+        a.ews_url = "https://u:pass@mail.example.com/EWS/Exchange.asmx".into();
         assert!(a.validate().is_err());
     }
 
