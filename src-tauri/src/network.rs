@@ -648,6 +648,11 @@ fn pop_session_using(
 pub fn test_with_progress(a: &Account, s: &Secret, progress: &impl Fn(&str)) -> Result<()> {
     a.validate()?;
     progress("incoming");
+    if a.protocol == "ews" {
+        // EWS 收发同端点：FindFolder 成功即验证完毕，不再走 IMAP/POP3/SMTP。
+        let t = ews_transport()?;
+        return ews_test_with_transport(a, &s.password, &t);
+    }
     if a.protocol == "imap" {
         let session = imap_session(a, s)?;
         best_effort_imap_logout(session);
@@ -1751,8 +1756,21 @@ fn ews_transport() -> Result<
         Option<&str>,
     ) -> std::result::Result<(u16, Vec<(String, String)>, Vec<u8>), String>,
 > {
-    let (proxy, proxy_password) = crate::proxy::current()?;
-    let client = crate::ews::http_client(proxy.as_ref(), &proxy_password)?;
+    let (proxy, _) = crate::proxy::current()?;
+    ews_transport_with_proxy(proxy.as_ref())
+}
+/// 同一传输装配，代理配置可传入准备期快照（发信路径）；密码始终取当前全局配置。
+fn ews_transport_with_proxy(
+    proxy: Option<&ProxyConfig>,
+) -> Result<
+    impl Fn(
+        &str,
+        &str,
+        Option<&str>,
+    ) -> std::result::Result<(u16, Vec<(String, String)>, Vec<u8>), String>,
+> {
+    let (_, proxy_password) = crate::proxy::current()?;
+    let client = crate::ews::http_client(proxy, &proxy_password)?;
     Ok(crate::ews::http_transport(client))
 }
 fn ews_fault_check(body: &[u8]) -> Result<()> {
@@ -2065,6 +2083,91 @@ pub(crate) fn apply_ews_read_with_transport(
     Ok(())
 }
 
+// ---- EWS 发信：CreateItem SendAndSaveCopy（服务器发送并保存已发送副本） ----
+
+/// 发信准备：端点守卫 + 凭据库密码 + 代理配置快照。
+/// 这些失败都发生在任何 POST 之前，属于「确定未发送」，沿用既有 failed 分类。
+/// 投递时用该快照经 ews_transport_with_proxy 构建传输，与其余 EWS 入口
+/// （收取/回写/连接测试）共用同一装配；代理密码仍取当前全局配置。
+pub fn ews_prepare(a: &Account) -> Result<crate::ews::EwsClient> {
+    let url = ews_endpoint(a)?.to_string();
+    let (proxy, _) = crate::proxy::current()?;
+    Ok(crate::ews::EwsClient {
+        url,
+        user: a.username.clone(),
+        password: auth::credentials(a)?.password,
+        proxy,
+    })
+}
+/// 发信失败分类沿用 SMTP 语义（send_with 的 (&'static str, String) 约定）：
+/// 服务器明确裁决（认证失败 / SOAP Fault / 异常 HTTP 状态）＝结果已知 → failed；
+/// 传输类错误（「EWS 请求失败：…」）可能发生在 POST 已送达之后 → 结果不明 uncertain。
+/// 两类都绝不自动重发：outbox 记录保留，重发必须经人工确认（outbox_draft）。
+fn ews_send_failure(e: String) -> (&'static str, String) {
+    if e.starts_with("EWS 请求失败") {
+        ("uncertain", e)
+    } else {
+        ("failed", e)
+    }
+}
+/// 可注入传输的发送核心：MIME 原件逐字节 base64 进 CreateItem，不做任何改写。
+/// 200 响应仍可能携带 ResponseClass=Error 的故障，沿用 ews_fault_check 复核。
+pub(crate) fn ews_deliver_with_transport(
+    client: &crate::ews::EwsClient,
+    raw: &[u8],
+    t: &crate::ews::Transport,
+) -> std::result::Result<(), (&'static str, String)> {
+    let b64 = base64::engine::general_purpose::STANDARD.encode(raw);
+    let body = crate::ews::call_with(
+        t,
+        &client.url,
+        &client.user,
+        &client.password,
+        &crate::ews::create_item_soap(&b64),
+    )
+    .map_err(ews_send_failure)?;
+    ews_fault_check(&body).map_err(ews_send_failure)
+}
+fn ews_deliver_raw(
+    client: &crate::ews::EwsClient,
+    raw: &[u8],
+) -> std::result::Result<(), (&'static str, String)> {
+    // 使用准备期的代理快照；传输构建失败（代理密码/客户端初始化）发生在
+    // POST 之前＝确定未发送，落 failed。
+    let t = ews_transport_with_proxy(client.proxy.as_ref()).map_err(|e| ("failed", e))?;
+    ews_deliver_with_transport(client, raw, &t)
+}
+fn ews_deliver(
+    client: crate::ews::EwsClient,
+    message: &Message,
+) -> std::result::Result<(), (&'static str, String)> {
+    ews_deliver_raw(&client, &message.formatted())
+}
+/// 发送成功文案走 i18n 目录（notification.send.ewsSubmitted），按界面语言解析。
+fn ews_submitted_text(store: &Store) -> String {
+    let language = store
+        .interface_language()
+        .unwrap_or_else(|_| crate::interface_language::default_language().into());
+    crate::interface_language::text(&language, "notification.send.ewsSubmitted").into()
+}
+/// 连接测试核心：FindFolder 走与收件相同的端点与认证；成功返回 Ok(())，
+/// 前端 account-dialog 以 account.editor.ewsConnected 提示；失败文案已由 call_with 映射。
+pub(crate) fn ews_test_with_transport(
+    a: &Account,
+    password: &str,
+    t: &crate::ews::Transport,
+) -> Result<()> {
+    let url = ews_endpoint(a)?;
+    let body = crate::ews::call_with(
+        t,
+        url,
+        &a.username,
+        password,
+        &crate::ews::find_folder_soap(),
+    )?;
+    ews_fault_check(&body)
+}
+
 fn inline_images(html: &str) -> Result<(String, Vec<SinglePart>, usize)> {
     let doc = Html::parse_document(html);
     let selector = Selector::parse("img[src]").map_err(err)?;
@@ -2281,7 +2384,9 @@ fn build_message_parts(
     builder.multipart(parts).map_err(err)
 }
 pub fn send(store: &Store, c: &Compose) -> Result<String> {
-    if c.pgp_sign || c.pgp_encrypt {
+    let a = store.account(&c.account_id)?;
+    // PGP 直连 SMTP 捷径不适用于 EWS：EWS 永远走 CreateItem 发送路径。
+    if (c.pgp_sign || c.pgp_encrypt) && a.protocol != "ews" {
         let db = store.db()?;
         let exists: bool = db
             .query_row(
@@ -2293,7 +2398,6 @@ pub fn send(store: &Store, c: &Compose) -> Result<String> {
         if exists {
             return Err("这封邮件已有发送记录，请在发送记录中检查状态或准备重发".into());
         }
-        let a = store.account(&c.account_id)?;
         if !a.enabled {
             return Err("此账号已暂停，请先启用".into());
         }
@@ -2343,6 +2447,9 @@ pub fn send(store: &Store, c: &Compose) -> Result<String> {
                 "邮件已提交 SMTP，但本地归档失败：{e}。原始邮件仍保存在发件记录中，请勿重复发送。"
             )),
         };
+    }
+    if a.protocol == "ews" {
+        return send_with(store, c, ews_prepare, ews_deliver);
     }
     send_with(
         store,
@@ -2409,6 +2516,14 @@ pub(crate) fn send_with<T>(
         ));
     }
     store.confirm_smtp(&a, &c.id)?;
+    if a.protocol == "ews" {
+        // SendAndSaveCopy：服务器已发送并保存已发送副本。
+        // confirm_smtp 对非 IMAP 账号只标记 sent、不安排 sent_uploads；
+        // 这里跳过本地 Sent ingest，绝不伪造本地副本。
+        db.execute("DELETE FROM drafts WHERE id=?1", [&c.id])
+            .map_err(err)?;
+        return Ok(ews_submitted_text(store));
+    }
     let mut sent_account = a.clone();
     sent_account.save_locally = true;
     let saved = store.ingest(&sent_account, "Sent", &c.id, &raw, true);
@@ -2459,6 +2574,10 @@ pub(crate) fn deliver_scheduled(
         return Err(error);
     }
     store.confirm_smtp(&a, &c.id)?;
+    if a.protocol == "ews" {
+        // 与即时发送同一语义：服务器保存已发送副本，不做本地 Sent ingest。
+        return Ok(ews_submitted_text(store));
+    }
     let mut sent_account = a.clone();
     sent_account.save_locally = true;
     match store.ingest(&sent_account, "Sent", &c.id, &scheduled.raw, true) {
@@ -2473,6 +2592,30 @@ pub fn send_scheduled(
     scheduled: crate::scheduling::ScheduledMail,
 ) -> Result<String> {
     let id = scheduled.draft.id.clone();
+    let is_ews = store
+        .account(&scheduled.draft.account_id)
+        .map(|a| a.protocol == "ews")
+        .unwrap_or(false);
+    if is_ews {
+        // 与即时发送同一分支：准备失败发生在任何 POST 之前，落 failed。
+        let client = (|| {
+            let a = store.account(&scheduled.draft.account_id)?;
+            if !a.enabled {
+                return Err("此账号已暂停".into());
+            }
+            ews_prepare(&a)
+        })();
+        let client = match client {
+            Ok(c) => c,
+            Err(e) => {
+                store.finish_send(&id, "failed", &e)?;
+                return Err(e);
+            }
+        };
+        return deliver_scheduled(store, scheduled, |_envelope, raw| {
+            ews_deliver_raw(&client, raw)
+        });
+    }
     let transport = (|| {
         let a = store.account(&scheduled.draft.account_id)?;
         if !a.enabled {
@@ -3035,6 +3178,245 @@ mod tests {
         let snapshot = s.server_operations().unwrap();
         assert_eq!(snapshot.blocked, 0);
         assert_eq!(snapshot.pending, 1);
+    }
+
+    // ---- EWS 发信：CreateItem SendAndSaveCopy + 连接测试（凭据均为假值 u/p） ----
+    fn ews_create_ok_xml() -> String {
+        ews_envelope(
+            r#"<m:CreateItemResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages" xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types"><m:ResponseMessages><m:CreateItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Message><t:ItemId Id="SENT1" ChangeKey="CKS"/></t:Message></m:Items></m:CreateItemResponseMessage></m:ResponseMessages></m:CreateItemResponse>"#,
+        )
+    }
+    fn ews_send_client(a: &Account) -> crate::ews::EwsClient {
+        crate::ews::EwsClient {
+            url: a.ews_url.clone(),
+            user: a.username.clone(),
+            password: "p".into(),
+            proxy: None,
+        }
+    }
+    fn ews_mime_b64(soap: &str) -> Vec<u8> {
+        let start = soap.find("<t:MimeContent>").unwrap() + "<t:MimeContent>".len();
+        let end = soap.find("</t:MimeContent>").unwrap();
+        base64::engine::general_purpose::STANDARD
+            .decode(&soap[start..end])
+            .unwrap()
+    }
+    fn ews_sent_ingest_count(store: &Store, id: &str) -> i64 {
+        store
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM sources WHERE folder='Sent' AND remote_id=?1)
+                    + (SELECT COUNT(*) FROM messages)
+                    + (SELECT COUNT(*) FROM sent_uploads)",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap()
+    }
+    #[test]
+    fn ews_send_uses_create_item_and_skips_local_sent_ingest() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let draft = crate::tests::draft();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                assert!(soap.contains("CreateItem"));
+                Ok((200, ews_create_ok_xml().into_bytes()))
+            },
+            seen.clone(),
+        );
+        let result = send_with(
+            &store,
+            &draft,
+            |_| Ok(ews_send_client(&a)),
+            |client, message| ews_deliver_with_transport(&client, &message.formatted(), &t),
+        )
+        .unwrap();
+        assert_eq!(
+            result,
+            crate::interface_language::text("zh-CN", "notification.send.ewsSubmitted")
+        );
+        assert_ne!(result, "notification.send.ewsSubmitted", "key 必须已解析");
+        // deliver 收到的 MimeContent base64 解码后与 outbox 原件逐字节一致。
+        let raw: Vec<u8> = store
+            .db()
+            .unwrap()
+            .query_row("SELECT raw FROM outbox WHERE id=?1", [&draft.id], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        let bodies = seen.borrow();
+        assert_eq!(bodies.len(), 1);
+        assert!(bodies[0].contains(r#"MessageDisposition="SendAndSaveCopy""#));
+        assert_eq!(ews_mime_b64(&bodies[0]), raw);
+        assert_eq!(store.outbox().unwrap()[0].status, "sent");
+        assert!(store.drafts().unwrap().is_empty());
+        // 服务器已保存已发送副本：不做本地 Sent ingest，也不安排 sent_uploads。
+        assert_eq!(ews_sent_ingest_count(&store, &draft.id), 0);
+        // 既有重复保护仍然生效：同一草稿不得再次提交。
+        assert!(send_with(
+            &store,
+            &draft,
+            |_| Ok(()),
+            |(): (), _| panic!("不得自动重发"),
+        )
+        .is_err());
+        assert_eq!(bodies.len(), 1);
+    }
+    #[test]
+    fn ews_send_fault_maps_to_failed_not_retry() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let draft = crate::tests::draft();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(|_| Ok((500, EWS_FAULT.to_vec())), seen.clone());
+        let err = send_with(
+            &store,
+            &draft,
+            |_| Ok(ews_send_client(&a)),
+            |client, message| ews_deliver_with_transport(&client, &message.formatted(), &t),
+        )
+        .unwrap_err();
+        assert!(err.contains("account.editor.ewsAuthFailed"), "err={err}");
+        let row = &store.outbox().unwrap()[0];
+        assert_eq!(row.status, "failed", "服务器明确拒绝＝既有 failed 分类");
+        assert!(row.error.contains("account.editor.ewsAuthFailed"));
+        assert_eq!(store.drafts().unwrap()[0].id, draft.id);
+        assert_eq!(ews_sent_ingest_count(&store, &draft.id), 0);
+        assert!(send_with(
+            &store,
+            &draft,
+            |_| Ok(()),
+            |(): (), _| panic!("不得自动重发"),
+        )
+        .is_err());
+        assert_eq!(seen.borrow().len(), 1);
+    }
+    #[test]
+    fn ews_send_transport_failure_is_uncertain_and_never_resends() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let draft = crate::tests::draft();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |_| Err("EWS 请求失败：connection reset after POST".into()),
+            seen.clone(),
+        );
+        let err = send_with(
+            &store,
+            &draft,
+            |_| Ok(ews_send_client(&a)),
+            |client, message| ews_deliver_with_transport(&client, &message.formatted(), &t),
+        )
+        .unwrap_err();
+        assert!(err.contains("EWS 请求失败"), "err={err}");
+        // POST 可能已送达：结果不明沿用既有 uncertain 分类，绝不自动重发。
+        assert_eq!(store.outbox().unwrap()[0].status, "uncertain");
+        assert_eq!(store.drafts().unwrap()[0].id, draft.id);
+        assert!(send_with(
+            &store,
+            &draft,
+            |_| Ok(()),
+            |(): (), _| panic!("结果不明不得自动重发"),
+        )
+        .is_err());
+        assert_eq!(seen.borrow().len(), 1);
+    }
+    #[test]
+    fn ews_send_failure_classification_follows_smtp_semantics() {
+        // 服务器明确裁决（认证/故障/异常状态码）＝结果已知 → failed。
+        for e in [
+            "EWS 认证失败：用户名或密码错误，或账户不允许 NTLM",
+            "account.editor.ewsFault: ErrorAccessDenied Access is denied.",
+            "EWS 响应异常（HTTP 503）",
+        ] {
+            assert_eq!(ews_send_failure(e.into()).0, "failed", "e={e}");
+        }
+        // 传输类错误可能发生在 POST 之后 → 结果不明 uncertain。
+        assert_eq!(
+            ews_send_failure("EWS 请求失败：timeout".into()).0,
+            "uncertain"
+        );
+    }
+    #[test]
+    fn ews_scheduled_send_uses_create_item_and_skips_local_sent() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let d = crate::tests::draft();
+        let raw = build_message(&a, &d).unwrap().formatted();
+        let now = chrono::Utc::now();
+        store
+            .schedule_mail(
+                &d,
+                &raw,
+                &(now + chrono::Duration::minutes(1)).to_rfc3339(),
+                now,
+            )
+            .unwrap();
+        let scheduled = store
+            .claim_scheduled(now + chrono::Duration::minutes(2))
+            .unwrap()
+            .unwrap();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                assert!(soap.contains("CreateItem"));
+                Ok((200, ews_create_ok_xml().into_bytes()))
+            },
+            seen.clone(),
+        );
+        let result = deliver_scheduled(&store, scheduled, |_envelope, raw| {
+            ews_deliver_with_transport(&ews_send_client(&a), raw, &t)
+        })
+        .unwrap();
+        assert_eq!(
+            result,
+            crate::interface_language::text("zh-CN", "notification.send.ewsSubmitted")
+        );
+        let raw: Vec<u8> = store
+            .db()
+            .unwrap()
+            .query_row("SELECT raw FROM outbox WHERE id=?1", [&d.id], |r| r.get(0))
+            .unwrap();
+        let bodies = seen.borrow();
+        assert_eq!(bodies.len(), 1);
+        assert_eq!(ews_mime_b64(&bodies[0]), raw);
+        assert_eq!(store.outbox().unwrap()[0].status, "sent");
+        assert_eq!(ews_sent_ingest_count(&store, &d.id), 0);
+    }
+    #[test]
+    fn ews_test_connection_verifies_endpoint_via_find_folder() {
+        let a = crate::tests::ews_account();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                assert!(soap.contains("FindFolder"));
+                Ok((200, EWS_FOLDERS.to_vec()))
+            },
+            seen.clone(),
+        );
+        ews_test_with_transport(&a, "p", &t).unwrap();
+        assert_eq!(seen.borrow().len(), 1);
+        // 故障响应沿用 call_with 的映射文案。
+        let t = ews_fake_transport(|_| Ok((500, EWS_FAULT.to_vec())), seen.clone());
+        let err = ews_test_with_transport(&a, "p", &t).unwrap_err();
+        assert!(err.contains("account.editor.ewsAuthFailed"), "err={err}");
+        // 非 https 端点：任何请求都不得发起。
+        let mut bad = a.clone();
+        bad.ews_url = "http://mail.example.com/EWS/Exchange.asmx".into();
+        let t = ews_fake_transport(|_| panic!("无效端点不得发起请求"), seen);
+        let err = ews_test_with_transport(&bad, "p", &t).unwrap_err();
+        assert!(err.contains("account.editor.ewsUrlInvalid"), "err={err}");
     }
 
     fn idle_round(mode: &'static str) -> (Result<WatchOutcome>, usize, Vec<String>) {

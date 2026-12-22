@@ -1442,6 +1442,7 @@
   "notification.newMail.title": "雁信 · 新邮件",
   "notification.notificationsCoverNewMail": "通知涵盖新邮件和发送结果，首次导入静默处理。",
   "notification.send.accepted": "发送服务器已接受这封邮件。",
+  "notification.send.ewsSubmitted": "邮件已提交 EWS，服务器已保存已发送副本",
   "notification.send.failed": "发送失败",
   "notification.send.failedDetail": "发送失败，草稿已保留",
   "notification.send.unconfirmed": "发送结果未确认",

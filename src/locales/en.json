@@ -1442,6 +1442,7 @@
   "notification.newMail.title": "Anser · New mail",
   "notification.notificationsCoverNewMail": "Notifications cover new mail and send results, excluding the initial import.",
   "notification.send.accepted": "The outgoing server accepted this message. ",
+  "notification.send.ewsSubmitted": "Message submitted to EWS; the server has saved the Sent copy",
   "notification.send.failed": "Send failed",
   "notification.send.failedDetail": "Send failed. Draft retained.",
   "notification.send.unconfirmed": "Send result unconfirmed",

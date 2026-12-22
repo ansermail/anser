@@ -5,7 +5,6 @@ use base64::Engine;
 use quick_xml::events::Event;
 use quick_xml::Reader;
 
-#[allow(dead_code)] // 连接参数聚合结构，供后续发送任务（Task 5）使用
 pub struct EwsClient {
     pub url: String,
     pub user: String,
@@ -117,7 +116,6 @@ pub fn get_item_soap(item_id: &str) -> String {
     )
 }
 
-#[allow(dead_code)] // 发送链路在 Task 5 接入
 pub fn create_item_soap(mime_b64: &str) -> String {
     envelope(
         "",
