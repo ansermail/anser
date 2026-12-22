@@ -33,6 +33,7 @@ mod msg_format;
 mod network;
 mod notification_open;
 mod notifications;
+mod ntlm;
 mod openpgp;
 mod operations;
 mod paging;
