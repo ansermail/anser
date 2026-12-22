@@ -1313,8 +1313,17 @@ kbd {
   width: 100%;
   min-width: 0 !important;
 }
+.reader-subject-clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 .message-heading {
   flex-shrink: 0;
+  max-height: 50%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border-bottom: 1px solid var(--border);
   padding: 14px 18px 12px;
 }
@@ -3175,7 +3184,7 @@ kbd {
   max-width: 1512px !important;
   grid-template-columns: minmax(0, 1fr) clamp(17rem, 28%, 21.25rem);
 }
-.compose-workspace:has(.compose-preview-panel) {
+.compose-workspace:has(.compose-preview-panel):not([data-preview-only]) {
   max-width: 1700px !important;
   grid-template-columns: minmax(0, 1fr) clamp(29rem, 40%, 38rem);
 }
@@ -4896,6 +4905,21 @@ kbd {
   z-index: 50;
   -webkit-app-region: no-drag;
 }
+@media (max-width: 450px) {
+  .app-actions:has([data-slot="badge"]) {
+    gap: 4px;
+    right: 6px;
+  }
+  .app-actions > [data-slot="badge"] {
+    font-size: 11px;
+    max-width: calc(100vw - 156px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .app-actions:has([data-slot="badge"]) .connection span {
+    display: none;
+  }
+}
 .app-actions button {
   height: 26px;
 }
@@ -5167,6 +5191,83 @@ kbd {
 .navigation-panel {
   min-width: 0;
 }
+.navigation-layout[data-drawer] .workspace-resizable-panel {
+  padding-left: 0;
+}
+.navigation-drawer[data-slot="sheet-content"] {
+  width: min(20rem, 92vw);
+  padding: 12px 8px;
+  background: var(--sidebar);
+}
+.navigation-drawer .mail-sidebar {
+  width: 100%;
+  min-height: 0;
+}
+.navigation-drawer .brand {
+  padding-inline-end: 32px;
+}
+.mail-layout > .mail-workspace[data-single] {
+  display: grid !important;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.mail-workspace[data-single] > [data-panel] {
+  grid-area: 1 / 1;
+}
+.mail-workspace[data-single] .mail-reader-panel {
+  flex-direction: column;
+  overflow: hidden !important;
+}
+.mail-workspace[data-single] > [inert] {
+  visibility: hidden;
+  pointer-events: none;
+}
+.mail-workspace[data-single] :is(.mail-pane-handle, .reader-expand-button) {
+  display: none;
+}
+.reader-back {
+  align-self: flex-start;
+  margin: 5px 8px 0;
+}
+.mail-workspace[data-single] .reader {
+  height: auto;
+}
+.mail-workspace[data-single] .message-heading {
+  padding-top: 3px;
+}
+.mail-workspace[data-single] .sender-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 11px;
+}
+.mail-workspace[data-single] .reader-toolbar {
+  justify-content: flex-start;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--border);
+}
+.mail-workspace[data-single] .reader-toolbar > .toolbar-divider {
+  display: none;
+}
+@container (max-width: 450px) {
+  .mail-workspace[data-single] .message-heading {
+    padding-inline: 10px;
+  }
+  .mail-workspace[data-single] .reader-toolbar {
+    justify-content: space-between;
+    gap: 1px;
+  }
+  .mail-workspace[data-single] .reader-toolbar > div {
+    display: contents;
+  }
+  .mail-workspace[data-single] .reader-toolbar .toolbar-divider,
+  .mail-workspace[data-single] .reader-toolbar .action-label {
+    display: none;
+  }
+  .mail-workspace[data-single] .reader-toolbar button {
+    width: clamp(28px, calc((100cqi - 40px) / 9), 36px);
+    min-width: 0;
+    padding-inline: 0;
+  }
+}
 .navigation-panel > .mail-sidebar {
   width: 100%;
   height: 100%;
@@ -5331,13 +5432,17 @@ kbd {
   flex: 1;
   overflow: hidden;
 }
+.list-heading h1:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
 .list-heading h1 {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 @container (max-width: 320px) {
-  .list-heading span {
+  .list-heading .list-heading-count {
     display: none;
   }
 }
@@ -5452,15 +5557,53 @@ kbd {
   padding: 0;
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 }
-@container compose (max-width: 1060px) {
-  .compose-workspace:has(.compose-preview-panel) {
-    grid-template-columns: minmax(0, 1fr);
+@container compose (max-width: 700px) {
+  .compose-dialog > [data-slot="dialog-header"] {
+    padding: 0 12px;
   }
-  .compose-preview-panel {
-    position: absolute;
-    inset: 0 0 0 auto;
-    width: min(38rem, 100%);
-    z-index: 2;
+  .compose-row {
+    padding: 4px 12px;
+    gap: 10px;
+  }
+  .compose-footer {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  .compose-footer .compose-secondary-action {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+  }
+  .compose-secondary-action > span {
+    display: none;
+  }
+}
+.compose-footer {
+  max-height: 32%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.compose-workspace[data-preview-only] > .compose-dialog {
+  display: none;
+}
+.compose-fields-layout {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.compose-fields-layout .compose-body-card {
+  min-height: min(9.5rem, 45vh);
+}
+@media (max-height: 740px) {
+  .compose-dialog {
+    padding-top: 12px;
+  }
+  .compose-footer {
+    padding-block: 8px;
+    gap: 6px;
+  }
+  .compose-row {
+    padding-block: 4px;
   }
 }
 
@@ -6655,37 +6798,25 @@ body.account-dragging * {
   }
 }
 .settings-layout[data-orientation="horizontal"] {
-  gap: 24px;
+  gap: 16px;
 }
 .settings-layout[data-orientation="horizontal"] .settings-navigation {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  display: flex;
   width: 100%;
   height: auto;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
   justify-content: flex-start;
-  flex-shrink: 0;
-  padding-bottom: 6px;
+  padding: 3px 3px 6px;
   border-bottom: 1px solid var(--border);
 }
 .settings-layout[data-orientation="horizontal"]
   .settings-navigation
   [data-slot="tabs-trigger"] {
-  height: auto;
-  padding-inline: 6px;
-  white-space: normal;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
+  flex: none;
+  padding-inline: 10px;
+  height: 38px;
   min-height: 38px;
-}
-@container settings (max-width: 800px) {
-  .settings-layout[data-orientation="horizontal"] .settings-navigation {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .settings-layout[data-orientation="horizontal"]
-    .settings-navigation
-    [data-slot="tabs-trigger"] {
-    justify-content: flex-start;
-  }
 }
 .settings-layout[data-orientation="horizontal"] .storage-tools {
   grid-template-columns: minmax(0, 1fr);
@@ -9200,14 +9331,11 @@ body.site-body #root {
   overscroll-behavior: contain;
 }
 @container compose (max-width: 880px) {
-  .compose-workspace:has(.compose-assistant-host > *) {
-    grid-template-columns: minmax(0, 1fr);
+  .compose-dialog:has(+ .compose-assistant-host:not(:empty)) {
+    display: none;
   }
   .compose-assistant-host:not(:empty) {
-    position: absolute;
-    inset: 0 0 0 auto;
-    width: min(21.25rem, 100%);
-    z-index: 2;
+    grid-area: 1 / 1 / 2 / -1;
   }
 }
 .compose-repair-removed {
@@ -9479,6 +9607,7 @@ body.site-body #root {
   min-height: 0;
 }
 .workbench-calendar-card {
+  container: calendar-card / size;
   min-height: 0;
 }
 .workbench-calendar-card-current-month {
@@ -9541,6 +9670,7 @@ body.site-body #root {
   );
 }
 .workbench-calendar-card > .wb-calendar-main {
+  overflow-y: auto;
   height: 100%;
   padding: 0;
   display: flex;
@@ -9603,7 +9733,7 @@ body.site-body #root {
   flex: 1;
   margin: 0;
   width: 100%;
-  min-height: 77px;
+  min-height: 38px;
 }
 .workbench-calendar [role="gridcell"] {
   flex: 1;
@@ -9788,6 +9918,21 @@ body.site-body #root {
   color: var(--muted);
   font-size: 10px;
   line-height: var(--workbench-day-row-height);
+}
+.wb-agenda-pane {
+  min-height: 0;
+  min-width: 0;
+}
+.wb-agenda-pane > .wb-agenda {
+  height: 100%;
+}
+.wb-agenda-sheet[data-slot="sheet-content"] {
+  width: min(100vw, 26rem);
+  padding-top: 32px;
+}
+.wb-agenda-sheet .wb-agenda {
+  flex: 1;
+  border: none;
 }
 .wb-agenda {
   display: flex;
@@ -12137,18 +12282,16 @@ body.site-body #root {
   .workbench-board[data-columns] {
     grid-template-columns: minmax(0, 1fr);
   }
-  .wb-calendar-content {
-    overflow-y: auto;
-  }
   .workbench-calendar-layout {
     grid-template-columns: minmax(0, 1fr);
-    height: auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px;
+  }
+  .wb-agenda-pane {
+    grid-row: 1;
   }
   .workbench-calendar-card {
-    height: 520px;
-  }
-  .wb-agenda {
-    height: 450px;
+    grid-row: 2;
   }
 }
 @container workbench (max-width: 540px) {
@@ -12170,6 +12313,112 @@ body.site-body #root {
   }
 }
 
+/* Keep the date and an activity marker when there isn't room for an event row. */
+@container calendar-card (max-height: 390px) {
+  .workbench-calendar .rdp-weekdays {
+    height: 28px;
+  }
+  .workbench-calendar .workbench-day {
+    align-items: center;
+    justify-content: center;
+    padding: 2px;
+    gap: 2px;
+  }
+  .workbench-calendar .workbench-day-number {
+    align-self: center;
+  }
+  .workbench-day-items {
+    display: none;
+  }
+  .workbench-day[data-has-work]::after {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--item-selected-indicator);
+  }
+}
+@container workbench (max-width: 680px) {
+  .wb-toolbar[data-view="calendar"] {
+    gap: 6px;
+    padding-block: 8px;
+  }
+  .wb-toolbar[data-view="calendar"] .wb-toolbar-right {
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: 6px;
+  }
+  .wb-navigation [data-slot="tabs-list"] {
+    max-width: 100%;
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+  .wb-navigation [data-slot="tabs-trigger"] {
+    flex: none;
+  }
+}
+@container workbench (max-width: 540px) {
+  .wb-navigation,
+  .wb-toolbar {
+    padding-inline: 10px;
+  }
+  .wb-content {
+    padding: 0 10px 10px;
+  }
+  .wb-navigation {
+    gap: 4px;
+  }
+  .wb-navigation [data-slot="tabs-list"] {
+    gap: 8px;
+    height: 40px;
+  }
+  .workbench-month-navigation[data-mode] > button[data-slot="popover-trigger"] {
+    inline-size: 160px;
+    max-width: 100%;
+    font-size: 15px;
+    padding-inline-end: 2px;
+  }
+  .workbench-month-navigation[data-mode="week"]
+    > button[data-slot="popover-trigger"],
+  .workbench-month-navigation[data-mode="day"]
+    > button[data-slot="popover-trigger"] {
+    inline-size: 100%;
+    white-space: normal;
+    height: auto;
+    min-height: 32px;
+  }
+  .workbench-month-navigation {
+    gap: 3px;
+  }
+  .wb-toolbar [data-slot="toggle-group-item"] {
+    padding-inline: 6px;
+  }
+}
+@media (pointer: coarse) {
+  .reader-back,
+  .wb-agenda-pane > button,
+  .navigation-drawer .nav-item,
+  .settings-layout[data-orientation="horizontal"]
+    .settings-navigation
+    [data-slot="tabs-trigger"] {
+    min-height: 40px;
+  }
+  @container (max-width: 380px) {
+    .message-heading {
+      padding-inline: 10px;
+    }
+    .reader-toolbar {
+      gap: 1px;
+    }
+  }
+  .message-list [data-slot="sidebar-trigger"],
+  .reader-toolbar button,
+  .reader-toolbar .reader-actions .reader-primary-action,
+  .reader-toolbar .reader-reply-options {
+    min-width: 36px;
+    min-height: 38px;
+  }
+}
 .workbench-calendar td:has([data-selected-single="true"]) {
   background: transparent;
 }

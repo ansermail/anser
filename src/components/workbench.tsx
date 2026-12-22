@@ -167,6 +167,7 @@ import {
   SheetHeader,
   SheetFooter,
   SheetTitle,
+  SheetTrigger,
 } from "./ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { Textarea } from "./ui/textarea";
@@ -1903,6 +1904,72 @@ const workbenchCalendarComponents = {
   },
 };
 
+function AgendaPane({
+  selected,
+  count,
+  children,
+}: {
+  selected: Date;
+  count: number;
+  children: ReactNode;
+}) {
+  const anchor = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  useLayoutEffect(() => {
+    const workspace = anchor.current?.closest(".workbench");
+    if (!workspace) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      if (width > 0) setCompact(width <= 680);
+    });
+    observer.observe(workspace);
+    return () => observer.disconnect();
+  }, []);
+  const label = t("workbench.agenda.open", {
+    value0: selected.toLocaleDateString(dateLocale(), {
+      month: "short",
+      day: "numeric",
+    }),
+    value1: count,
+  });
+  const agenda = <Card className="wb-agenda">{children}</Card>;
+  return (
+    <div className="wb-agenda-pane" ref={anchor}>
+      {compact ? (
+        <Sheet>
+          <SheetTrigger asChild>
+            <Button variant="secondary" className="w-full">
+              <CalendarDays data-icon="inline-start" />
+              {label}
+            </Button>
+          </SheetTrigger>
+          <SheetContent
+            className="workbench wb-agenda-sheet"
+            onCloseAutoFocus={(event) => {
+              const day =
+                anchor.current?.parentElement?.querySelector<HTMLElement>(
+                  '[data-selected-single="true"]',
+                );
+              if (day) {
+                event.preventDefault();
+                day.focus({ preventScroll: true });
+              }
+            }}
+            aria-describedby={undefined}
+          >
+            <SheetHeader className="sr-only">
+              <SheetTitle>{label}</SheetTitle>
+            </SheetHeader>
+            {agenda}
+          </SheetContent>
+        </Sheet>
+      ) : (
+        agenda
+      )}
+    </div>
+  );
+}
+
 export function Workbench({
   seed,
   onSeedConsumed,
@@ -2038,6 +2105,7 @@ export function Workbench({
     return (
       <CalendarDayButton
         {...props}
+        data-has-work={entries.length > 0 || undefined}
         className={`workbench-day ${
           props.modifiers.outside
             ? "workbench-day-outside"
@@ -3494,7 +3562,7 @@ export function Workbench({
                   )}
                 </CardContent>
               </Card>
-              <Card className="wb-agenda">
+              <AgendaPane selected={selected} count={daily.length}>
                 <CardHeader>
                   <p>
                     {selected.toLocaleDateString(dateLocale(), {
@@ -3609,7 +3677,7 @@ export function Workbench({
                     </div>
                   </ScrollArea>
                 </CardContent>
-              </Card>
+              </AgendaPane>
             </div>
           </TabsContent>
           <TabsContent value="items" className="wb-content">

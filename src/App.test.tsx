@@ -459,6 +459,78 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+it("keeps selection and keyboard focus across single-pane reading and navigation", async () => {
+  vi.stubGlobal("innerWidth", 390);
+  await act(async () => root.render(<App key="compact" />));
+  const list = host.querySelector(".mail-rows")!;
+  const row = list.querySelector("button.mail-row-main")!;
+  await click(row);
+  const back = host.querySelector(".reader-back");
+  expect(document.activeElement).toBe(back);
+  const toolbar = host.querySelector(".reader-toolbar")!;
+  expect(
+    back!.compareDocumentPosition(toolbar) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(toolbar.nextElementSibling?.classList.contains("sender-block")).toBe(
+    true,
+  );
+  expect(list.closest("[inert]")).not.toBeNull();
+  await click(back);
+  expect(document.activeElement).toBe(row);
+  expect(list.closest("[inert]")).toBeNull();
+  await click(row);
+  expect(
+    host.querySelector(".mail-workspace")?.getAttribute("data-single"),
+  ).toBe("reader");
+  await act(async () => {
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }),
+    );
+  });
+  await act(
+    async () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+  );
+  expect(document.activeElement).toBe(
+    host.querySelector(".mail-search-row input"),
+  );
+  await click(host.querySelector(".message-list [data-slot=sidebar-trigger]"));
+  const starred = [
+    ...document.querySelectorAll(".navigation-drawer .nav-item"),
+  ].find((e) => e.textContent?.includes("星标邮件"));
+  await click(starred ?? null);
+  expect(document.querySelector(".navigation-drawer")).toBeNull();
+  expect(host.querySelector(".list-heading h1")?.textContent).toBe("星标邮件");
+  expect(
+    host.querySelector(".mail-workspace")?.getAttribute("data-single"),
+  ).toBe("list");
+});
+it("expands a clipped subject and resets it on the next message", async () => {
+  const height = Object.getOwnPropertyDescriptor(
+    Element.prototype,
+    "scrollHeight",
+  )!.get!;
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(
+    function (this: Element) {
+      return this.classList.contains("reader-subject-clamped")
+        ? 120
+        : height.call(this);
+    },
+  );
+  const rows = host.querySelectorAll("button.mail-row-main");
+  await click(rows[0]);
+  const toggle = host.querySelector(
+    '.message-title-row button[aria-expanded="false"]',
+  );
+  await click(toggle);
+  expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+  expect(host.querySelector(".reader-subject-clamped")).toBeNull();
+  await click(rows[1]);
+  expect(host.querySelector(".reader-subject-clamped")).not.toBeNull();
+  expect(
+    host.querySelector('.message-title-row button[aria-expanded="false"]'),
+  ).not.toBeNull();
+});
 it("opens sidebar tools and reads the new folder while the startup mail page is pending", async () => {
   const readPage = api.mailPage;
   let finishStartup!: () => void;

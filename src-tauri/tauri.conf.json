@@ -18,7 +18,7 @@
         "title": "雁信",
         "width": 1380,
         "height": 900,
-        "minWidth": 1000,
+        "minWidth": 680,
         "minHeight": 650,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true

@@ -187,6 +187,67 @@ it("guides users from empty items and reports without showing the work-table che
   }
 });
 
+it("moves the selected date's agenda into a sheet at 680px and restores it inline at 681px", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let resize: (width: number) => void;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private notify: ResizeObserverCallback) {}
+      observe(el: Element) {
+        if (el.matches(".workbench")) {
+          resize = (width) =>
+            this.notify(
+              [{ target: el, contentRect: { width } } as ResizeObserverEntry],
+              this,
+            );
+        }
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  backend.items = [];
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <Workbench
+          onSeedConsumed={() => {}}
+          openMail={() => {}}
+          writeMail={() => {}}
+        />,
+      ),
+    );
+    await act(async () => resize(680));
+    const trigger = host.querySelector<HTMLButtonElement>(
+      ".wb-agenda-pane button",
+    )!;
+    const date = [
+      ...host.querySelectorAll<HTMLButtonElement>(
+        ".workbench-day-current-month",
+      ),
+    ].find(
+      (day) => day.querySelector(".workbench-day-number")?.textContent === "16",
+    )!;
+    await act(async () => date.click());
+    expect(trigger.textContent).toContain("16日");
+    expect(host.querySelector(".wb-agenda")).toBeNull();
+    await act(async () => trigger.click());
+    expect(
+      document.querySelector(".wb-agenda-sheet .wb-agenda")?.textContent,
+    ).toContain("16日");
+    await act(async () => resize(681));
+    expect(document.querySelector(".wb-agenda-sheet")).toBeNull();
+    expect(host.querySelector(".wb-agenda")?.textContent).toContain("16日");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
 it("shares a calendar quick entry across table and board and reloads it from storage", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal(
