@@ -348,7 +348,7 @@ pub fn parse_item(xml: &[u8]) -> Result<(String, String, Vec<u8>), String> {
 }
 
 /// 提取首个 ResponseCode/MessageText（按 local-name，兼容任意前缀）。
-/// 成功响应也会携带 ResponseCode=NoError，调用方须自行判别。
+/// Some 即存在故障；成功响应的 ResponseCode=NoError 与缺失均返回 None。
 pub fn fault(xml: &[u8]) -> Option<(String, String)> {
     let mut code = String::new();
     let mut msg = String::new();
@@ -361,7 +361,7 @@ pub fn fault(xml: &[u8]) -> Option<(String, String)> {
             }
         }
     });
-    if code.is_empty() {
+    if code.is_empty() || code == "NoError" {
         None
     } else {
         Some((code, msg))
@@ -466,6 +466,23 @@ mod tests {
         assert_eq!(map_fault(&code), "account.editor.ewsAuthFailed");
         assert_eq!(map_fault("ErrorInvalidUrl"), "account.editor.ewsUrlInvalid");
         assert_eq!(map_fault("ErrorWhatever"), "account.editor.ewsFault");
+    }
+    #[test]
+    fn fault_none_on_success() {
+        let ok = br#"<?xml version="1.0"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+  <s:Body>
+    <m:FindFolderResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages"
+                          xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types">
+      <m:ResponseMessages>
+        <m:FindFolderResponseMessage ResponseClass="Success">
+          <m:ResponseCode>NoError</m:ResponseCode>
+        </m:FindFolderResponseMessage>
+      </m:ResponseMessages>
+    </m:FindFolderResponse>
+  </s:Body>
+</s:Envelope>"#;
+        assert!(fault(ok).is_none());
     }
     #[test]
     fn call_with_ntlm_legs() {
