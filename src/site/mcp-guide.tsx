@@ -198,6 +198,8 @@ const toolGroups: {
         write: true,
         destructive: true,
         params: ["draftId"],
+      },
+      {
         name: "unsubscribe_mail",
         desc: "mcpToolUnsubscribe",
         write: true,
