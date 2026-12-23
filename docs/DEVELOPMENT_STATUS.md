@@ -7,8 +7,17 @@
 - **代码完成**。`feat/unsubscribe`（基线 `a568f9f`，已合并 main `837f29e`，含 send_draft）新增 RFC 2369/8058 退订：`unsubscribe.rs` 按需解析存档原件（MIME 不可变、无迁移）、`network.rs` 可注入传输执行一键 HTTPS POST（无凭据、不跟随重定向、系统 TLS）、`get_unsubscribe_info`/`unsubscribe_mail` 命令、阅读栏「退订」按钮（一键 AlertDialog 确认显示目标主机 / manual 外链 / mailto 草稿预填）、MCP `unsubscribe_mail`（写门 + destructiveHint，工具总数 25→26）。设计、守卫与缺口见[退订工作点](working/features/UNSUBSCRIBE_WORKING.md)。
 - **自动测试通过**。Rust 全量 655 项库测试（9 项既定忽略）与 1 项 MCP stdio 集成测试通过；前端退订组件 8 项、mcp-setup 5 项、App 交互 111 项通过；`cargo fmt --check`、`pnpm check:i18n`（2,338 条）、`pnpm check:ui`、`pnpm format:check`、`git diff --check` 通过。
 - **真实场景验收（一键路径）通过**。2026-12-23 经用户逐封确认，对 QQ 邮箱 Coursera 促销邮件用生产代码路径向真实端点直连发送一键 POST，服务器 2xx、`status=unsubscribed`；临时测试跑完即删。手动 https / mailto-only 真实端点与原生实机走查未验证。
-- **云端构建＝未验证**。
-- **正式发布＝未验证**。未验收分支不混入正式发布。
+- **云端构建完成**。标签流水线五平台中四平台直接成功，Apple Silicon 因运行器容量由临时分支 Intel 交叉补构建；17 资源草稿经逐项审计。见[0.1.62 发布工作点](working/releases/RELEASE_0_1_62_WORKING.md)。
+- **正式发布完成**。随 [v0.1.62](https://github.com/ansermail/anser/releases/tag/v0.1.62) 公开为 latest（2026-12-23 20:04）。
+
+## [0.1.62 已发布](working/releases/RELEASE_0_1_62_WORKING.md)（2026-12-23）
+
+- **代码完成**。`1df19b3` 同步四处版本与[发布说明](releases/v0.1.62.md)，含退订（#12）、EWS 自动发现（#11）、MCP send_draft（#8）、Exchange 官方图标（#9）。
+- **本地自动测试通过**。Rust 655 项、集成 1 项、IMAP 40 项、桌面脚本 57 项、前端 730 项（含单独复跑的并行抖动项）；格式、版本、UI、双语、生产与预览构建通过。
+- **场景验收**。退订一键路径真实端点通过（用户逐封确认）；手动/mailto 真实端点与原生走查未验证。
+- **云端构建完成**。提交级验证全绿后推标签；ARM 运行器容量不足由 Intel 交叉补构建，五平台产物 ID/SHA-256 与签名逐项审计。
+- **正式发布完成**。v0.1.62 公开为 latest，更新端点、匿名下载、官网 0.1.62 版本块核验通过；Homebrew 自动触发。本机安装版已更新。
+
 ## [MCP send_draft 显式发信](working/features/MCP_WORKING.md)（2026-12-23，开发预览）
 
 - **代码完成**。新增 `send_draft` MCP 工具：两步设计（`create_draft` 先写草稿、`send_draft` 按 `draftId` 显式发送），复用桌面 `network::send` 入口（SMTP/EWS、钥匙串、PGP 与去重守卫沿用），写模式共 25 项工具（单账号写入 17 项），`destructiveHint=true`。MCP 层复用 outbox 锁定谓词拒绝已有发送记录的草稿，后端守卫保证结果不明绝不自动重发。边界变更提案：仅解除对外发信的桌面独占，收取/服务器移动删除/附件导出/凭据仍桌面独占。同步更新 USAGE、IMPLEMENTATION、官网 `/mcp/` 手册与双语文案。

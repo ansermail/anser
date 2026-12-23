@@ -9,7 +9,11 @@
 - Windows 验证只监听 `main` 与 Pull Request，已移除 `codex/windows-support`；Windows 验证和发版共享按平台区分的 Rust 构建缓存。
 - `0.1.57` 已用该流程完成正式发布：同一源码的 Checks、Windows validation 与 Preview Pages 先通过，随后五平台构建和 17 资源草稿成功。详细运行记录见 [0.1.57 发布工作点](working/releases/RELEASE_0_1_57_WORKING.md)，长期约束见 [测试、验收与发布规范](guidelines/testing-and-release.md#1-分层检查命令与发布全量门槛)。
 
-## 当前版本：0.1.61（2026-12-23）
+## 当前版本：0.1.62（2026-12-23）
+
+新增邮件列表一键退订与 MCP 退订/显式发信工具，Exchange 添加支持自动发现与用户名预填，换上 Exchange 官方图标。详见 [0.1.62 发布说明](releases/v0.1.62.md)和[发布工作点](working/releases/RELEASE_0_1_62_WORKING.md)。
+
+## 历史版本：0.1.61（2026-12-23）
 
 小屏窗口支持三栏、两栏与单栏自动切换，新增企业自建 Exchange 邮箱支持（预览）。详见 [0.1.61 发布说明](releases/v0.1.61.md)和[发布工作点](working/releases/RELEASE_0_1_61_WORKING.md)。
 
