@@ -105,7 +105,10 @@ impl Tool {
     }
 
     fn destructive(self) -> bool {
-        matches!(self, Self::DeleteDraft | Self::SendDraft | Self::UnsubscribeMail)
+        matches!(
+            self,
+            Self::DeleteDraft | Self::SendDraft | Self::UnsubscribeMail
+        )
     }
 
     fn definition(self) -> Value {
