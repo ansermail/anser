@@ -10,6 +10,13 @@
 - **云端构建完成**。标签流水线五平台中四平台直接成功，Apple Silicon 因运行器容量由临时分支 Intel 交叉补构建；17 资源草稿经逐项审计。见[0.1.62 发布工作点](working/releases/RELEASE_0_1_62_WORKING.md)。
 - **正式发布完成**。随 [v0.1.62](https://github.com/ansermail/anser/releases/tag/v0.1.62) 公开为 latest（2026-12-23 20:04）。
 
+## [0.1.63 已发布](working/releases/RELEASE_0_1_63_WORKING.md)（2026-12-23）
+
+- **代码完成**。`71bac1b` 同步四处版本与[发布说明](releases/v0.1.63.md)，含侧栏账号官方图标（#13）。
+- **本地自动测试通过**。Rust 655 项、集成 1 项、IMAP 40 项、桌面 57 项、前端 730 项（rich-toolbar 一项既有测试隔离问题单独复跑通过）；静态门禁与双构建通过。
+- **云端构建完成**。check 经慢速等待容量后通过；Intel Mac 作业容量不足由 ARM 交叉补构建（与 0.1.62 方向相反），五平台产物逐项审计。
+- **正式发布完成**。v0.1.63 公开为 latest，更新端点与匿名下载核验通过；官网部署与 Homebrew 自动触发；本机安装版已更新。
+
 ## [0.1.62 已发布](working/releases/RELEASE_0_1_62_WORKING.md)（2026-12-23）
 
 - **代码完成**。`1df19b3` 同步四处版本与[发布说明](releases/v0.1.62.md)，含退订（#12）、EWS 自动发现（#11）、MCP send_draft（#8）、Exchange 官方图标（#9）。
