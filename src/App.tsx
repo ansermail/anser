@@ -2370,11 +2370,6 @@ export default function App({
         : data.accounts,
     [data.accounts, accountDragOrder],
   );
-  const accountColorIndex = useMemo(
-    () =>
-      new Map(data.accounts.map((account, index) => [account.id, index % 4])),
-    [data.accounts],
-  );
   const localTagCatalog = data.tags || [];
   const remoteTagCatalog = useMemo(() => {
     const local = new Set(localTagCatalog.map((tag) => tag.toLowerCase()));
@@ -3132,13 +3127,12 @@ export default function App({
                   </Button>
                 </div>
                 <CollapsibleContent className="account-nav">
-                  {displayedAccounts.map((a, i) => {
+                  {displayedAccounts.map((a) => {
                     const foldersForAccount =
                       loadedFolders[a.id] ?? cachedFoldersByAccount[a.id] ?? [];
                     const dragging =
                       accountDrag?.scope === "sidebar" &&
                       accountDrag.sourceId === a.id;
-                    const colorIndex = accountColorIndex.get(a.id) ?? i % 4;
                     return (
                       <div
                         key={a.id}
@@ -3183,9 +3177,7 @@ export default function App({
                                     className="nav-item account-item"
                                     onClick={() => navigate("all", a.id)}
                                   >
-                                    <span
-                                      className={`account-dot color-${colorIndex}`}
-                                    />
+                                    <MailProviderIcon provider={a.provider} />
                                     <span>
                                       <span
                                         className="account-text"
@@ -6081,7 +6073,6 @@ export default function App({
             (account) => account.id === accountDrag.sourceId,
           );
           if (!dragged) return null;
-          const colorIndex = accountColorIndex.get(dragged.id) ?? 0;
           return createPortal(
             <div
               ref={floatingDragRef}
@@ -6094,7 +6085,7 @@ export default function App({
             >
               {accountDrag.scope === "sidebar" ? (
                 <div className="account-drag-floating-sidebar-row">
-                  <span className={`account-dot color-${colorIndex}`} />
+                  <MailProviderIcon provider={dragged.provider} />
                   <span className="account-drag-floating-copy">
                     <span className="account-drag-floating-name">
                       {dragged.name}

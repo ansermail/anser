@@ -83,6 +83,14 @@ it("collapses account, local storage and tag sections from their headings", asyn
     expect(host.querySelector(content)?.hasAttribute("hidden")).toBe(false);
   }
 });
+it("shows provider marks instead of color dots for sidebar accounts", async () => {
+  const rows = [...host.querySelectorAll(".account-navigation .account-item")];
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) {
+    expect(row.querySelector(".mail-provider-icon")).not.toBeNull();
+    expect(row.querySelector(".account-dot")).toBeNull();
+  }
+});
 it("opens common account actions from the sidebar context menu", async () => {
   const row = host.querySelector(".account-navigation")!;
   const folderToggle = row.querySelector(
