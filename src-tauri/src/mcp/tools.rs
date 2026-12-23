@@ -41,10 +41,11 @@ enum Tool {
     CreateDraft,
     UpdateDraft,
     DeleteDraft,
+    SendDraft,
     UnsubscribeMail,
 }
 
-const TOOLS: [Tool; 17] = [
+const TOOLS: [Tool; 18] = [
     Tool::ListAccounts,
     Tool::ListFolders,
     Tool::GetMailboxOverview,
@@ -61,6 +62,7 @@ const TOOLS: [Tool; 17] = [
     Tool::CreateDraft,
     Tool::UpdateDraft,
     Tool::DeleteDraft,
+    Tool::SendDraft,
     Tool::UnsubscribeMail,
 ];
 
@@ -83,6 +85,7 @@ impl Tool {
             Self::CreateDraft => "create_draft",
             Self::UpdateDraft => "update_draft",
             Self::DeleteDraft => "delete_draft",
+            Self::SendDraft => "send_draft",
             Self::UnsubscribeMail => "unsubscribe_mail",
         }
     }
@@ -96,12 +99,13 @@ impl Tool {
                 | Self::CreateDraft
                 | Self::UpdateDraft
                 | Self::DeleteDraft
+                | Self::SendDraft
                 | Self::UnsubscribeMail
         )
     }
 
     fn destructive(self) -> bool {
-        matches!(self, Self::DeleteDraft | Self::UnsubscribeMail)
+        matches!(self, Self::DeleteDraft | Self::SendDraft | Self::UnsubscribeMail)
     }
 
     fn definition(self) -> Value {
@@ -258,6 +262,11 @@ impl Tool {
                 json!({ "draftId": id() }),
                 json!(["draftId"]),
             ),
+            Self::SendDraft => (
+                "Send an existing draft through its configured account (SMTP or EWS). Requires --mcp-write. Create the draft first with create_draft and review it before sending. Refuses drafts already locked by a sending record, and never auto-resends when the outcome is uncertain.",
+                json!({ "draftId": id() }),
+                json!(["draftId"]),
+            ),
             Self::UnsubscribeMail => (
                 "Unsubscribe from a mailing list (RFC 2369/8058). Sends the one-click HTTPS POST only when the message advertises List-Unsubscribe=One-Click; no credentials, no redirects. Otherwise returns status 'manual' with httpsUrl for the user's browser, or 'mailto-only' with the mailto address for create_draft; those paths send no requests and never send mail.",
                 json!({ "mailId": id() }),
@@ -277,7 +286,7 @@ impl Tool {
                 "readOnlyHint": !self.writable(),
                 "destructiveHint": self.destructive(),
                 "idempotentHint": matches!(self, Self::SetMailFlags | Self::FileMailLocal),
-                "openWorldHint": matches!(self, Self::SetMailFlags | Self::UnsubscribeMail)
+                "openWorldHint": matches!(self, Self::SetMailFlags | Self::SendDraft | Self::UnsubscribeMail)
             }
         })
     }
@@ -508,6 +517,7 @@ impl Mailbox {
             Tool::CreateDraft => self.create_draft(decode(arguments)?),
             Tool::UpdateDraft => self.update_draft(decode(arguments)?),
             Tool::DeleteDraft => self.delete_draft(decode(arguments)?),
+            Tool::SendDraft => self.send_draft(decode(arguments)?),
             Tool::UnsubscribeMail => self.unsubscribe_mail(decode(arguments)?),
         }
     }
@@ -1363,7 +1373,11 @@ impl Mailbox {
         {
             return Err(DRAFT_NOT_FOUND.into());
         }
-        ensure_draft_unlocked(&tx, &draft.id)?;
+        ensure_draft_unlocked(
+            &tx,
+            &draft.id,
+            "This draft is locked in the outbox. Manage it from Anser's Outbox.",
+        )?;
         if let Some(to) = args.to {
             draft.to = addresses(to)?;
         }
@@ -1431,7 +1445,11 @@ impl Mailbox {
         {
             return Err(DRAFT_NOT_FOUND.into());
         }
-        ensure_draft_unlocked(&tx, &draft.id)?;
+        ensure_draft_unlocked(
+            &tx,
+            &draft.id,
+            "This draft is locked in the outbox. Manage it from Anser's Outbox.",
+        )?;
         tx.execute("DELETE FROM drafts WHERE id=?1", [&draft.id])
             .map_err(|_| DATA_ERROR)?;
         let _ = tx.execute(
@@ -1495,6 +1513,61 @@ impl Mailbox {
             "mailto": outcome.mailto,
             "message": message
         }))
+    }
+
+    fn send_draft(&self, args: DraftIdArgs) -> Result<Value> {
+        if !valid_id(&args.draft_id) {
+            return Err("Invalid draftId.".into());
+        }
+        let compose = {
+            let mut db = self.store.db().map_err(|_| DATA_ERROR)?;
+            let tx = db
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(|_| DATA_ERROR)?;
+            let raw: String = tx
+                .query_row(
+                    "SELECT data FROM drafts WHERE id=?1",
+                    [&args.draft_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|_| DATA_ERROR)?
+                .ok_or(DRAFT_NOT_FOUND)?;
+            let compose: Compose = serde_json::from_str(&raw).map_err(|_| DATA_ERROR)?;
+            if self
+                .account
+                .as_deref()
+                .is_some_and(|bound| bound != compose.account_id)
+            {
+                return Err(DRAFT_NOT_FOUND.into());
+            }
+            ensure_draft_unlocked(
+                &tx,
+                &compose.id,
+                "This draft already has a sending record; check Sent/Outbox in Anser before retrying.",
+            )?;
+            compose
+        };
+        // send() owns the draft/outbox lifecycle exactly like the desktop path,
+        // including the duplicate guard that never auto-resends uncertain sends.
+        let message = crate::network::send(&self.store, &compose)
+            .map_err(|error| format!("Send failed: {}", send_error_text(&error)))?;
+        Ok(json!({
+            "draftId": compose.id,
+            "status": "submitted",
+            "message": message
+        }))
+    }
+}
+
+/// 跨进程竞态的败者撞 outbox 主键（真正的串行点）：把裸 UNIQUE 报错映射为
+/// 与锁定谓词一致的友好文案，避免向 MCP 客户端泄露存储细节。
+pub(crate) fn send_error_text(error: &str) -> String {
+    if error.contains("UNIQUE constraint failed: outbox.id") {
+        "This draft already has a sending record; check Sent/Outbox in Anser before retrying."
+            .into()
+    } else {
+        error.to_string()
     }
 }
 
@@ -1562,7 +1635,7 @@ fn resolve_scoped_related_ids(
     Ok(all_related)
 }
 
-fn ensure_draft_unlocked(db: &Connection, id: &str) -> Result<()> {
+fn ensure_draft_unlocked(db: &Connection, id: &str, locked_error: &str) -> Result<()> {
     let locked: bool = db
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM outbox WHERE id=?1 AND status IN ('scheduled','overdue','paused','sending','sent'))",
@@ -1571,7 +1644,7 @@ fn ensure_draft_unlocked(db: &Connection, id: &str) -> Result<()> {
         )
         .map_err(|_| DATA_ERROR)?;
     if locked {
-        return Err("This draft is locked in the outbox. Manage it from Anser's Outbox.".into());
+        return Err(locked_error.into());
     }
     Ok(())
 }

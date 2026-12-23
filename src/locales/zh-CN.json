@@ -1632,7 +1632,7 @@
   "reader.mcp.dialogDesc": "适配任意支持本机 stdio 的 AI 智能体与 MCP 客户端。",
   "reader.mcp.allowWrite": "启用写入权限 (--mcp-write)",
   "reader.mcp.readOnlyHint": "默认开放 14 项只读工具：邮件检索、会话、统计、草稿与工作台读取。",
-  "reader.mcp.writeHint": "开放全部 25 项工具：含标记、标签与本地归档、草稿、列表退订及工作台写入，绝不自动发信。",
+  "reader.mcp.writeHint": "开放全部 26 项工具：含标记、标签与本地归档、草稿、列表退订及工作台写入；发信须显式调用 send_draft，结果不明的发送绝不自动重发。",
   "reader.mcp.tabPrompt": "AI 自动配置",
   "reader.mcp.tabJson": "通用 JSON",
   "reader.mcp.tabFields": "手动填写",

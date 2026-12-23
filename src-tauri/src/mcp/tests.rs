@@ -173,7 +173,7 @@ fn writes_preserve_originals_and_use_the_desktop_flags_and_drafts() {
         Some(account().id),
         true,
     );
-    assert_eq!(writable.tools().len(), 17);
+    assert_eq!(writable.tools().len(), 18);
     assert!(writable.call("list_work_items", None).is_none());
     assert!(writable.call("save_work_item", None).is_none());
     assert!(call(
@@ -235,7 +235,7 @@ fn workbench_mcp_supports_linked_follow_ups_and_date_reports() {
     let (dir, _store, mail_id, _) = fixture();
     let writable = tools::Mailbox::new(Store::existing(dir.path().into(), true), None, true);
     let read_only = tools::Mailbox::new(Store::existing(dir.path().into(), false), None, false);
-    assert_eq!(writable.tools().len(), 25);
+    assert_eq!(writable.tools().len(), 26);
     assert!(read_only.call("save_work_item", None).is_none());
     assert!(read_only.call("save_work_project", None).is_none());
 
@@ -668,6 +668,172 @@ fn batch_flags_tags_local_filing_and_draft_lifecycle_preserve_originals() {
         true
     );
     assert!(call(&writable, "get_draft", json!({"draftId": draft_id})).is_err());
+}
+
+fn outbox_count(store: &Store) -> u64 {
+    store
+        .db()
+        .unwrap()
+        .query_row("SELECT COUNT(*) FROM outbox", [], |row| row.get(0))
+        .unwrap()
+}
+
+fn create_send_draft(mailbox: &tools::Mailbox, account_id: &str) -> String {
+    call(
+        mailbox,
+        "create_draft",
+        json!({
+            "requestId": uuid::Uuid::new_v4(),
+            "accountId": account_id,
+            "to": ["recipient@example.com"],
+            "subject": "Fictional send candidate",
+            "body": "Synthetic body for guard-path tests."
+        }),
+    )
+    .unwrap()["draftId"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn send_draft_is_write_gated_and_destructive() {
+    let (dir, _store, _id, _other_id) = fixture();
+    let read_only = tools::Mailbox::new(Store::existing(dir.path().into(), false), None, false);
+    assert!(read_only
+        .tools()
+        .iter()
+        .all(|tool| tool["name"] != "send_draft"));
+    assert!(read_only.call("send_draft", None).is_none());
+    let writable = tools::Mailbox::new(Store::existing(dir.path().into(), true), None, true);
+    let defs = writable.tools();
+    let tool = defs
+        .iter()
+        .find(|tool| tool["name"] == "send_draft")
+        .unwrap();
+    assert_eq!(tool["annotations"]["readOnlyHint"], false);
+    assert_eq!(tool["annotations"]["destructiveHint"], true);
+    assert_eq!(tool["annotations"]["idempotentHint"], false);
+    assert_eq!(tool["annotations"]["openWorldHint"], true);
+    assert_eq!(tool["inputSchema"]["required"], json!(["draftId"]));
+    assert_eq!(tool["inputSchema"]["additionalProperties"], false);
+    let scoped = tools::Mailbox::new(
+        Store::existing(dir.path().into(), true),
+        Some(account().id),
+        true,
+    );
+    assert!(scoped
+        .tools()
+        .iter()
+        .any(|tool| tool["name"] == "send_draft"));
+}
+
+#[test]
+fn send_draft_rejects_invalid_unknown_and_cross_account_drafts() {
+    let (dir, store, _id, _other_id) = fixture();
+    let writable = tools::Mailbox::new(Store::existing(dir.path().into(), true), None, true);
+    assert!(call(&writable, "send_draft", json!({"draftId": ""})).is_err());
+    assert!(call(&writable, "send_draft", json!({"draftId": "bad\nid"})).is_err());
+    assert_eq!(
+        call(&writable, "send_draft", json!({"draftId": "missing-draft"})).unwrap_err(),
+        "Draft is unavailable in this session."
+    );
+    let draft_id = create_send_draft(&writable, "other-account");
+    let scoped = tools::Mailbox::new(
+        Store::existing(dir.path().into(), true),
+        Some(account().id),
+        true,
+    );
+    assert_eq!(
+        call(&scoped, "send_draft", json!({"draftId": draft_id})).unwrap_err(),
+        "Draft is unavailable in this session."
+    );
+    assert_eq!(outbox_count(&store), 0);
+    assert!(call(&writable, "get_draft", json!({"draftId": draft_id})).is_ok());
+}
+
+#[test]
+fn send_draft_refuses_locked_and_uncertain_drafts_without_new_records() {
+    let (dir, store, _id, _other_id) = fixture();
+    let writable = tools::Mailbox::new(Store::existing(dir.path().into(), true), None, true);
+    let draft_id = create_send_draft(&writable, &account().id);
+    // Active outbox records lock the draft at the MCP layer.
+    for status in ["scheduled", "overdue", "paused", "sending", "sent"] {
+        store
+            .db()
+            .unwrap()
+            .execute(
+                "INSERT INTO outbox(id,status,data) VALUES(?1,?2,'{}')",
+                params![draft_id, status],
+            )
+            .unwrap();
+        let error = call(&writable, "send_draft", json!({"draftId": draft_id})).unwrap_err();
+        assert!(error.contains("already has a sending record"), "{error}");
+        assert_eq!(outbox_count(&store), 1);
+        assert!(call(&writable, "get_draft", json!({"draftId": draft_id})).is_ok());
+        store
+            .db()
+            .unwrap()
+            .execute("DELETE FROM outbox WHERE id=?1", [&draft_id])
+            .unwrap();
+    }
+    // Uncertain/failed records pass the MCP lock predicate but the backend
+    // duplicate guard must still refuse, and never auto-resend.
+    for status in ["uncertain", "failed"] {
+        store
+            .db()
+            .unwrap()
+            .execute(
+                "INSERT INTO outbox(id,status,data) VALUES(?1,?2,'{}')",
+                params![draft_id, status],
+            )
+            .unwrap();
+        let error = call(&writable, "send_draft", json!({"draftId": draft_id})).unwrap_err();
+        assert!(error.starts_with("Send failed:"), "{error}");
+        assert!(error.contains("已有发送记录"), "{error}");
+        assert_eq!(outbox_count(&store), 1);
+        let kept: String = store
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT status FROM outbox WHERE id=?1",
+                [&draft_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(kept, status);
+        store
+            .db()
+            .unwrap()
+            .execute("DELETE FROM outbox WHERE id=?1", [&draft_id])
+            .unwrap();
+    }
+    assert!(call(&writable, "get_draft", json!({"draftId": draft_id})).is_ok());
+}
+
+#[test]
+fn send_draft_passes_through_disabled_account_error() {
+    let (dir, store, _id, _other_id) = fixture();
+    let writable = tools::Mailbox::new(Store::existing(dir.path().into(), true), None, true);
+    let draft_id = create_send_draft(&writable, &account().id);
+    let mut disabled = account();
+    disabled.enabled = false;
+    store.save_account(&disabled).unwrap();
+    let error = call(&writable, "send_draft", json!({"draftId": draft_id})).unwrap_err();
+    assert!(error.starts_with("Send failed:"), "{error}");
+    assert!(error.contains("此账号已暂停"), "{error}");
+    assert_eq!(outbox_count(&store), 0);
+    assert!(call(&writable, "get_draft", json!({"draftId": draft_id})).is_ok());
+}
+
+#[test]
+fn send_error_text_maps_race_loser_unique_to_friendly_lock_message() {
+    let mapped = tools::send_error_text("UNIQUE constraint failed: outbox.id");
+    assert_eq!(
+        mapped,
+        "This draft already has a sending record; check Sent/Outbox in Anser before retrying."
+    );
+    assert_eq!(tools::send_error_text("此账号已暂停"), "此账号已暂停");
 }
 
 #[test]

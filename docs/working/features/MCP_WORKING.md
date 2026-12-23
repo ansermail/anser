@@ -1,5 +1,12 @@
 # 本机 MCP 邮件、工作台和接入指南（2026-12-06）
 
+## send_draft 显式发信（2026-12-23）
+
+- **代码完成**。新增第 17 项邮件工具 `send_draft`（邮件 16→17，含工作台 8 项合计 **25 项**；默认只读仍 14 项，`--mcp-account` 单账号只读 10 项 / 写入 17 项）。两步设计：`create_draft` 先写入草稿供核对，`send_draft` 再按 `draftId` 显式发送，把「写内容」与「不可逆外发」分成两次独立授权。发送复用桌面 `network::send` 入口（钥匙串凭据、SMTP/EWS 路由、PGP 与发件箱去重守卫全部沿用），MCP 层不重新实现发信、不自行删除草稿，生命周期与桌面路径一致。标注 `destructiveHint=true`、`readOnlyHint=false`、`idempotentHint=false`、`openWorldHint=true`。**边界变更提案**：仅解除「对外发信」的桌面独占（显式 `send_draft` + `--mcp-write`，草稿须先存在）；收取、服务器移动/删除、附件导出与凭据仍由桌面端独占，信任警告保留。同步更新 USAGE 工具表与计数、IMPLEMENTATION MCP 节、官网 `/mcp/` 手册（`mcp-guide.tsx` 与双语站点文案、首页统计）、欢迎页 writeHint 与 AI 自动配置提示词。
+- **守卫**。id 校验（`valid_id`）→ 草稿存在性 → 账号范围（单账号会话跨账号草稿按不存在拒绝）→ 复用 outbox 锁定谓词（scheduled/overdue/paused/sending/sent），命中即拒绝并提示检查 Sent/Outbox；uncertain/failed 记录虽通过 MCP 谓词，仍被后端 `send_with` 去重守卫拦截（「这封邮件已有发送记录」），绝不自动重发。跨进程竞态的真正串行点是 outbox 主键 INSERT（先于任何网络投递）：败者撞 UNIQUE 约束，MCP 层把裸约束报错映射为与锁定谓词一致的友好文案。后端中文错误以英文前缀透传：`Send failed: {e}`。
+- **自动测试**。TDD：先写 4 项新测试，RED 共 6 项失败（4 项新测试 + 2 项工具计数断言 16/24），实现后 GREEN。覆盖：写门控与 destructive 标注（只读会话不可见、调用不可用）；非法/未知/跨账号 draftId 拒绝且不产生 outbox 记录；五种锁定状态逐一拒绝且不新增记录、uncertain/failed 由后端守卫拦截且原状态不变；禁用账号错误透传（`Send failed: 此账号已暂停…`）且无 outbox 记录。钥匙串成功路径无法在 MCP 上下文测试（`send()` 对 MCP 无可注入传输缝），由既有 `network::send_with` 测试覆盖，未引入钥匙串 mock。Rust 全量 623 项库测试通过（9 项既定忽略）、1 项 MCP stdio 集成测试通过；`cargo fmt --check`、`pnpm check:i18n`（2,326 条）、`pnpm check:ui`、`pnpm format:check`、`git diff --check` 通过；前端 `mcp-setup` 5 项与 `App.test.tsx` 111 项通过（并行负载下一次 seek 超时单独复跑通过，与本改动无关）。
+- **未验证**。经 MCP 的真实服务器发送（SMTP/EWS）未执行；钥匙串成功路径依赖既有 `send()` 测试；真实客户端对 `destructiveHint` 的确认交互、原生实机、云端构建、官网部署与正式发布未执行。
+
 ## 深度邮件能力、通用接入体验与官网视觉升级
 
 - **代码完成**。Rust MCP 邮件工具由 6 项扩展至 16 项，加上工作台 8 项合计 **24 项**（默认只读 14 项，追加 `--mcp-write` 启用全部 24 项；`--mcp-account` 下为只读 10 项 / 写入 16 项）。新增 `get_conversation`（只读会话线程）、`get_mailbox_overview`（账号/目录未读与标签/草稿概览）、`get_mail_activity`（年度收发与联系人排行）、`list_tags`、`manage_mail_tag`、`file_mail_local`、`list_drafts`、`get_draft`、`update_draft`、`delete_draft`；增强 `search_mail`（`tag`/`attachmentsOnly`）、`get_mail`（`cc`/会话信息/本地存档附件元信息）、`set_mail_flags`（支持 1–50 封 `mailIds` 批量更新）与 `create_draft`（支持 `replyToMailId`/`replyAll` 回复头与收件人自动填充），同步更新 `scripts/windows-smoke.ps1` 工具数量校验。桌面欢迎页移除裸露 shell 启动行，改为轻量 MCP 快捷栏 + shadcn 弹窗，提供发给任意 AI 的自动配置提示词、通用 `mcpServers` JSON、独立 `command`/`args` 字段与 CLI 命令。官网首页与 `/mcp/` 统一深色编辑质感，首页新增工作台实时演示标签、工作台与 24 项 MCP 展示区及 Linux 双架构三格式下载，`/mcp/` 升级为支持写入开关和单账号范围的通用生成器及可筛选 24 项工具参考。

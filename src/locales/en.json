@@ -1632,7 +1632,7 @@
   "reader.mcp.dialogDesc": "Works with any local stdio AI agent or MCP client.",
   "reader.mcp.allowWrite": "Enable write access (--mcp-write)",
   "reader.mcp.readOnlyHint": "14 read-only tools: mail search, threads, activity, drafts and Workbench reads.",
-  "reader.mcp.writeHint": "All 25 tools: adds flags, local tags/folders, drafts, list unsubscribe and Workbench writes. Never sends mail automatically.",
+  "reader.mcp.writeHint": "All 26 tools: adds flags, local tags/folders, drafts, list unsubscribe and Workbench writes. Sending requires an explicit send_draft call; uncertain sends are never auto-resent.",
   "reader.mcp.tabPrompt": "AI auto-setup",
   "reader.mcp.tabJson": "Universal JSON",
   "reader.mcp.tabFields": "Manual fields",
