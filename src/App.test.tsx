@@ -670,61 +670,27 @@ describe("mail reader tabs", () => {
       (await api.call<Preferences>("get_preferences")).mailTabsEnabled,
     ).toBe(false);
   });
-  it("switches the rendered body and keeps open tabs across folders", async () => {
-    await click(await openPreferences());
-    const { first, second, row } = await mailboxRows();
-    await click(row(first));
-    expect(reading()).toBe(first);
-    expect(body()).toContain("周末愉快");
-    await click(row(second));
-    expect(reading()).toBe(second);
-    expect(body()).toContain("把好的想法放在一起");
-    expect(tab(second)?.getAttribute("aria-selected")).toBe("true");
-    await click(tab(first));
-    expect(body()).toContain("周末愉快");
-    expect(body()).not.toContain("把好的想法放在一起");
-    await click(tab(second));
-    expect(body()).toContain("把好的想法放在一起");
-    await act(async () => {
-      row(first).dispatchEvent(
-        new MouseEvent("contextmenu", {
-          bubbles: true,
-          cancelable: true,
-          button: 2,
-        }),
-      );
-    });
-    const menuItem = [...document.querySelectorAll('[role="menuitem"]')].find(
-      (item) => item.textContent?.trim() === "在新标签页打开",
-    );
-    await click(menuItem ?? null);
-    expect(reading()).toBe(first);
-    expect(body()).toContain("周末愉快");
-    expect(host.querySelectorAll(".mail-reader-tab-close")).toHaveLength(2);
-    await click(nav("星标邮件"));
-    expect(tab(first)?.getAttribute("aria-selected")).toBe("true");
-    expect(reading()).toBe(first);
-    await click(host.querySelector(`[aria-label="关闭标签页：${first}"]`));
-    expect(tab(first)).toBeNull();
-    expect(reading()).toBe(second);
-    expect(body()).toContain("把好的想法放在一起");
-    await click(host.querySelector(`[aria-label="关闭标签页：${second}"]`));
-    expect(host.querySelector(".mail-reader-tab-bar")).toBeNull();
-    expect(body()).toBeUndefined();
-  });
-  it("closes tabs relative to the context menu target", async () => {
-    await click(await openPreferences());
-    const { first, second, row } = await mailboxRows();
-    await click(row(first));
-    await click(row(second));
-    await click(tab(first));
-    async function tabMenu(
-      name: string,
-      action: string,
-      disabled: string[] = [],
-    ) {
+  // Full reader swaps and Radix menus took 6.5–7.2s on hosted macOS.
+  const tabInteractionTimeout = process.env.CI ? 15_000 : 5_000;
+  it(
+    "switches the rendered body and keeps open tabs across folders",
+    async () => {
+      await click(await openPreferences());
+      const { first, second, row } = await mailboxRows();
+      await click(row(first));
+      expect(reading()).toBe(first);
+      expect(body()).toContain("周末愉快");
+      await click(row(second));
+      expect(reading()).toBe(second);
+      expect(body()).toContain("把好的想法放在一起");
+      expect(tab(second)?.getAttribute("aria-selected")).toBe("true");
+      await click(tab(first));
+      expect(body()).toContain("周末愉快");
+      expect(body()).not.toContain("把好的想法放在一起");
+      await click(tab(second));
+      expect(body()).toContain("把好的想法放在一起");
       await act(async () => {
-        tab(name)!.dispatchEvent(
+        row(first).dispatchEvent(
           new MouseEvent("contextmenu", {
             bubbles: true,
             cancelable: true,
@@ -732,36 +698,80 @@ describe("mail reader tabs", () => {
           }),
         );
       });
-      const items = [...document.querySelectorAll('[role="menuitem"]')];
-      expect(
-        items
-          .filter((item) => item.getAttribute("aria-disabled") === "true")
-          .map((item) => item.textContent),
-      ).toEqual(disabled);
-      await click(items.find((item) => item.textContent === action) ?? null);
-    }
-    await tabMenu(second, "关闭左侧标签页", ["关闭右侧标签页"]);
-    expect(tab(first)).toBeNull();
-    expect(body()).toContain("把好的想法放在一起");
-    await click(row(first));
-    await tabMenu(second, "关闭右侧标签页", ["关闭左侧标签页"]);
-    expect(tab(first)).toBeNull();
-    expect(reading()).toBe(second);
-    await click(row(first));
-    await tabMenu(first, "关闭其他标签页", ["关闭右侧标签页"]);
-    expect(tab(second)).toBeNull();
-    expect(body()).toContain("周末愉快");
-    await click(row(second));
-    await tabMenu(first, "关闭标签页", ["关闭左侧标签页"]);
-    expect(reading()).toBe(second);
-    await tabMenu(second, "关闭全部标签页", [
-      "关闭其他标签页",
-      "关闭左侧标签页",
-      "关闭右侧标签页",
-    ]);
-    expect(host.querySelector(".mail-reader-tab-bar")).toBeNull();
-    expect(body()).toBeUndefined();
-  });
+      const menuItem = [...document.querySelectorAll('[role="menuitem"]')].find(
+        (item) => item.textContent?.trim() === "在新标签页打开",
+      );
+      await click(menuItem ?? null);
+      expect(reading()).toBe(first);
+      expect(body()).toContain("周末愉快");
+      expect(host.querySelectorAll(".mail-reader-tab-close")).toHaveLength(2);
+      await click(nav("星标邮件"));
+      expect(tab(first)?.getAttribute("aria-selected")).toBe("true");
+      expect(reading()).toBe(first);
+      await click(host.querySelector(`[aria-label="关闭标签页：${first}"]`));
+      expect(tab(first)).toBeNull();
+      expect(reading()).toBe(second);
+      expect(body()).toContain("把好的想法放在一起");
+      await click(host.querySelector(`[aria-label="关闭标签页：${second}"]`));
+      expect(host.querySelector(".mail-reader-tab-bar")).toBeNull();
+      expect(body()).toBeUndefined();
+    },
+    tabInteractionTimeout,
+  );
+  it(
+    "closes tabs relative to the context menu target",
+    async () => {
+      await click(await openPreferences());
+      const { first, second, row } = await mailboxRows();
+      await click(row(first));
+      await click(row(second));
+      await click(tab(first));
+      async function tabMenu(
+        name: string,
+        action: string,
+        disabled: string[] = [],
+      ) {
+        await act(async () => {
+          tab(name)!.dispatchEvent(
+            new MouseEvent("contextmenu", {
+              bubbles: true,
+              cancelable: true,
+              button: 2,
+            }),
+          );
+        });
+        const items = [...document.querySelectorAll('[role="menuitem"]')];
+        expect(
+          items
+            .filter((item) => item.getAttribute("aria-disabled") === "true")
+            .map((item) => item.textContent),
+        ).toEqual(disabled);
+        await click(items.find((item) => item.textContent === action) ?? null);
+      }
+      await tabMenu(second, "关闭左侧标签页", ["关闭右侧标签页"]);
+      expect(tab(first)).toBeNull();
+      expect(body()).toContain("把好的想法放在一起");
+      await click(row(first));
+      await tabMenu(second, "关闭右侧标签页", ["关闭左侧标签页"]);
+      expect(tab(first)).toBeNull();
+      expect(reading()).toBe(second);
+      await click(row(first));
+      await tabMenu(first, "关闭其他标签页", ["关闭右侧标签页"]);
+      expect(tab(second)).toBeNull();
+      expect(body()).toContain("周末愉快");
+      await click(row(second));
+      await tabMenu(first, "关闭标签页", ["关闭左侧标签页"]);
+      expect(reading()).toBe(second);
+      await tabMenu(second, "关闭全部标签页", [
+        "关闭其他标签页",
+        "关闭左侧标签页",
+        "关闭右侧标签页",
+      ]);
+      expect(host.querySelector(".mail-reader-tab-bar")).toBeNull();
+      expect(body()).toBeUndefined();
+    },
+    tabInteractionTimeout,
+  );
 });
 it("persists the AI switch, blocks model actions and restores their settings when enabled", async () => {
   const preferences = await api.call<Preferences>("get_preferences");
