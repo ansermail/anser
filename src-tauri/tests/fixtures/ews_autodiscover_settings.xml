@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a">
+  <Response>
+    <User>
+      <DisplayName>Fixture User</DisplayName>
+    </User>
+    <Account>
+      <AccountType>email</AccountType>
+      <Action>settings</Action>
+      <Protocol>
+        <Type>EXPR</Type>
+        <External>
+          <EwsUrl>https://outlook.example.com/EWS/Exchange.asmx</EwsUrl>
+        </External>
+      </Protocol>
+      <Protocol>
+        <Type>EXCH</Type>
+        <Server>mail.example.internal</Server>
+        <EwsUrl>https://mail.example.internal/EWS/Exchange.asmx</EwsUrl>
+      </Protocol>
+    </Account>
+  </Response>
+</Autodiscover>

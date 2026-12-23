@@ -680,6 +680,16 @@ async fn edit_account(
     .await
     .map_err(|e| format!("账号配置更新后台任务异常：{e}"))?
 }
+/// EWS URL 自动发现：密码来自账号弹窗输入，仅传入 NTLM 传输，不落日志与存储。
+#[tauri::command]
+async fn ews_autodiscover(email: String, username: String, password: String) -> Result<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let password = password.replace(['\r', '\n'], "");
+        network::ews_autodiscover(email.trim(), username.trim(), &password)
+    })
+    .await
+    .map_err(|e| format!("EWS 自动发现后台任务异常：{e}"))?
+}
 #[tauri::command]
 async fn list_contacts(state: tauri::State<'_, AppState>) -> Result<Vec<Contact>> {
     let store = state.store.clone();
@@ -2992,6 +3002,7 @@ pub fn run() {
             connect_account,
             cancel_authorization,
             edit_account,
+            ews_autodiscover,
             list_contacts,
             save_contact,
             delete_contact,
