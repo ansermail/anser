@@ -173,7 +173,7 @@ fn writes_preserve_originals_and_use_the_desktop_flags_and_drafts() {
         Some(account().id),
         true,
     );
-    assert_eq!(writable.tools().len(), 16);
+    assert_eq!(writable.tools().len(), 17);
     assert!(writable.call("list_work_items", None).is_none());
     assert!(writable.call("save_work_item", None).is_none());
     assert!(call(
@@ -235,7 +235,7 @@ fn workbench_mcp_supports_linked_follow_ups_and_date_reports() {
     let (dir, _store, mail_id, _) = fixture();
     let writable = tools::Mailbox::new(Store::existing(dir.path().into(), true), None, true);
     let read_only = tools::Mailbox::new(Store::existing(dir.path().into(), false), None, false);
-    assert_eq!(writable.tools().len(), 24);
+    assert_eq!(writable.tools().len(), 25);
     assert!(read_only.call("save_work_item", None).is_none());
     assert!(read_only.call("save_work_project", None).is_none());
 
@@ -668,4 +668,91 @@ fn batch_flags_tags_local_filing_and_draft_lifecycle_preserve_originals() {
         true
     );
     assert!(call(&writable, "get_draft", json!({"draftId": draft_id})).is_err());
+}
+
+#[test]
+fn unsubscribe_tool_is_write_gated_destructive_and_scope_guarded() {
+    let (dir, _store, id, other_id) = fixture();
+    let read_only = tools::Mailbox::new(Store::existing(dir.path().into(), false), None, false);
+    assert!(read_only
+        .call("unsubscribe_mail", Some(&json!({"mailId": id})))
+        .is_none());
+    let writable = tools::Mailbox::new(Store::existing(dir.path().into(), true), None, true);
+    let definition = writable
+        .tools()
+        .into_iter()
+        .find(|tool| tool["name"] == "unsubscribe_mail")
+        .unwrap();
+    assert_eq!(definition["annotations"]["readOnlyHint"], false);
+    assert_eq!(definition["annotations"]["destructiveHint"], true);
+    assert_eq!(definition["annotations"]["idempotentHint"], false);
+    assert_eq!(definition["annotations"]["openWorldHint"], true);
+    let bound = tools::Mailbox::new(
+        Store::existing(dir.path().into(), true),
+        Some(account().id),
+        true,
+    );
+    // Unknown and cross-account messages are refused with the same message.
+    let unknown = call(&bound, "unsubscribe_mail", json!({"mailId": "missing"})).unwrap_err();
+    let cross = call(&bound, "unsubscribe_mail", json!({"mailId": other_id})).unwrap_err();
+    assert_eq!(unknown, cross);
+    assert!(unknown.contains("unavailable"));
+    assert!(call(&bound, "unsubscribe_mail", json!({"mailId": ""})).is_err());
+    // The fixture message carries no unsubscribe headers.
+    let err = call(&bound, "unsubscribe_mail", json!({"mailId": id})).unwrap_err();
+    assert!(err.contains("List-Unsubscribe"), "err={err}");
+}
+
+#[test]
+fn unsubscribe_manual_and_mailto_paths_return_links_without_requests() {
+    let (dir, store, _id, _other) = fixture();
+    let a = account();
+    let manual_raw = b"From: list@example.com\r\nTo: test@example.com\r\nSubject: Manual unsubscribe digest\r\nList-Unsubscribe: <https://list.example.com/manual?t=token>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nBody.\r\n".to_vec();
+    let mailto_raw = b"From: list@example.com\r\nTo: test@example.com\r\nSubject: Mailto unsubscribe digest\r\nList-Unsubscribe: <mailto:leave@list.example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nBody.\r\n".to_vec();
+    store
+        .ingest(&a, "INBOX", "8:12", &manual_raw, false)
+        .unwrap();
+    store
+        .ingest(&a, "INBOX", "9:12", &mailto_raw, false)
+        .unwrap();
+    let find = |subject: &str| {
+        store
+            .snapshot(&crate::models::Query {
+                account_id: a.id.clone(),
+                ..query()
+            })
+            .unwrap()
+            .messages
+            .into_iter()
+            .find(|mail| mail.subject == subject)
+            .unwrap()
+            .id
+    };
+    let manual_id = find("Manual unsubscribe digest");
+    let mailto_id = find("Mailto unsubscribe digest");
+    let bound = tools::Mailbox::new(Store::existing(dir.path().into(), true), Some(a.id), true);
+    // These branches make zero requests by construction, so the real
+    // handler can run here without touching any server.
+    let manual = call(&bound, "unsubscribe_mail", json!({"mailId": manual_id})).unwrap();
+    assert_eq!(manual["status"], "manual");
+    assert_eq!(
+        manual["httpsUrl"],
+        "https://list.example.com/manual?t=token"
+    );
+    assert_eq!(manual["mailto"], Value::Null);
+    let mailto = call(&bound, "unsubscribe_mail", json!({"mailId": mailto_id})).unwrap();
+    assert_eq!(mailto["status"], "mailto-only");
+    assert_eq!(mailto["mailto"], "leave@list.example.com");
+    assert_eq!(mailto["httpsUrl"], Value::Null);
+    // Originals stay byte-identical: derived data only.
+    let manual_mail = store.mail(&manual_id).unwrap();
+    assert_eq!(
+        archive::read_raw(dir.path(), &manual_mail.hash).unwrap(),
+        manual_raw
+    );
+    let mailto_mail = store.mail(&mailto_id).unwrap();
+    assert_eq!(
+        archive::read_raw(dir.path(), &mailto_mail.hash).unwrap(),
+        mailto_raw
+    );
 }

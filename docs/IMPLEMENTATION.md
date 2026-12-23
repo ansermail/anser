@@ -1,5 +1,9 @@
 # 实施与验收状态
 
+## 邮件列表退订（2026-12-23，开发版）
+
+`src-tauri/src/unsubscribe.rs` 按需解析存档原件的 `List-Unsubscribe` / `List-Unsubscribe-Post` 头（RFC 2369 / RFC 8058），只产生派生数据：保留首个合法 https 链接与首个 mailto 地址，拒绝 userinfo、非 https 方案与空白/控制字符；MIME 存档永不改写，无索引迁移。`network.rs` 以可注入传输执行退订：一键（`one_click` 且有 https）时 POST 固定正文 `List-Unsubscribe=One-Click`（`application/x-www-form-urlencoded`），生产客户端沿用 EWS 形态——系统 TLS 信任、不跟随重定向、60 秒超时、`no_proxy` 后按全局配置走代理，不带任何认证头或 Cookie；2xx 记成功，其余状态码与传输错误返回 Err。manual https 与 mailto-only 分支零请求。`get_unsubscribe_info` / `unsubscribe_mail` 两个命令接入桌面，日志仅记主机名与状态（链接可能含令牌）。阅读栏「退订」按钮（`src/components/mail-unsubscribe.tsx`）一键先经 shadcn AlertDialog 确认并显示目标主机，manual 走既有外链机制，mailto 预填草稿由用户手动发送。MCP 工具 `unsubscribe_mail` 需 `--mcp-write`，标注 destructiveHint，账号范围与不存在邮件同文案拒绝；MCP stdio 进程不初始化代理与凭据库，一键退订为直连（不需要凭据）。真实服务器退订未执行，验证仅用合成注入传输。详见 [退订工作点](working/features/UNSUBSCRIBE_WORKING.md)。
+
 ## Exchange EWS 同步（2026-12-23，开发版）
 
 `src-tauri/src/ews.rs` 解析 [SyncFolderItems](https://learn.microsoft.com/en-us/exchange/client-developer/web-service-reference/syncfolderitems-operation)，以 [IncludesLastItemInRange](https://learn.microsoft.com/en-us/exchange/client-developer/web-service-reference/includeslastiteminrange) 判断末页，兼容 MoreChangesAvailable。单独的 [ReadFlagChange](https://learn.microsoft.com/en-us/exchange/client-developer/web-service-reference/readflagchange) 通过活跃来源关联本地邮件，按需更新 ChangeKey 和已读索引。已有本地覆盖或尚待回写的已读意图优先，原始 MIME 保持不变。具体复测结果见 [EWS 工作点](working/features/EWS_EXCHANGE_WORKING.md)。
@@ -14,11 +18,11 @@
 
 默认按桌面应用标识解析数据目录，以 SQLite 只读且禁止创建数据库的标志打开既有索引。邮件读取覆盖账号、目录、邮箱未读概览（`get_mailbox_overview`）、年度活动统计（`get_mail_activity`）、标签目录（`list_tags`）、多维搜索（`search_mail`，含标签与附件筛选、WAL 快照与版本游标）、单封详情与本地存档附件元信息（`get_mail`）、按只读会话索引构建的完整往来线程（`get_conversation`），以及草稿列表与详情（`list_drafts` / `get_draft`）。单封与会话读取使用有界纯文本，不改写原件、不取远端正文、不触发已读。通过 `--mcp-account` 绑定的会话在所有读写工具中强制校验同一账号并隐藏全局工作台。联调可用 `--mcp-data-dir` 指向已初始化的隔离数据目录。
 
-`--mcp-write` 允许使用短事务执行显式声明的本地写入：批量标记（`set_mail_flags`，单封或 1–50 封原子提交并复用桌面同步队列）、本地标签管理（`manage_mail_tag`）、本地存档归类（`file_mail_local`，支持复制/移动且原件不可变），以及草稿生命周期（`create_draft` 支持 `replyToMailId`/`replyAll` 回复头补全与 `requestId` 去重、`update_draft`、`delete_draft`，均拒绝已锁定在 `outbox` 的记录）。桌面进程继续独占对外发信与服务器同步。
+`--mcp-write` 允许使用短事务执行显式声明的本地写入：批量标记（`set_mail_flags`，单封或 1–50 封原子提交并复用桌面同步队列）、本地标签管理（`manage_mail_tag`）、本地存档归类（`file_mail_local`，支持复制/移动且原件不可变），以及草稿生命周期（`create_draft` 支持 `replyToMailId`/`replyAll` 回复头补全与 `requestId` 去重、`update_draft`、`delete_draft`，均拒绝已锁定在 `outbox` 的记录）。桌面进程继续独占对外发信与服务器同步。唯一例外是 `unsubscribe_mail`（2026-12-23 起）：仅在邮件声明 RFC 8058 一键退订时向发件方 https 端点发送无凭据的固定正文 POST，其余退订形态零请求。
 
-工作台读取覆盖项目、日期查询、事项详情及分页报告。日程筛选包含跨日区间，报告沿用桌面端的事项起始日期口径。事项与项目修改复用桌面事务和 revision 校验，创建传新 UUID 和版本 0，编辑传当前版本及要修改的字段。修改子任务同步更新父事项状态。提醒由桌面后台发出。工作台工具仅在资料库范围的会话中提供。总计默认只读 14 项工具、写模式 24 项工具（单账号只读 10 项 / 写入 16 项）。
+工作台读取覆盖项目、日期查询、事项详情及分页报告。日程筛选包含跨日区间，报告沿用桌面端的事项起始日期口径。事项与项目修改复用桌面事务和 revision 校验，创建传新 UUID 和版本 0，编辑传当前版本及要修改的字段。修改子任务同步更新父事项状态。提醒由桌面后台发出。工作台工具仅在资料库范围的会话中提供。总计默认只读 14 项工具、写模式 25 项工具（单账号只读 10 项 / 写入 17 项）。
 
-欢迎页移除直接裸露的 shell 启动行，改为轻量 MCP 快捷栏与 shadcn 接入弹窗：支持一键复制「发给任意 AI 的自动配置提示词」或通用 `mcpServers` JSON，并在弹窗内切换只读/写入、查看独立 `command`/`args` 字段与主流 CLI 命令。官网首页与 `/mcp/` 统一深色编辑视觉体系，首页补齐工作台展示（含在线可交互工作台预览）、MCP 能力区与 macOS/Windows/Linux 三端下载；`/mcp/` 提供三平台交互式配置生成器（支持写入开关与单账号筛选）、24 项可筛选工具参考目录及 6 组实战提示词。 [使用说明](USAGE.md#智能体通过-mcp-管理邮件和工作台开发预览) · [MCP 工作点](working/features/MCP_WORKING.md)
+欢迎页移除直接裸露的 shell 启动行，改为轻量 MCP 快捷栏与 shadcn 接入弹窗：支持一键复制「发给任意 AI 的自动配置提示词」或通用 `mcpServers` JSON，并在弹窗内切换只读/写入、查看独立 `command`/`args` 字段与主流 CLI 命令。官网首页与 `/mcp/` 统一深色编辑视觉体系，首页补齐工作台展示（含在线可交互工作台预览）、MCP 能力区与 macOS/Windows/Linux 三端下载；`/mcp/` 提供三平台交互式配置生成器（支持写入开关与单账号筛选）、25 项可筛选工具参考目录及 6 组实战提示词。 [使用说明](USAGE.md#智能体通过-mcp-管理邮件和工作台开发预览) · [MCP 工作点](working/features/MCP_WORKING.md)
 
 ## macOS 主窗口启动与列表导航（2026-12-05，开发预览）
 

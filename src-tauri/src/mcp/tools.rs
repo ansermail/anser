@@ -41,9 +41,10 @@ enum Tool {
     CreateDraft,
     UpdateDraft,
     DeleteDraft,
+    UnsubscribeMail,
 }
 
-const TOOLS: [Tool; 16] = [
+const TOOLS: [Tool; 17] = [
     Tool::ListAccounts,
     Tool::ListFolders,
     Tool::GetMailboxOverview,
@@ -60,6 +61,7 @@ const TOOLS: [Tool; 16] = [
     Tool::CreateDraft,
     Tool::UpdateDraft,
     Tool::DeleteDraft,
+    Tool::UnsubscribeMail,
 ];
 
 impl Tool {
@@ -81,6 +83,7 @@ impl Tool {
             Self::CreateDraft => "create_draft",
             Self::UpdateDraft => "update_draft",
             Self::DeleteDraft => "delete_draft",
+            Self::UnsubscribeMail => "unsubscribe_mail",
         }
     }
 
@@ -93,11 +96,12 @@ impl Tool {
                 | Self::CreateDraft
                 | Self::UpdateDraft
                 | Self::DeleteDraft
+                | Self::UnsubscribeMail
         )
     }
 
     fn destructive(self) -> bool {
-        matches!(self, Self::DeleteDraft)
+        matches!(self, Self::DeleteDraft | Self::UnsubscribeMail)
     }
 
     fn definition(self) -> Value {
@@ -254,6 +258,11 @@ impl Tool {
                 json!({ "draftId": id() }),
                 json!(["draftId"]),
             ),
+            Self::UnsubscribeMail => (
+                "Unsubscribe from a mailing list (RFC 2369/8058). Sends the one-click HTTPS POST only when the message advertises List-Unsubscribe=One-Click; no credentials, no redirects. Otherwise returns status 'manual' with httpsUrl for the user's browser, or 'mailto-only' with the mailto address for create_draft; those paths send no requests and never send mail.",
+                json!({ "mailId": id() }),
+                json!(["mailId"]),
+            ),
         };
         json!({
             "name": self.name(),
@@ -268,7 +277,7 @@ impl Tool {
                 "readOnlyHint": !self.writable(),
                 "destructiveHint": self.destructive(),
                 "idempotentHint": matches!(self, Self::SetMailFlags | Self::FileMailLocal),
-                "openWorldHint": matches!(self, Self::SetMailFlags)
+                "openWorldHint": matches!(self, Self::SetMailFlags | Self::UnsubscribeMail)
             }
         })
     }
@@ -499,6 +508,7 @@ impl Mailbox {
             Tool::CreateDraft => self.create_draft(decode(arguments)?),
             Tool::UpdateDraft => self.update_draft(decode(arguments)?),
             Tool::DeleteDraft => self.delete_draft(decode(arguments)?),
+            Tool::UnsubscribeMail => self.unsubscribe_mail(decode(arguments)?),
         }
     }
 
@@ -1430,6 +1440,61 @@ impl Mailbox {
         );
         tx.commit().map_err(|_| DATA_ERROR)?;
         Ok(json!({ "draftId": draft.id, "deleted": true }))
+    }
+
+    fn unsubscribe_mail(&self, args: MailArgs) -> Result<Value> {
+        if !valid_id(&args.mail_id) {
+            return Err("Invalid mailId.".into());
+        }
+        // Same scoped lookup as other mail tools: unknown and cross-account
+        // messages are refused with one message, leaking no existence.
+        let raw: String = self
+            .store
+            .db()
+            .map_err(|_| DATA_ERROR)?
+            .query_row(
+                "SELECT data FROM readable_listing WHERE id=?1 AND (?2 IS NULL OR account_id=?2)",
+                params![args.mail_id, self.account],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|_| DATA_ERROR)?
+            .ok_or(MAIL_NOT_FOUND)?;
+        let mail: Mail = serde_json::from_str(&raw).map_err(|_| DATA_ERROR)?;
+        let original = archive::read_raw(&self.store.root, &mail.hash)
+            .map_err(|_| "Original archive is unavailable; unsubscribe headers cannot be read.")?;
+        let info = crate::unsubscribe::parse(&original);
+        if info.https_url.is_none() && info.mailto.is_none() {
+            return Err("Message has no List-Unsubscribe headers.".into());
+        }
+        // The stdio process does not initialize the desktop proxy/keychain;
+        // this request needs no credentials and runs direct in that session.
+        let (proxy, proxy_password) =
+            crate::proxy::current().map_err(|_| "Network proxy configuration is unavailable.")?;
+        let client = crate::network::unsubscribe_http_client(proxy.as_ref(), &proxy_password)
+            .map_err(|e| format!("Unsubscribe failed: {e}"))?;
+        let transport = crate::network::unsubscribe_http_transport(client);
+        let outcome = crate::network::unsubscribe_with(&transport, &info)
+            .map_err(|e| format!("Unsubscribe failed: {e}"))?;
+        // URLs may carry tokens: log host + status only.
+        let host = crate::unsubscribe::host(info.https_url.as_deref().unwrap_or(""));
+        self.store.log_diagnostic(
+            "INFO",
+            "unsubscribe",
+            &format!("host={host} status={}", outcome.status),
+        );
+        let message = match outcome.status.as_str() {
+            "unsubscribed" => "One-click unsubscribe request accepted by the sender's server.",
+            "manual" => "This message does not advertise one-click unsubscribe. Open httpsUrl in a browser to unsubscribe manually; no request was sent.",
+            _ => "Only a mailto unsubscribe address is available. Use create_draft to compose an unsubscribe email for manual sending; no request was sent.",
+        };
+        Ok(json!({
+            "mailId": mail.id,
+            "status": outcome.status,
+            "httpsUrl": outcome.https_url,
+            "mailto": outcome.mailto,
+            "message": message
+        }))
     }
 }
 

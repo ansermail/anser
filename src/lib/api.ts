@@ -240,6 +240,26 @@ export async function mailNeighbor(
     });
   return { mail: null, revision: 0 };
 }
+export interface UnsubscribeInfo {
+  httpsUrl: string | null;
+  mailto: string | null;
+  oneClick: boolean;
+}
+export interface UnsubscribeOutcome {
+  status: "unsubscribed" | "manual" | "mailto-only";
+  httpsUrl?: string | null;
+  mailto?: string | null;
+}
+export async function getUnsubscribeInfo(
+  mailId: string,
+): Promise<UnsubscribeInfo> {
+  return call<UnsubscribeInfo>("get_unsubscribe_info", { mailId });
+}
+export async function unsubscribeMail(
+  mailId: string,
+): Promise<UnsubscribeOutcome> {
+  return call<UnsubscribeOutcome>("unsubscribe_mail", { mailId });
+}
 export async function call<T = void>(
   command: string,
   args: Record<string, unknown> = {},
@@ -250,6 +270,7 @@ export async function call<T = void>(
       "connect_account",
       "edit_account",
       "send_mail",
+      "unsubscribe_mail",
       "queue_send",
       "send_queued_now",
       "schedule_mail",
