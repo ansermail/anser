@@ -615,11 +615,16 @@ kbd {
   letter-spacing: 0;
   font-family: inherit;
 }
-.account-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 3px;
-  margin-right: 2px;
+.account-item .mail-provider-icon,
+.account-drag-floating-sidebar-row .mail-provider-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+.account-item .mail-provider-icon > :is(img, svg),
+.account-drag-floating-sidebar-row .mail-provider-icon > :is(img, svg) {
+  width: 16px;
+  height: 16px;
 }
 .color-0 {
   background: var(--secondary);
