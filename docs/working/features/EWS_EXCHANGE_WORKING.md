@@ -1,5 +1,6 @@
 # Exchange EWS 账户支持工作点（2026-12-18）
 
+- **发布进度**。功能和复核修复已随 [0.1.61](../releases/RELEASE_0_1_61_WORKING.md) 发布，标注为预览。本次未进行 Exchange 实网多页、跨设备已读和密送投递验收。下文保留各阶段原始记录。
 - **分支与提交**：`feat/ews-exchange`，BASE `56545c9`（设计文档提交），代码 HEAD `c68950d`。设计文档 [EWS_EXCHANGE_PLAN](../../plans/EWS_EXCHANGE_PLAN.md)（已提交）；执行 plan 与 SDD 台账为本地工作产物，不入 PR。
 - **范围**：8 任务计划——1 NTLMv2 客户端、2 EWS SOAP 客户端、3 账号模型/校验/表单、4 存储/同步/文件夹/已读回写、5 发信/定时/连接测试、6 文档与全量门禁、7 用户授权实机验收、8 PR。Tasks 1–7 已完成（Task 7 实测见下），Task 8 已通过 [PR #7](https://github.com/ansermail/anser/pull/7) 合入主线。
 - **目标**：让雁信接入只暴露 EWS 的企业内网 Exchange 邮箱（实测内网 Exchange 2010：IMAP/POP3/SMTP 全灭或明文，EWS over HTTPS + NTLM 是唯一满足「强制证书校验 + 加密」红线的全功能路）。不改动 IMAP/POP3/SMTP 既有行为。

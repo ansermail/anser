@@ -2,13 +2,13 @@
 
 依据 PRD 第 5、8、9 节、实施记录和当前代码核查。当前仍为 Alpha；功能代码已存在与真实场景验收通过分别记录。早期回归使用临时存储/演示数据；2026-10-05 用户授权后增加当前腾讯企业邮箱与 QQ 邮箱互发测试，未向其他地址发送，未删除真实邮件。
 
-## [0.1.61 发布准备](working/releases/RELEASE_0_1_61_WORKING.md) · 小屏自适应与 Exchange 邮箱（2026-12-23）
+## [0.1.61 已发布](working/releases/RELEASE_0_1_61_WORKING.md) · 小屏自适应与 Exchange 邮箱（2026-12-23）
 
 - **代码完成**。同步版本和[发布说明](releases/v0.1.61.md)，包含三栏、两栏、单栏切换与 Exchange EWS 支持及修复。
 - **本地自动测试通过**。前端 717 项、桌面脚本 57 项、Rust 库 619 项（另忽略 9 项）、集成测试 1 项、IMAP 40 项通过。格式、版本、UI、双语、生产和预览构建通过。
 - **场景验收**。Chrome 虚构数据通过 707/708、995/996 像素临界宽度与 680×650 单栏阅读和返回检查。原生安装版小屏、原位升级及本轮 Exchange 实网未验证。
-- **云端构建**。未验证。
-- **正式发布**。未验证。
+- **云端构建完成**。固定源码 `8fa578c` 的 Checks、Windows validation 与 Pages 构建通过。GitHub ARM 运行器容量不足，Apple Silicon 包由 Intel Mac 补构建，五个平台完成后独立汇总和审计。
+- **正式发布完成**。[v0.1.61](https://github.com/ansermail/anser/releases/tag/v0.1.61) 已公开为 latest，17 项资源、五平台更新签名、标准更新端点、官网和 Homebrew 已核验。以下为各开发阶段的历史记录。
 
 ## [Exchange EWS 复核](working/features/EWS_EXCHANGE_WORKING.md)（2026-12-23，开发版）
 
@@ -27,7 +27,7 @@
 - **云端构建**。未验证。
 - **正式发布**。未验证。
 
-## [未发布 开发中](working/features/EWS_EXCHANGE_WORKING.md) · Exchange EWS 账户支持（2026-12-18）
+## [Exchange 初版开发记录](working/features/EWS_EXCHANGE_WORKING.md) · Exchange EWS 账户支持（2026-12-18）
 
 - **代码完成**。新增 `ews` 协议后端与「Exchange（EWS）」账号入口，覆盖手写 NTLMv2 认证、可注入传输的 EWS SOAP 客户端、账号模型与表单校验、文件夹发现与增量同步、已读回写、CreateItem SendAndSaveCopy 发信/定时发信及连接测试；IMAP/POP3/SMTP 既有行为不变。Tasks 1–5 提交范围 `56545c9..c68950d`（11 个提交），每个任务经独立评审通过。设计取舍、验证证据与已知边界见 [EWS 工作点](working/features/EWS_EXCHANGE_WORKING.md)。
 - **自动测试通过**。Rust 全量 602 项通过、9 项既定忽略，另有 1 项集成测试；vendored `imap-proto` 40 项通过。`cargo fmt --check`、`pnpm check:ui`、`pnpm check:i18n`（2,320 条双语键）、`pnpm format:check`、`pnpm build` 与 `git diff --check` 通过；`pnpm test:changed` 在纯文档改动下无用例入选，另行直跑 account-dialog / remove-account-dialog / remote-folder-actions 三个 EWS 相关前端文件，17 项全部通过。逐项命令与结果见 [EWS 工作点](working/features/EWS_EXCHANGE_WORKING.md)。
