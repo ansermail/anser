@@ -25,7 +25,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { call, native, isDemo } from "@/lib/api";
+import { call, native, isDemo, ewsAutodiscover } from "@/lib/api";
+import { FieldDescription } from "./ui/field";
 import { Channel } from "@tauri-apps/api/core";
 import {
   icloudMailDomains,
@@ -58,6 +59,7 @@ export function AccountDialog({
     [smtpPassword, setSmtpPassword] = useState(""),
     [advanced, setAdvanced] = useState(false),
     [busy, setBusy] = useState(false),
+    [detecting, setDetecting] = useState(false),
     [reauthorize, setReauthorize] = useState(false),
     [smtpUseIncoming, setSmtpUseIncoming] = useState(false),
     [stage, setStage] = useState(""),
@@ -75,10 +77,11 @@ export function AccountDialog({
     setSmtpPassword("");
     setReauthorize(false);
     setSmtpUseIncoming(false);
+    setDetecting(false);
     setError("");
   }, [open, editing]);
   function close(v: boolean) {
-    if (busy) return;
+    if (busy || detecting) return;
     onOpenChange(v);
     if (!v) {
       setAccount(null);
@@ -89,6 +92,24 @@ export function AccountDialog({
   }
   function update(p: Partial<Account>) {
     setAccount((a) => (a ? { ...a, ...p } : a));
+  }
+  async function autodetect() {
+    if (!account) return;
+    setDetecting(true);
+    setError("");
+    try {
+      const url = await ewsAutodiscover(
+        account.email.trim(),
+        account.username.trim(),
+        password.replace(/[\r\n]/g, ""),
+      );
+      update({ ewsUrl: url });
+      setError("");
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setDetecting(false);
+    }
   }
   async function connect() {
     if (!account) return;
@@ -219,7 +240,7 @@ export function AccountDialog({
       <DialogContent
         className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-[590px]"
         onInteractOutside={(e) => {
-          if (busy) e.preventDefault();
+          if (busy || detecting) e.preventDefault();
         }}
       >
         <DialogHeader>
@@ -290,7 +311,7 @@ export function AccountDialog({
                     {t("account.editor.backProviders")}
                   </Button>
                 )}
-                <fieldset disabled={busy}>
+                <fieldset disabled={busy || detecting}>
                   <AccountEmailField
                     key={account.id}
                     provider={account.provider}
@@ -301,8 +322,12 @@ export function AccountDialog({
                       update({
                         email,
                         username:
-                          isICloud &&
-                          icloudMailDomains.some((suffix) => suffix === domain)
+                          // NTLM 域账号通常用 @ 前的本地部分（完整邮箱常被拒绝）。
+                          isEws ||
+                          (isICloud &&
+                            icloudMailDomains.some(
+                              (suffix) => suffix === domain,
+                            ))
                             ? localPart
                             : email,
                         ...(account.provider === "netease" &&
@@ -332,13 +357,33 @@ export function AccountDialog({
                         <Label htmlFor="ews-url">
                           {t("account.editor.ewsUrl")}
                         </Label>
-                        <Input
-                          id="ews-url"
-                          required
-                          value={account.ewsUrl}
-                          placeholder={t("account.editor.ewsUrlPlaceholder")}
-                          onChange={(e) => update({ ewsUrl: e.target.value })}
-                        />
+                        <div className="flex items-center gap-2">
+                          <Input
+                            id="ews-url"
+                            required
+                            value={account.ewsUrl}
+                            placeholder={t("account.editor.ewsUrlPlaceholder")}
+                            onChange={(e) => update({ ewsUrl: e.target.value })}
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="shrink-0"
+                            disabled={
+                              detecting ||
+                              !account.email.trim() ||
+                              !account.username.trim() ||
+                              !password
+                            }
+                            onClick={() => void autodetect()}
+                          >
+                            {detecting && (
+                              <LoaderCircle className="animate-spin" />
+                            )}
+                            {t("account.editor.ewsUrlAutodetect")}
+                          </Button>
+                        </div>
                       </div>
                       <div className="field">
                         <Label htmlFor="account-username">
@@ -346,9 +391,13 @@ export function AccountDialog({
                         </Label>
                         <Input
                           id="account-username"
+                          aria-describedby="ews-username-hint"
                           value={account.username}
                           onChange={(e) => update({ username: e.target.value })}
                         />
+                        <FieldDescription id="ews-username-hint">
+                          {t("account.editor.ewsUsernameHint")}
+                        </FieldDescription>
                       </div>
                     </>
                   )}
@@ -624,7 +673,11 @@ export function AccountDialog({
               </div>
             </ScrollArea>
             <DialogFooter className="shrink-0 sm:flex-col">
-              <Button className="w-full" type="submit" disabled={busy}>
+              <Button
+                className="w-full"
+                type="submit"
+                disabled={busy || detecting}
+              >
                 {busy ? (
                   <LoaderCircle className="animate-spin" />
                 ) : (

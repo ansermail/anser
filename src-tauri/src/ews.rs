@@ -474,6 +474,123 @@ pub fn create_item_succeeded(xml: &[u8]) -> bool {
     ok && complete.is_ok()
 }
 
+/// Outlook 风格 Autodiscover 请求（POX，非 SOAP 信封）：服务器按邮箱域名定位设置。
+pub fn autodiscover_request_soap(email: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\
+<Autodiscover xmlns=\"http://schemas.microsoft.com/exchange/autodiscover/outlook/requestschema/2006\">\
+<Request><EMailAddress>{}</EMailAddress>\
+<AcceptableResponseSchema>http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a</AcceptableResponseSchema>\
+</Request></Autodiscover>",
+        esc(email)
+    )
+}
+
+/// Autodiscover 解析结果：EwsUrl（首选 Type=EXCH/EWS 的 Protocol）与
+/// RedirectUrl（Action=redirectUrl 的一跳跟随地址），二者至少其一存在。
+#[derive(Debug)]
+pub struct AutodiscoverResult {
+    pub ews_url: Option<String>,
+    pub redirect_url: Option<String>,
+}
+
+pub fn parse_autodiscover(xml: &[u8]) -> Result<AutodiscoverResult, String> {
+    let mut protocols: Vec<(String, Vec<String>)> = Vec::new();
+    let mut cur: Option<(String, Vec<String>)> = None;
+    let mut redirect: Option<String> = None;
+    let mut error_code = String::new();
+    let mut error_message = String::new();
+    scan(xml, |path, ev| {
+        let name = last(path);
+        match ev {
+            Ev::Open(a) => match name {
+                "Protocol" => cur = Some((String::new(), Vec::new())),
+                "EwsUrl" => {
+                    if let Some((_, urls)) = cur.as_mut() {
+                        urls.push(String::new());
+                    }
+                }
+                "RedirectUrl" if redirect.is_none() => redirect = Some(String::new()),
+                "Error" => {
+                    let code = attr(&a, "ErrorCode");
+                    if error_code.is_empty() && !code.is_empty() {
+                        error_code = code;
+                    }
+                    let msg = attr(&a, "Message");
+                    if error_message.is_empty() && !msg.is_empty() {
+                        error_message = msg;
+                    }
+                }
+                _ => {}
+            },
+            Ev::Text(t) => match name {
+                "Type" => {
+                    if let Some((ty, _)) = cur.as_mut() {
+                        ty.push_str(&t);
+                    }
+                }
+                "EwsUrl" => {
+                    if let Some(Some(url)) = cur.as_mut().map(|(_, urls)| urls.last_mut()) {
+                        url.push_str(&t);
+                    }
+                }
+                "RedirectUrl" => {
+                    if let Some(r) = redirect.as_mut() {
+                        r.push_str(&t);
+                    }
+                }
+                "ErrorCode" if error_code.is_empty() => error_code.push_str(&t),
+                "ErrorMessage" | "Message" if error_message.is_empty() => {
+                    error_message.push_str(&t)
+                }
+                _ => {}
+            },
+            Ev::Close => {
+                if name == "Protocol" {
+                    if let Some(p) = cur.take() {
+                        protocols.push(p);
+                    }
+                }
+            }
+        }
+    })?;
+    if !error_code.is_empty() || !error_message.is_empty() {
+        return Err(format!(
+            "EWS 自动发现被服务器拒绝：{error_message}（ErrorCode {error_code}）"
+        ));
+    }
+    // 首选 Type=EXCH/EWS 的 Protocol；否则按出现顺序取首个非空 EwsUrl。
+    let candidate = protocols
+        .iter()
+        .find(|(ty, _)| matches!(ty.trim(), "EXCH" | "EWS"))
+        .into_iter()
+        .chain(protocols.iter())
+        .flat_map(|(_, urls)| urls.iter())
+        .map(|u| u.trim())
+        .find(|u| !u.is_empty());
+    let ews_url = match candidate {
+        Some(url) => {
+            if !url.starts_with("https://")
+                || url.chars().any(|c| c.is_whitespace() || c.is_control())
+            {
+                return Err(format!("EWS 自动发现返回的地址不是有效的 https URL：{url}"));
+            }
+            Some(url.to_string())
+        }
+        None => None,
+    };
+    let redirect_url = redirect
+        .map(|r| r.trim().to_string())
+        .filter(|r| !r.is_empty());
+    if ews_url.is_none() && redirect_url.is_none() {
+        return Err("EWS 自动发现响应未包含 EwsUrl 或重定向地址".into());
+    }
+    Ok(AutodiscoverResult {
+        ews_url,
+        redirect_url,
+    })
+}
+
 pub fn map_fault(code: &str) -> &'static str {
     match code {
         "ErrorAccessDenied" | "ErrorInvalidUserOrPassword" => "account.editor.ewsAuthFailed",
@@ -850,6 +967,70 @@ mod tests {
         .unwrap_err();
         assert!(err.contains("EWS 认证失败"), "err={err}");
         assert_eq!(legs.get(), 2);
+    }
+
+    const AUTODISCOVER_SETTINGS: &[u8] =
+        include_bytes!("../tests/fixtures/ews_autodiscover_settings.xml");
+    const AUTODISCOVER_REDIRECT: &[u8] =
+        include_bytes!("../tests/fixtures/ews_autodiscover_redirect.xml");
+    const AUTODISCOVER_ERROR: &[u8] =
+        include_bytes!("../tests/fixtures/ews_autodiscover_error.xml");
+
+    #[test]
+    fn autodiscover_request_contains_escaped_email_and_schema() {
+        let soap = autodiscover_request_soap("a&b@example.com");
+        assert!(soap.contains("<EMailAddress>a&amp;b@example.com</EMailAddress>"));
+        assert!(soap.contains(
+            "<Autodiscover xmlns=\"http://schemas.microsoft.com/exchange/autodiscover/outlook/requestschema/2006\">"
+        ));
+        assert!(soap.contains(
+            "<AcceptableResponseSchema>http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a</AcceptableResponseSchema>"
+        ));
+    }
+    #[test]
+    fn parse_autodiscover_prefers_exch_protocol() {
+        let r = parse_autodiscover(AUTODISCOVER_SETTINGS).unwrap();
+        assert_eq!(
+            r.ews_url.as_deref(),
+            Some("https://mail.example.internal/EWS/Exchange.asmx")
+        );
+        assert!(r.redirect_url.is_none());
+    }
+    #[test]
+    fn parse_autodiscover_redirect_only() {
+        let r = parse_autodiscover(AUTODISCOVER_REDIRECT).unwrap();
+        assert!(r.ews_url.is_none());
+        assert_eq!(
+            r.redirect_url.as_deref(),
+            Some("https://autodiscover.example.com/autodiscover/autodiscover.xml")
+        );
+    }
+    #[test]
+    fn parse_autodiscover_error_response_carries_server_text() {
+        let err = parse_autodiscover(AUTODISCOVER_ERROR).unwrap_err();
+        assert!(err.contains("600"), "err={err}");
+        assert!(err.contains("Invalid request"), "err={err}");
+        // 子元素形态的 ErrorCode/ErrorMessage 同样必须报错。
+        let nested = br#"<?xml version="1.0"?>
+<Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a">
+  <Response><Error><ErrorCode>601</ErrorCode><ErrorMessage>Mailbox not found</ErrorMessage></Error></Response>
+</Autodiscover>"#;
+        let err = parse_autodiscover(nested).unwrap_err();
+        assert!(err.contains("601"), "err={err}");
+        assert!(err.contains("Mailbox not found"), "err={err}");
+    }
+    #[test]
+    fn parse_autodiscover_rejects_non_https_ews_url() {
+        let xml = br#"<?xml version="1.0"?>
+<Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a">
+  <Response><Account><Action>settings</Action><Protocol><Type>EXCH</Type><EwsUrl>http://mail.example.internal/EWS/Exchange.asmx</EwsUrl></Protocol></Account></Response>
+</Autodiscover>"#;
+        let err = parse_autodiscover(xml).unwrap_err();
+        assert!(err.contains("https"), "err={err}");
+    }
+    #[test]
+    fn parse_autodiscover_empty_response_errors() {
+        assert!(parse_autodiscover(b"<x/>").is_err());
     }
 
     // 首腿 401 + NTLM 挑战响应（合成 Type2）

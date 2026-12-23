@@ -2335,6 +2335,67 @@ pub(crate) fn ews_test_with_transport(
     Ok(())
 }
 
+/// EWS URL 自动发现（Outlook 风格 Autodiscover 协议）核心：
+/// https://autodiscover.{邮箱域名}/autodiscover/autodiscover.xml，NTLM 认证与
+/// 其余 EWS 入口一致；RedirectUrl 仅跟随一跳（https only），防止重定向循环。
+pub(crate) fn ews_autodiscover_with_transport(
+    email: &str,
+    user: &str,
+    password: &str,
+    t: &crate::ews::Transport,
+) -> Result<String> {
+    let email = email.trim();
+    let Some((local, domain)) = email.rsplit_once('@') else {
+        return Err("邮箱地址无效：自动发现需要完整邮箱地址".into());
+    };
+    if local.is_empty()
+        || local.contains('@')
+        || domain.is_empty()
+        || domain
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '/' | '\\'))
+    {
+        return Err("邮箱地址无效：无法推导自动发现域名".into());
+    }
+    let url = format!("https://autodiscover.{domain}/autodiscover/autodiscover.xml");
+    let soap = crate::ews::autodiscover_request_soap(email);
+    let connect_hint = |e: String| {
+        if e.starts_with("EWS 请求失败") {
+            format!("无法连接自动发现服务 autodiscover.{domain}：{e}；可手动填写 EWS URL")
+        } else {
+            e
+        }
+    };
+    let body = crate::ews::call_with(t, &url, user, password, &soap).map_err(connect_hint)?;
+    let result = crate::ews::parse_autodiscover(&body)?;
+    if let Some(ews_url) = result.ews_url {
+        return Ok(ews_url);
+    }
+    let Some(redirect) = result.redirect_url else {
+        return Err("EWS 自动发现响应未包含 EwsUrl，请手动填写 EWS URL".into());
+    };
+    if !redirect.starts_with("https://")
+        || redirect
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(format!(
+            "EWS 自动发现重定向地址不是有效的 https URL：{redirect}"
+        ));
+    }
+    let body = crate::ews::call_with(t, &redirect, user, password, &soap).map_err(connect_hint)?;
+    let result = crate::ews::parse_autodiscover(&body)?;
+    result
+        .ews_url
+        .ok_or_else(|| "EWS 自动发现重定向后仍未返回 EwsUrl，请手动填写 EWS URL".into())
+}
+
+/// 生产入口：传输装配与其余 EWS 入口一致（全局代理配置、不跟随 HTTP 重定向）。
+pub fn ews_autodiscover(email: &str, user: &str, password: &str) -> Result<String> {
+    let t = ews_transport()?;
+    ews_autodiscover_with_transport(email, user, password, &t)
+}
+
 fn inline_images(html: &str) -> Result<(String, Vec<SinglePart>, usize)> {
     let doc = Html::parse_document(html);
     let selector = Selector::parse("img[src]").map_err(err)?;
@@ -4160,6 +4221,124 @@ mod tests {
         let t = ews_fake_transport(|_| panic!("无效端点不得发起请求"), seen);
         let err = ews_test_with_transport(&bad, "p", &t).unwrap_err();
         assert!(err.contains("account.editor.ewsUrlInvalid"), "err={err}");
+    }
+
+    // ---- EWS Autodiscover：合成注入传输，不触真实服务器 ----
+    const AUTODISCOVER_SETTINGS: &[u8] =
+        include_bytes!("../tests/fixtures/ews_autodiscover_settings.xml");
+    const AUTODISCOVER_REDIRECT: &[u8] =
+        include_bytes!("../tests/fixtures/ews_autodiscover_redirect.xml");
+
+    #[test]
+    fn ews_autodiscover_returns_ews_url() {
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                assert!(soap.contains("<EMailAddress>user@example.com</EMailAddress>"));
+                Ok((200, AUTODISCOVER_SETTINGS.to_vec()))
+            },
+            seen.clone(),
+        );
+        let url = ews_autodiscover_with_transport("user@example.com", "user", "p", &t).unwrap();
+        assert_eq!(url, "https://mail.example.internal/EWS/Exchange.asmx");
+        assert_eq!(seen.borrow().len(), 1);
+    }
+    #[test]
+    fn ews_autodiscover_posts_to_autodiscover_domain() {
+        // ews_fake_transport 不记录 URL；此处用同形态两腿闭包断言请求地址。
+        let leg = std::rc::Rc::new(std::cell::Cell::new(0u32));
+        let count = leg.clone();
+        let t = move |url: &str,
+                      _soap: &str,
+                      _auth: Option<&str>|
+              -> std::result::Result<(u16, Vec<(String, String)>, Vec<u8>), String> {
+            assert_eq!(
+                url,
+                "https://autodiscover.example.com/autodiscover/autodiscover.xml"
+            );
+            count.set(count.get() + 1);
+            if count.get() % 2 == 1 {
+                Ok((
+                    401,
+                    vec![(
+                        "WWW-Authenticate".into(),
+                        format!(
+                            "NTLM {}",
+                            base64::engine::general_purpose::STANDARD
+                                .encode(crate::ews::scripted_type2_bytes())
+                        ),
+                    )],
+                    Vec::new(),
+                ))
+            } else {
+                Ok((200, vec![], AUTODISCOVER_SETTINGS.to_vec()))
+            }
+        };
+        ews_autodiscover_with_transport("user@example.com", "user", "p", &t).unwrap();
+        assert_eq!(leg.get(), 2);
+    }
+    #[test]
+    fn ews_autodiscover_follows_one_redirect() {
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let calls = std::rc::Rc::new(std::cell::Cell::new(0u32));
+        let t = ews_fake_transport(
+            move |_| {
+                calls.set(calls.get() + 1);
+                Ok((
+                    200,
+                    if calls.get() == 1 {
+                        AUTODISCOVER_REDIRECT.to_vec()
+                    } else {
+                        AUTODISCOVER_SETTINGS.to_vec()
+                    },
+                ))
+            },
+            seen.clone(),
+        );
+        let url = ews_autodiscover_with_transport("user@example.com", "user", "p", &t).unwrap();
+        assert_eq!(url, "https://mail.example.internal/EWS/Exchange.asmx");
+        assert_eq!(seen.borrow().len(), 2);
+    }
+    #[test]
+    fn ews_autodiscover_second_redirect_is_not_followed() {
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(|_| Ok((200, AUTODISCOVER_REDIRECT.to_vec())), seen.clone());
+        let err = ews_autodiscover_with_transport("user@example.com", "user", "p", &t).unwrap_err();
+        assert!(err.contains("手动"), "err={err}");
+        // 首跳 + 一次跟随即止，绝不发起第三次请求。
+        assert_eq!(seen.borrow().len(), 2);
+    }
+    #[test]
+    fn ews_autodiscover_rejects_non_https_redirect() {
+        let xml = br#"<?xml version="1.0"?>
+<Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a">
+  <Response><Account><Action>redirectUrl</Action><RedirectUrl>http://autodiscover.example.com/autodiscover/autodiscover.xml</RedirectUrl></Account></Response>
+</Autodiscover>"#;
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(|_| Ok((200, xml.to_vec())), seen.clone());
+        let err = ews_autodiscover_with_transport("user@example.com", "user", "p", &t).unwrap_err();
+        assert!(err.contains("https"), "err={err}");
+        assert_eq!(seen.borrow().len(), 1);
+    }
+    #[test]
+    fn ews_autodiscover_invalid_email_never_requests() {
+        for email in [
+            "no-at-sign",
+            "user@",
+            "@example.com",
+            "user@bad domain",
+            "user@bad/domain",
+            "user@bad\\domain",
+            "a@b@example.com",
+        ] {
+            let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+            let t = ews_fake_transport(|_| panic!("无效邮箱不得发起请求"), seen.clone());
+            assert!(
+                ews_autodiscover_with_transport(email, "user", "p", &t).is_err(),
+                "email={email}"
+            );
+            assert!(seen.borrow().is_empty(), "email={email}");
+        }
     }
 
     #[test]

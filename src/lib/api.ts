@@ -269,6 +269,7 @@ export async function call<T = void>(
     [
       "connect_account",
       "edit_account",
+      "ews_autodiscover",
       "send_mail",
       "unsubscribe_mail",
       "queue_send",
@@ -1763,6 +1764,14 @@ export async function call<T = void>(
   } finally {
     notifyTranslationActivity(command);
   }
+}
+// EWS URL 自动发现（Exchange Autodiscover）：密码仅传给后端 NTLM 传输，不落存储。
+export async function ewsAutodiscover(
+  email: string,
+  username: string,
+  password: string,
+): Promise<string> {
+  return call<string>("ews_autodiscover", { email, username, password });
 }
 export function initialSnapshot() {
   return empty();

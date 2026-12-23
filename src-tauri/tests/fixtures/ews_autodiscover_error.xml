@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a">
+  <Response>
+    <Error ErrorCode="600" Message="Invalid request" DebugData="fixture only"/>
+  </Response>
+</Autodiscover>
