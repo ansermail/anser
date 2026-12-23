@@ -11,6 +11,14 @@
 - **云端构建**。未验证。
 - **正式发布**。未验证。
 
+## [未发布 开发中](working/features/EWS_EXCHANGE_WORKING.md) · Exchange EWS 账户支持（2026-12-18）
+
+- **代码完成**。新增 `ews` 协议后端与「Exchange（EWS）」账号入口，覆盖手写 NTLMv2 认证、可注入传输的 EWS SOAP 客户端、账号模型与表单校验、文件夹发现与增量同步、已读回写、CreateItem SendAndSaveCopy 发信/定时发信及连接测试；IMAP/POP3/SMTP 既有行为不变。Tasks 1–5 提交范围 `56545c9..c68950d`（11 个提交），每个任务经独立评审通过。设计取舍、验证证据与已知边界见 [EWS 工作点](working/features/EWS_EXCHANGE_WORKING.md)。
+- **自动测试通过**。Rust 全量 602 项通过、9 项既定忽略，另有 1 项集成测试；vendored `imap-proto` 40 项通过。`cargo fmt --check`、`pnpm check:ui`、`pnpm check:i18n`（2,320 条双语键）、`pnpm format:check`、`pnpm build` 与 `git diff --check` 通过；`pnpm test:changed` 在纯文档改动下无用例入选，另行直跑 account-dialog / remove-account-dialog / remote-folder-actions 三个 EWS 相关前端文件，17 项全部通过。逐项命令与结果见 [EWS 工作点](working/features/EWS_EXCHANGE_WORKING.md)。
+- **真实场景验收＝通过（2026-12-22，用户明确授权的例外，Task 7）**。内网 Exchange 2010（mail.example.internal，主机名脱敏）直连、无代理、TLS 系统信任链校验：NTLM 握手末腿 HTTP 200，生产 Type3 的企业域形态（key 与域字段自洽）被服务器接受（此前遗留裁定就此实证，无需改码）；FindFolder 返回 9 个文件夹；INBOX 同步入库 76 封，最新一封 MIME 存档与 GetItem 原件逐字节一致且检索/FTS 可命中；自发自收「雁信联调」（收件人仅本人公司邮箱，地址脱敏）经 send_with + 仓库投递核心完成，CreateItem 正面成功凭据、outbox sent、Sent 文件夹同步带回服务器副本、INBOX 收到自收副本；已读回写 UpdateItem Success 且新 ChangeKey 持久化；清理仅按精确 ItemId 删除本次自建两封（MoveToDeletedItems 可恢复），同步 Delete 事件确认墓碑。凭据经钥匙串→stdin→内存，不入 argv/日志/Git；临时 harness 与临时库运行后销毁。未验证：云端构建、正式发布、PGP+EWS 实网发送（无 PGP 密钥）、定时发送实网、MIC 路径（服务器 Type2 无 AvFlags）。详见 [EWS 工作点](working/features/EWS_EXCHANGE_WORKING.md)。
+- **云端构建＝未验证**。
+- **正式发布＝未验证**。未验收分支不混入正式发布。
+
 ## [0.1.60 已发布](working/releases/RELEASE_0_1_60_WORKING.md) · 邮件标签页与 macOS 后台恢复核查（2026-12-16）
 
 - **标签右键菜单与悬停调整（2026-12-16）**。代码完成。未选中标签悬停时显示独立圆角底色。右键可关闭本页、其他、左侧、右侧或全部标签，当前邮件未被关闭时保留正文。标签交互专项测试、UI、双语、格式、生产与演示构建通过。Chromium 用虚构邮件实测五项操作和正文切换通过。原生 WebKit 场景未验证。

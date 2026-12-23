@@ -31,6 +31,7 @@ const account: Account = {
   smtpUsername: "",
   auth: "password",
   oauthClientId: "",
+  ewsUrl: "",
   enabled: true,
   saveLocally: true,
   lastSync: null,

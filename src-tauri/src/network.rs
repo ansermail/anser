@@ -278,7 +278,32 @@ fn discover_remote_folders<T: std::io::Read + Write>(
         .list(None, Some("*"))
         .map_err(err)?
         .iter()
-        .map(|name| crate::remote::listed_folder(account, name))
+        .map(|name| {
+            // IMAP 线名（modified-UTF7）→ 中立描述符的转换留在 IMAP 调用点；
+            // listed_folder 本身不再依赖 imap 类型。
+            crate::remote::listed_folder(
+                account,
+                &crate::remote::FolderDescriptor {
+                    name: name.name().into(),
+                    display_name: crate::remote::display_name(name.name()),
+                    roles: crate::remote::folder_roles(
+                        name.name(),
+                        name.delimiter(),
+                        name.attributes().iter().filter_map(|a| {
+                            if let imap::types::NameAttribute::Custom(value) = a {
+                                Some(value.as_ref())
+                            } else {
+                                None
+                            }
+                        }),
+                    ),
+                    delimiter: name.delimiter().map(str::to_string),
+                    selectable: !name
+                        .attributes()
+                        .contains(&imap::types::NameAttribute::NoSelect),
+                },
+            )
+        })
         .collect())
 }
 
@@ -623,6 +648,11 @@ fn pop_session_using(
 pub fn test_with_progress(a: &Account, s: &Secret, progress: &impl Fn(&str)) -> Result<()> {
     a.validate()?;
     progress("incoming");
+    if a.protocol == "ews" {
+        // EWS 收发同端点：FindFolder 成功即验证完毕，不再走 IMAP/POP3/SMTP。
+        let t = ews_transport()?;
+        return ews_test_with_transport(a, &s.password, &t);
+    }
     if a.protocol == "imap" {
         let session = imap_session(a, s)?;
         best_effort_imap_logout(session);
@@ -1658,6 +1688,8 @@ fn sync_inner(store: &Store, a: &Account, updated: &impl Fn()) -> Result<u32> {
         let result =
             sync_imap_scope_controlled(store, a, &mut session, updated, None, Some(&control));
         count = finish_readonly_sync(&mut session, &control, result)?;
+    } else if a.protocol == "ews" {
+        count = sync_ews(store, a, &secret, || updated())?;
     } else {
         let folder_gate = crate::sync_control::folder_gate(&store.root, &a.id, "INBOX")?;
         let _folder_guard = folder_gate.lock().map_err(err)?;
@@ -1698,6 +1730,538 @@ fn sync_inner(store: &Store, a: &Account, updated: &impl Fn()) -> Result<u32> {
     }
     Ok(count)
 }
+
+// ---- EWS Exchange：目录发现、增量同步与已读回写 ----
+
+/// 消费 ews_url 前的守卫：拒绝 userinfo（host 段含 @）、空白与控制字符。
+/// 保存校验已收紧，这里在网络调用前再兜底一次，防止凭据混入 URL 与日志。
+fn ews_endpoint(a: &Account) -> Result<&str> {
+    let url = a.ews_url.as_str();
+    let Some(rest) = url.strip_prefix("https://") else {
+        return Err("account.editor.ewsUrlInvalid".into());
+    };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if host.is_empty()
+        || host.contains('@')
+        || host.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err("account.editor.ewsUrlInvalid".into());
+    }
+    Ok(url)
+}
+fn ews_transport() -> Result<
+    impl Fn(
+        &str,
+        &str,
+        Option<&str>,
+    ) -> std::result::Result<(u16, Vec<(String, String)>, Vec<u8>), String>,
+> {
+    let (proxy, _) = crate::proxy::current()?;
+    ews_transport_with_proxy(proxy.as_ref())
+}
+/// 同一传输装配，代理配置可传入准备期快照（发信路径）；密码始终取当前全局配置。
+fn ews_transport_with_proxy(
+    proxy: Option<&ProxyConfig>,
+) -> Result<
+    impl Fn(
+        &str,
+        &str,
+        Option<&str>,
+    ) -> std::result::Result<(u16, Vec<(String, String)>, Vec<u8>), String>,
+> {
+    let (_, proxy_password) = crate::proxy::current()?;
+    let client = crate::ews::http_client(proxy, &proxy_password)?;
+    Ok(crate::ews::http_transport(client))
+}
+fn ews_fault_check(body: &[u8]) -> Result<()> {
+    match crate::ews::fault(body) {
+        Some((code, msg)) => Err(format!("{}: {code} {msg}", crate::ews::map_fault(&code))),
+        None => Ok(()),
+    }
+}
+/// 故障类＝服务器明确拒绝：SOAP Fault/认证/URL（错误串携带 account.editor.ews* key
+/// 或 401 认证文案）。传输类（「EWS 请求失败：…」等）与其他错误不判来源无效，
+/// 与 isolate_folder 的既有原则一致：仅传输失败绝不隔离目录。
+/// ErrorServerBusy 是 Exchange 限流，瞬时故障：与传输类同列，同步失败也不隔离目录。
+fn ews_is_fault_class(e: &str) -> bool {
+    !e.contains("ErrorServerBusy")
+        && (e.contains("account.editor.ews") || e.contains("EWS 认证失败"))
+}
+/// 单封邮件级「已被服务器删除/移走」：SyncFolderItems 列表与 GetItem 取原件之间、
+/// 或回写冲突刷新期间，别的客户端删信是常见竞态。这不是文件夹级拒绝：
+/// 同步按删除置墓碑并继续本页，回写只阻断该条操作；均不隔离、不登记 folder_health。
+/// 覆盖两种响应形态：非 200 SOAP Fault（call_with 已映射为携带 ResponseCode 的
+/// Err 串）与 HTTP 200 但 ResponseClass=Error（fault 提取 ErrorItemNotFound）。
+fn ews_item_not_found(body: &std::result::Result<Vec<u8>, String>) -> bool {
+    match body {
+        Err(e) => e.contains("ErrorItemNotFound"),
+        Ok(b) => matches!(crate::ews::fault(b), Some((code, _)) if code == "ErrorItemNotFound"),
+    }
+}
+/// 与 IMAP 侧同一原则：只按完整名称精确匹配角色，绝不按用户路径子串猜测。
+fn ews_folder_role(row: &crate::ews::FolderRow) -> Option<FolderRole> {
+    match row.display.trim().to_lowercase().as_str() {
+        "inbox" | "收件箱" => Some(FolderRole::Inbox),
+        "sent" | "sent items" | "sent messages" | "sent mail" | "已发送" | "已发送邮件" => {
+            Some(FolderRole::Sent)
+        }
+        "drafts" | "draft" | "草稿" | "草稿箱" => Some(FolderRole::Drafts),
+        "deleted items" | "deleted messages" | "trash" | "已删除" | "已删除邮件" | "废纸篓" => {
+            Some(FolderRole::Trash)
+        }
+        "junk email" | "junk" | "spam" | "垃圾邮件" | "垃圾箱" => Some(FolderRole::Junk),
+        _ => None,
+    }
+}
+/// 本地规范名：收件箱固定 INBOX，其余用 DisplayName。
+/// 不透明 FolderId 只在同步时经 FindFolder 解析，绝不落入本地来源记录。
+fn ews_folder_descriptors(rows: &[crate::ews::FolderRow]) -> Vec<crate::remote::FolderDescriptor> {
+    rows.iter()
+        .map(|row| {
+            let role = ews_folder_role(row);
+            let name = if role == Some(FolderRole::Inbox) {
+                "INBOX".to_string()
+            } else {
+                row.display.clone()
+            };
+            crate::remote::FolderDescriptor {
+                name,
+                display_name: row.display.clone(),
+                roles: role.into_iter().collect(),
+                delimiter: None,
+                selectable: true,
+            }
+        })
+        .collect()
+}
+fn ews_sync_folder_id(rows: &[crate::ews::FolderRow], folder: &str) -> Option<String> {
+    if folder.eq_ignore_ascii_case("INBOX") {
+        rows.iter()
+            .find(|r| ews_folder_role(r) == Some(FolderRole::Inbox))
+            .map(|r| r.id.clone())
+    } else {
+        rows.iter()
+            .find(|r| r.display == folder)
+            .map(|r| r.id.clone())
+    }
+}
+pub fn ews_folders(
+    store: &Store,
+    a: &Account,
+    secret: &Secret,
+) -> Result<Vec<crate::ews::FolderRow>> {
+    let t = ews_transport()?;
+    ews_folders_with_transport(store, a, &secret.password, &t)
+}
+pub(crate) fn ews_folders_with_transport(
+    store: &Store,
+    a: &Account,
+    password: &str,
+    t: &crate::ews::Transport,
+) -> Result<Vec<crate::ews::FolderRow>> {
+    let url = ews_endpoint(a)?;
+    let body = crate::ews::call_with(
+        t,
+        url,
+        &a.username,
+        password,
+        &crate::ews::find_folder_soap(),
+    )?;
+    ews_fault_check(&body)?;
+    let rows = crate::ews::parse_folders(&body)?;
+    if !store.account(&a.id)?.same_connection(a) {
+        return Err(SYNC_STOPPED_BY_ACCOUNT_CHANGE.into());
+    }
+    Ok(rows)
+}
+/// 生产入口：仅同步 INBOX；其余文件夹走 sync_folder_with_updates 参数化入口。
+pub fn sync_ews(store: &Store, a: &Account, secret: &Secret, updated: impl Fn()) -> Result<u32> {
+    let t = ews_transport()?;
+    sync_ews_with_transport(store, a, &secret.password, "INBOX", &t, updated)
+}
+pub(crate) fn sync_ews_with_transport(
+    store: &Store,
+    a: &Account,
+    password: &str,
+    folder: &str,
+    t: &crate::ews::Transport,
+    updated: impl Fn(),
+) -> Result<u32> {
+    let url = ews_endpoint(a)?;
+    let gate = crate::sync_control::folder_gate(&store.root, &a.id, folder)?;
+    let _guard = gate.lock().map_err(err)?;
+    let result = sync_ews_pages(store, a, password, folder, url, t, &updated);
+    if let Err(reason) = &result {
+        // 账号暂停/配置变化是主动停止，不是目录故障；不做隔离。
+        if reason != SYNC_STOPPED_BY_ACCOUNT_CHANGE && !account_stopped(store, a) {
+            // 只有服务器明确拒绝（SOAP Fault/认证/URL）才隔离目录；
+            // 传输类失败仅记日志并返回 Err，trusted_sources 与在途回写不受影响。
+            if ews_is_fault_class(reason) {
+                let _ = store.isolate_folder(a, folder, reason, &Default::default());
+            }
+            let _ = store.log(&format!("文件夹「{folder}」EWS 同步失败：{reason}"));
+        }
+    }
+    result
+}
+fn sync_ews_pages(
+    store: &Store,
+    a: &Account,
+    password: &str,
+    folder: &str,
+    url: &str,
+    t: &crate::ews::Transport,
+    updated: &impl Fn(),
+) -> Result<u32> {
+    let rows = ews_folders_with_transport(store, a, password, t)?;
+    let folder_id = ews_sync_folder_id(&rows, folder)
+        .ok_or_else(|| format!("服务器目录中未找到文件夹「{folder}」，请刷新目录"))?;
+    let mut state = store.ews_state(&a.id, folder)?;
+    let mut count = 0;
+    loop {
+        let current = store.account(&a.id)?;
+        if !current.enabled || !current.same_connection(a) {
+            return Err(SYNC_STOPPED_BY_ACCOUNT_CHANGE.into());
+        }
+        let body = crate::ews::call_with(
+            t,
+            url,
+            &a.username,
+            password,
+            &crate::ews::sync_folder_soap(&folder_id, state.as_deref()),
+        )?;
+        ews_fault_check(&body)?;
+        let page = crate::ews::parse_sync(&body)?;
+        for change in &page.changes {
+            match change.kind.as_str() {
+                "create" | "update" => {
+                    let body = crate::ews::call_with(
+                        t,
+                        url,
+                        &a.username,
+                        password,
+                        &crate::ews::get_item_soap(&change.item_id),
+                    );
+                    if ews_item_not_found(&body) {
+                        // 邮件已在服务器上消失：与 Delete 事件同一墓碑路径
+                        // （无本地记录时为空操作），继续本页其余变更并正常推进
+                        // SyncState，不隔离目录、不记故障，避免整页反复重放卡死。
+                        store.ews_delete_item(&a.id, folder, &change.item_id)?;
+                        continue;
+                    }
+                    let body = body?;
+                    ews_fault_check(&body)?;
+                    let (item_id, change_key, raw) = crate::ews::parse_item(&body)?;
+                    let latest = store.account(&a.id)?;
+                    if !latest.enabled || !latest.same_connection(a) {
+                        return Err(SYNC_STOPPED_BY_ACCOUNT_CHANGE.into());
+                    }
+                    let remote = format!("ews:{item_id}");
+                    if store.ingest(&latest, folder, &remote, &raw, false)? {
+                        count += 1;
+                        updated();
+                    }
+                    let mail_id = store
+                        .source_mail_id(&a.id, folder, &remote)?
+                        .ok_or("EWS 邮件入库后缺少来源记录")?;
+                    store.ews_upsert_item(&a.id, folder, &item_id, &change_key, &mail_id)?;
+                }
+                "delete" => {
+                    // EWS 无 IMAP UID 语义，不做 reconcile_folder 全量对账；
+                    // 仅停用该来源，本地存档与 MIME 保留。
+                    store.ews_delete_item(&a.id, folder, &change.item_id)?;
+                }
+                _ => {}
+            }
+        }
+        if page.state.is_empty() {
+            return Err("EWS SyncFolderItems 响应缺少 SyncState".into());
+        }
+        store.ews_set_state(&a.id, folder, &page.state)?;
+        state = Some(page.state);
+        if !page.more {
+            break;
+        }
+    }
+    // 完整成功同步才恢复目录信任，并重排仍有效的被隔离回写。
+    store.restore_folder_trust(a, folder)?;
+    Ok(count)
+}
+fn ews_is_change_key_conflict(e: &str) -> bool {
+    e.contains("account.editor.") && e.contains("ChangeKey")
+}
+fn ews_update_read_once(
+    t: &crate::ews::Transport,
+    url: &str,
+    user: &str,
+    password: &str,
+    item_id: &str,
+    change_key: &str,
+    read: bool,
+) -> std::result::Result<String, String> {
+    let body = crate::ews::call_with(
+        t,
+        url,
+        user,
+        password,
+        &crate::ews::update_item_read_soap(item_id, change_key, read),
+    )?;
+    ews_fault_check(&body)?;
+    let (_id, new_key) = crate::ews::parse_update(&body)?;
+    Ok(new_key)
+}
+/// 服务器明确拒绝（SOAP Fault/认证/URL）复用既有不可重试分类，
+/// 同时记录 folder_health 与日志，失败可见、不静默丢弃；传输类失败保持自动重试。
+/// ErrorServerBusy 是 Exchange 限流（携带 BackOffMilliseconds），瞬时故障：
+/// 走既有退避重试，不登记 folder_health、不落 blocked。
+fn ews_write_failure(
+    store: &Store,
+    a: &Account,
+    op: &crate::operations::Operation,
+    e: String,
+) -> crate::operations::Failure {
+    use crate::operations::Failure;
+    if e.contains("ErrorServerBusy") {
+        Failure::Retry(e)
+    } else if ews_is_fault_class(&e) {
+        let _ = store.record_folder_fault(a, &op.folder, &e);
+        let _ = store.log(&format!(
+            "{} 文件夹「{}」EWS 已读回写失败：{e}",
+            a.email, op.folder
+        ));
+        Failure::Blocked(e)
+    } else {
+        Failure::Retry(e)
+    }
+}
+pub(crate) fn apply_ews_read_with_transport(
+    store: &Store,
+    a: &Account,
+    password: &str,
+    op: &crate::operations::Operation,
+    t: &crate::ews::Transport,
+) -> std::result::Result<(), crate::operations::Failure> {
+    use crate::operations::Failure;
+    if op.action != "read" {
+        return Err(Failure::Blocked(
+            "EWS 账号仅支持已读状态回写，星标保留在本地".into(),
+        ));
+    }
+    let url = ews_endpoint(a).map_err(Failure::Blocked)?;
+    let Some(item_id) = op
+        .remote_id
+        .strip_prefix("ews:")
+        .filter(|id| !id.is_empty())
+    else {
+        return Err(Failure::Blocked("服务器邮件标识无效，请重新收取".into()));
+    };
+    let Some(change_key) = store
+        .ews_change_key(&a.id, &op.folder, item_id)
+        .map_err(Failure::Retry)?
+    else {
+        return Err(Failure::Blocked(
+            "该邮件尚未完成 EWS 收取或已被服务器删除，请重新收取后再操作".into(),
+        ));
+    };
+    let new_key = match ews_update_read_once(
+        t,
+        url,
+        &a.username,
+        password,
+        item_id,
+        &change_key,
+        op.value,
+    ) {
+        Ok(key) => key,
+        Err(e) if ews_is_change_key_conflict(&e) => {
+            // ChangeKey 冲突：GetItem 刷新一次后仅重试一次，仍失败即按故障分类。
+            let body = crate::ews::call_with(
+                t,
+                url,
+                &a.username,
+                password,
+                &crate::ews::get_item_soap(item_id),
+            );
+            if ews_item_not_found(&body) {
+                // 邮件已被服务器删除：只阻断这一条操作，不登记 folder_health、
+                // 不隔离目录（下一次完整同步的 Delete 事件会置墓碑）。
+                return Err(Failure::Blocked(
+                    "该邮件已被服务器删除或移走，请重新收取后再操作".into(),
+                ));
+            }
+            let body = body.map_err(|e| ews_write_failure(store, a, op, e))?;
+            ews_fault_check(&body).map_err(|e| ews_write_failure(store, a, op, e))?;
+            let (fresh_id, fresh_key, _raw) =
+                crate::ews::parse_item(&body).map_err(|e| ews_write_failure(store, a, op, e))?;
+            if fresh_id != item_id {
+                return Err(Failure::Blocked(
+                    "EWS 邮件标识已变化，请重新收取后再操作".into(),
+                ));
+            }
+            ews_update_read_once(t, url, &a.username, password, item_id, &fresh_key, op.value)
+                .map_err(|e| ews_write_failure(store, a, op, e))?
+        }
+        Err(e) => return Err(ews_write_failure(store, a, op, e)),
+    };
+    store
+        .ews_upsert_item(&a.id, &op.folder, item_id, &new_key, &op.mail_id)
+        .map_err(Failure::Retry)?;
+    Ok(())
+}
+
+// ---- EWS 发信：CreateItem SendAndSaveCopy（服务器发送并保存已发送副本） ----
+
+/// 发信准备：端点守卫 + 凭据库密码 + 代理配置快照。
+/// 这些失败都发生在任何 POST 之前，属于「确定未发送」，沿用既有 failed 分类。
+/// 投递时用该快照经 ews_transport_with_proxy 构建传输，与其余 EWS 入口
+/// （收取/回写/连接测试）共用同一装配；代理密码仍取当前全局配置。
+pub fn ews_prepare(a: &Account) -> Result<crate::ews::EwsClient> {
+    let url = ews_endpoint(a)?.to_string();
+    let (proxy, _) = crate::proxy::current()?;
+    Ok(crate::ews::EwsClient {
+        url,
+        user: a.username.clone(),
+        password: auth::credentials(a)?.password,
+        proxy,
+    })
+}
+/// 发信失败分类沿用 SMTP 语义（send_with 的 (&'static str, String) 约定）：
+/// 服务器明确裁决（认证失败 / SOAP Fault / 异常 HTTP 状态）＝结果已知 → failed；
+/// 传输类错误可能发生在 POST 已送达之后 → 结果不明 uncertain。两个传输错误前缀
+/// 都属此类：「EWS 请求失败：…」（req.send() 失败）与「EWS 响应读取失败：…」
+/// （响应体读取失败，发生在 POST 已送达、响应头已返回之后）。
+/// 两类都绝不自动重发：outbox 记录保留，重发必须经人工确认（outbox_draft）。
+fn ews_send_failure(e: String) -> (&'static str, String) {
+    if e.starts_with("EWS 请求失败") || e.starts_with("EWS 响应读取失败") {
+        ("uncertain", e)
+    } else {
+        ("failed", e)
+    }
+}
+/// 可注入传输的发送核心：MIME 原件逐字节 base64 进 CreateItem，不做任何改写。
+/// 200 响应仍可能携带 ResponseClass=Error 的故障，沿用 ews_fault_check 复核；
+/// 无故障不等于成功——还必须有正面凭据（CreateItemResponseMessage 的
+/// ResponseClass="Success" 或 ResponseCode NoError）。200 的登录页 / 代理 HTML
+/// 两者皆无：POST 可能已送达，按结果不明 uncertain 处理，绝不标记已发送。
+pub(crate) fn ews_deliver_with_transport(
+    client: &crate::ews::EwsClient,
+    raw: &[u8],
+    t: &crate::ews::Transport,
+) -> std::result::Result<(), (&'static str, String)> {
+    let b64 = base64::engine::general_purpose::STANDARD.encode(raw);
+    let body = crate::ews::call_with(
+        t,
+        &client.url,
+        &client.user,
+        &client.password,
+        &crate::ews::create_item_soap(&b64),
+    )
+    .map_err(ews_send_failure)?;
+    ews_fault_check(&body).map_err(ews_send_failure)?;
+    if !crate::ews::create_item_succeeded(&body) {
+        return Err((
+            "uncertain",
+            "EWS CreateItem 响应缺少成功凭据（ResponseClass=Success），无法确认服务器已发送，可能遇到登录页或代理拦截".into(),
+        ));
+    }
+    Ok(())
+}
+fn ews_deliver_raw(
+    client: &crate::ews::EwsClient,
+    raw: &[u8],
+) -> std::result::Result<(), (&'static str, String)> {
+    // 使用准备期的代理快照；传输构建失败（代理密码/客户端初始化）发生在
+    // POST 之前＝确定未发送，落 failed。
+    let t = ews_transport_with_proxy(client.proxy.as_ref()).map_err(|e| ("failed", e))?;
+    ews_deliver_with_transport(client, raw, &t)
+}
+fn ews_deliver(
+    client: crate::ews::EwsClient,
+    message: &Message,
+) -> std::result::Result<(), (&'static str, String)> {
+    ews_deliver_raw(&client, &message.formatted())
+}
+/// EWS + PGP 即时发送：保护路径与 schedule/queue_send 完全一致（build_prepared_raw，
+/// 内部经 openpgp::protect_outgoing_mime 签名/加密），outbox 冻结保护后的原件。
+/// 保护失败发生在任何 POST 之前＝确定未发送，沿用 ews_prepare 的既有 failed 语义
+/// （直接报错、不留发送记录、草稿保留）；绝不回退明文投递。
+/// 流程与 send_with 的 EWS 分支一致，仅投递字节改为保护原件（deliver 缝按 &[u8] 注入）。
+pub(crate) fn ews_send_protected_with<T>(
+    store: &Store,
+    c: &Compose,
+    prepare: impl FnOnce(&Account) -> Result<T>,
+    deliver: impl FnOnce(T, &[u8]) -> std::result::Result<(), (&'static str, String)>,
+) -> Result<String> {
+    let db = store.db()?;
+    let exists: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM outbox WHERE id=?1)",
+            [&c.id],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    if exists {
+        return Err("这封邮件已有发送记录，请在发送记录中检查状态或准备重发".into());
+    }
+    let a = store.account(&c.account_id)?;
+    if !a.enabled {
+        return Err("此账号已暂停，请先启用".into());
+    }
+    let (_, raw) = build_prepared_raw(store, &a, c)?;
+    let transport = prepare(&a)?;
+    store.save_draft(c)?;
+    db.execute(
+        "INSERT INTO outbox(id,status,data,raw,updated_at,raw_hash) VALUES(?1,'sending',?2,?3,?4,?5)",
+        rusqlite::params![
+            c.id,
+            serde_json::to_string(c).map_err(err)?,
+            raw,
+            chrono::Utc::now().to_rfc3339(),
+            archive::digest(&raw)
+        ],
+    )
+    .map_err(err)?;
+    if let Err((status, error)) = deliver(transport, &raw) {
+        db.execute(
+            "UPDATE outbox SET status=?2,error=?3,updated_at=?4 WHERE id=?1",
+            rusqlite::params![c.id, status, error, chrono::Utc::now().to_rfc3339()],
+        )
+        .map_err(err)?;
+        return Err(format!(
+            "发送未完成：{error}。草稿和发送记录已保留，请检查发送记录。"
+        ));
+    }
+    store.confirm_smtp(&a, &c.id)?;
+    // SendAndSaveCopy：服务器已保存已发送副本，不做本地 Sent ingest（同 send_with EWS 分支）。
+    db.execute("DELETE FROM drafts WHERE id=?1", [&c.id])
+        .map_err(err)?;
+    Ok(ews_submitted_text(store))
+}
+/// 发送成功文案走 i18n 目录（notification.send.ewsSubmitted），按界面语言解析。
+fn ews_submitted_text(store: &Store) -> String {
+    let language = store
+        .interface_language()
+        .unwrap_or_else(|_| crate::interface_language::default_language().into());
+    crate::interface_language::text(&language, "notification.send.ewsSubmitted").into()
+}
+/// 连接测试核心：FindFolder 走与收件相同的端点与认证；成功返回 Ok(())，
+/// 前端 account-dialog 以 account.editor.ewsConnected 提示；失败文案已由 call_with 映射。
+pub(crate) fn ews_test_with_transport(
+    a: &Account,
+    password: &str,
+    t: &crate::ews::Transport,
+) -> Result<()> {
+    let url = ews_endpoint(a)?;
+    let body = crate::ews::call_with(
+        t,
+        url,
+        &a.username,
+        password,
+        &crate::ews::find_folder_soap(),
+    )?;
+    ews_fault_check(&body)
+}
+
 fn inline_images(html: &str) -> Result<(String, Vec<SinglePart>, usize)> {
     let doc = Html::parse_document(html);
     let selector = Selector::parse("img[src]").map_err(err)?;
@@ -1914,7 +2478,9 @@ fn build_message_parts(
     builder.multipart(parts).map_err(err)
 }
 pub fn send(store: &Store, c: &Compose) -> Result<String> {
-    if c.pgp_sign || c.pgp_encrypt {
+    let a = store.account(&c.account_id)?;
+    // PGP 直连 SMTP 捷径不适用于 EWS：EWS 永远走 CreateItem 发送路径。
+    if (c.pgp_sign || c.pgp_encrypt) && a.protocol != "ews" {
         let db = store.db()?;
         let exists: bool = db
             .query_row(
@@ -1926,7 +2492,6 @@ pub fn send(store: &Store, c: &Compose) -> Result<String> {
         if exists {
             return Err("这封邮件已有发送记录，请在发送记录中检查状态或准备重发".into());
         }
-        let a = store.account(&c.account_id)?;
         if !a.enabled {
             return Err("此账号已暂停，请先启用".into());
         }
@@ -1976,6 +2541,15 @@ pub fn send(store: &Store, c: &Compose) -> Result<String> {
                 "邮件已提交 SMTP，但本地归档失败：{e}。原始邮件仍保存在发件记录中，请勿重复发送。"
             )),
         };
+    }
+    if a.protocol == "ews" {
+        if c.pgp_sign || c.pgp_encrypt {
+            // PGP 保护与定时/队列路径一致（build_prepared_raw）；保护失败绝不发明文。
+            return ews_send_protected_with(store, c, ews_prepare, |client, raw| {
+                ews_deliver_raw(&client, raw)
+            });
+        }
+        return send_with(store, c, ews_prepare, ews_deliver);
     }
     send_with(
         store,
@@ -2042,6 +2616,14 @@ pub(crate) fn send_with<T>(
         ));
     }
     store.confirm_smtp(&a, &c.id)?;
+    if a.protocol == "ews" {
+        // SendAndSaveCopy：服务器已发送并保存已发送副本。
+        // confirm_smtp 对非 IMAP 账号只标记 sent、不安排 sent_uploads；
+        // 这里跳过本地 Sent ingest，绝不伪造本地副本。
+        db.execute("DELETE FROM drafts WHERE id=?1", [&c.id])
+            .map_err(err)?;
+        return Ok(ews_submitted_text(store));
+    }
     let mut sent_account = a.clone();
     sent_account.save_locally = true;
     let saved = store.ingest(&sent_account, "Sent", &c.id, &raw, true);
@@ -2092,6 +2674,10 @@ pub(crate) fn deliver_scheduled(
         return Err(error);
     }
     store.confirm_smtp(&a, &c.id)?;
+    if a.protocol == "ews" {
+        // 与即时发送同一语义：服务器保存已发送副本，不做本地 Sent ingest。
+        return Ok(ews_submitted_text(store));
+    }
     let mut sent_account = a.clone();
     sent_account.save_locally = true;
     match store.ingest(&sent_account, "Sent", &c.id, &scheduled.raw, true) {
@@ -2106,6 +2692,30 @@ pub fn send_scheduled(
     scheduled: crate::scheduling::ScheduledMail,
 ) -> Result<String> {
     let id = scheduled.draft.id.clone();
+    let is_ews = store
+        .account(&scheduled.draft.account_id)
+        .map(|a| a.protocol == "ews")
+        .unwrap_or(false);
+    if is_ews {
+        // 与即时发送同一分支：准备失败发生在任何 POST 之前，落 failed。
+        let client = (|| {
+            let a = store.account(&scheduled.draft.account_id)?;
+            if !a.enabled {
+                return Err("此账号已暂停".into());
+            }
+            ews_prepare(&a)
+        })();
+        let client = match client {
+            Ok(c) => c,
+            Err(e) => {
+                store.finish_send(&id, "failed", &e)?;
+                return Err(e);
+            }
+        };
+        return deliver_scheduled(store, scheduled, |_envelope, raw| {
+            ews_deliver_raw(&client, raw)
+        });
+    }
     let transport = (|| {
         let a = store.account(&scheduled.draft.account_id)?;
         if !a.enabled {
@@ -2136,6 +2746,1107 @@ mod tests {
     use super::*;
     use std::io::{Cursor, Read};
     use std::sync::{Arc, Mutex};
+
+    // ---- EWS：假 NTLM 传输 + 合成 SOAP 响应（凭据均为假值 u/p） ----
+    const EWS_FOLDERS: &[u8] = include_bytes!("../tests/fixtures/ews_folders.xml");
+    const EWS_FAULT: &[u8] = include_bytes!("../tests/fixtures/ews_fault.xml");
+
+    /// 每次 call_with 恰好两腿：奇数腿回 NTLM 挑战，偶数腿按 soap 内容分发。
+    /// seen 记录最终腿的 soap 正文，供断言 SyncState/FolderId/ChangeKey。
+    fn ews_fake_transport(
+        respond: impl Fn(&str) -> std::result::Result<(u16, Vec<u8>), String> + 'static,
+        seen: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+    ) -> impl Fn(
+        &str,
+        &str,
+        Option<&str>,
+    ) -> std::result::Result<(u16, Vec<(String, String)>, Vec<u8>), String> {
+        let leg = std::rc::Rc::new(std::cell::Cell::new(0u32));
+        move |_url, soap, auth| {
+            leg.set(leg.get() + 1);
+            if leg.get() % 2 == 1 {
+                assert!(auth.unwrap().starts_with("NTLM "));
+                return Ok((
+                    401,
+                    vec![(
+                        "WWW-Authenticate".into(),
+                        format!(
+                            "NTLM {}",
+                            base64::engine::general_purpose::STANDARD
+                                .encode(crate::ews::scripted_type2_bytes())
+                        ),
+                    )],
+                    Vec::new(),
+                ));
+            }
+            seen.borrow_mut().push(soap.to_string());
+            let (status, body) = respond(soap)?;
+            Ok((status, vec![], body))
+        }
+    }
+    fn ews_envelope(body: &str) -> String {
+        format!(
+            r#"<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>{body}</s:Body></s:Envelope>"#
+        )
+    }
+    fn ews_item_xml(item_id: &str, change_key: &str, raw: &[u8]) -> String {
+        ews_envelope(&format!(
+            r#"<m:GetItemResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages" xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types"><m:ResponseMessages><m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Message><t:ItemId Id="{item_id}" ChangeKey="{change_key}"/><t:MimeContent>{}</t:MimeContent></t:Message></m:Items></m:GetItemResponseMessage></m:ResponseMessages></m:GetItemResponse>"#,
+            base64::engine::general_purpose::STANDARD.encode(raw)
+        ))
+    }
+    fn ews_sync_page_xml(changes: &str, state: &str, more: bool) -> String {
+        ews_envelope(&format!(
+            r#"<m:SyncFolderItemsResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages" xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types"><m:ResponseMessages><m:SyncFolderItemsResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:SyncState>{state}</m:SyncState><m:MoreChangesAvailable>{more}</m:MoreChangesAvailable><m:Changes>{changes}</m:Changes></m:SyncFolderItemsResponseMessage></m:ResponseMessages></m:SyncFolderItemsResponse>"#
+        ))
+    }
+    fn ews_update_xml(item_id: &str, change_key: &str) -> String {
+        ews_envelope(&format!(
+            r#"<m:UpdateItemResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages" xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types"><m:ResponseMessages><m:UpdateItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Message><t:ItemId Id="{item_id}" ChangeKey="{change_key}"/></t:Message></m:Items></m:UpdateItemResponseMessage></m:ResponseMessages></m:UpdateItemResponse>"#
+        ))
+    }
+    fn ews_fault_xml(code: &str, msg: &str) -> String {
+        ews_envelope(&format!(
+            r#"<s:Fault><faultcode>a:{code}</faultcode><faultstring>fault</faultstring><detail><m:ResponseCode xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages">{code}</m:ResponseCode><m:MessageText xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages">{msg}</m:MessageText></detail></s:Fault>"#
+        ))
+    }
+    fn ews_flag_seed() -> (
+        tempfile::TempDir,
+        Store,
+        Account,
+        crate::operations::Operation,
+    ) {
+        let temp = tempfile::tempdir().unwrap();
+        let s = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        s.save_account(&a).unwrap();
+        s.ingest(&a, "INBOX", "ews:ITEM_A", &crate::tests::raw(), false)
+            .unwrap();
+        let mail_id = s
+            .source_mail_id(&a.id, "INBOX", "ews:ITEM_A")
+            .unwrap()
+            .unwrap();
+        s.ews_upsert_item(&a.id, "INBOX", "ITEM_A", "CK1", &mail_id)
+            .unwrap();
+        s.change_mail(&mail_id, "read", "true").unwrap();
+        let op = s.due_operations(&a.id).unwrap().remove(0);
+        assert!(s.claim_operation(&op).unwrap());
+        (temp, s, a, op)
+    }
+    #[test]
+    fn ews_sync_ingests_and_advances_state() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        // 预置 ITEM_B：第二页 Delete 后来源应停用，但本地存档保留。
+        let raw_b = String::from_utf8(crate::tests::raw())
+            .unwrap()
+            .replace("Project invoice", "Old message B");
+        store
+            .ingest(&a, "INBOX", "ews:ITEM_B", raw_b.as_bytes(), false)
+            .unwrap();
+        let mail_b = store
+            .source_mail_id(&a.id, "INBOX", "ews:ITEM_B")
+            .unwrap()
+            .unwrap();
+        store
+            .ews_upsert_item(&a.id, "INBOX", "ITEM_B", "CKB", &mail_b)
+            .unwrap();
+        let item_xml = ews_item_xml("ITEM_A", "CK2", &crate::tests::raw());
+        let page1 = ews_sync_page_xml(
+            r#"<t:Create><t:ItemId Id="ITEM_A" ChangeKey="ck1"/></t:Create>"#,
+            "S1",
+            true,
+        );
+        let page2 = ews_sync_page_xml(
+            r#"<t:Update><t:ItemId Id="ITEM_A" ChangeKey="CK2"/></t:Update><t:Delete><t:ItemId Id="ITEM_B"/></t:Delete>"#,
+            "S2",
+            false,
+        );
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            move |soap| {
+                if soap.contains("FindFolder") {
+                    Ok((200, EWS_FOLDERS.to_vec()))
+                } else if soap.contains("SyncFolderItems") {
+                    let page = if soap.contains("<m:SyncState>") {
+                        &page2
+                    } else {
+                        &page1
+                    };
+                    Ok((200, page.as_bytes().to_vec()))
+                } else if soap.contains("GetItem") {
+                    Ok((200, item_xml.as_bytes().to_vec()))
+                } else {
+                    panic!("未预期的 SOAP 请求")
+                }
+            },
+            seen.clone(),
+        );
+        let n = sync_ews_with_transport(&store, &a, "p", "INBOX", &t, || {}).unwrap();
+        assert_eq!(n, 1);
+        assert!(store.has_source(&a.id, "INBOX", "ews:ITEM_A").unwrap());
+        assert_eq!(store.ews_state(&a.id, "INBOX").unwrap().unwrap(), "S2");
+        assert_eq!(
+            store
+                .ews_change_key(&a.id, "INBOX", "ITEM_A")
+                .unwrap()
+                .unwrap(),
+            "CK2"
+        );
+        let active_b: i64 = store
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT active FROM sources WHERE account_id=?1 AND folder='INBOX' AND remote_id='ews:ITEM_B'",
+                [&a.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(active_b, 0);
+        assert!(store
+            .ews_change_key(&a.id, "INBOX", "ITEM_B")
+            .unwrap()
+            .is_none());
+        assert!(store.mail(&mail_b).is_ok());
+        // 第一页用 FindFolder 解析出的收件箱 FolderId；第二页携带第一页的 SyncState。
+        let bodies = seen.borrow();
+        let syncs: Vec<_> = bodies
+            .iter()
+            .filter(|s| s.contains("SyncFolderItems"))
+            .collect();
+        assert_eq!(syncs.len(), 2);
+        assert!(syncs[0].contains("AA-folder-1"));
+        assert!(!syncs[0].contains("SyncState"));
+        assert!(syncs[1].contains("<m:SyncState>S1</m:SyncState>"));
+    }
+    #[test]
+    fn ews_sync_parameterized_folder_resolves_display_name() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let page = ews_sync_page_xml("", "SENT1", false);
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            move |soap| {
+                if soap.contains("FindFolder") {
+                    Ok((200, EWS_FOLDERS.to_vec()))
+                } else {
+                    Ok((200, page.as_bytes().to_vec()))
+                }
+            },
+            seen.clone(),
+        );
+        let n = sync_ews_with_transport(&store, &a, "p", "Sent", &t, || {}).unwrap();
+        assert_eq!(n, 0);
+        assert_eq!(store.ews_state(&a.id, "Sent").unwrap().unwrap(), "SENT1");
+        assert!(seen.borrow().iter().any(|s| s.contains("AA-folder-2")));
+    }
+    #[test]
+    fn ews_sync_rejects_userinfo_url_before_any_request() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let mut bad = a.clone();
+        bad.ews_url = "https://user:dummy@mail.example.com/EWS/Exchange.asmx".into();
+        let calls = std::rc::Rc::new(std::cell::Cell::new(0u32));
+        let count = calls.clone();
+        let t = move |_: &str,
+                      _: &str,
+                      _: Option<&str>|
+              -> std::result::Result<(u16, Vec<(String, String)>, Vec<u8>), String> {
+            count.set(count.get() + 1);
+            panic!("userinfo URL 不得发起任何网络请求")
+        };
+        let err = sync_ews_with_transport(&store, &bad, "p", "INBOX", &t, || {}).unwrap_err();
+        assert!(err.contains("account.editor.ewsUrlInvalid"), "err={err}");
+        let err = ews_folders_with_transport(&store, &bad, "p", &t)
+            .err()
+            .unwrap();
+        assert!(err.contains("account.editor.ewsUrlInvalid"), "err={err}");
+        assert_eq!(calls.get(), 0);
+    }
+    #[test]
+    fn ews_folder_descriptors_map_roles_and_cache() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let rows = crate::ews::parse_folders(EWS_FOLDERS).unwrap();
+        let descriptors = ews_folder_descriptors(&rows);
+        assert_eq!(descriptors[0].name, "INBOX");
+        assert_eq!(descriptors[0].roles, vec![FolderRole::Inbox]);
+        assert_eq!(descriptors[1].name, "Sent");
+        assert_eq!(descriptors[1].roles, vec![FolderRole::Sent]);
+        let custom = crate::ews::FolderRow {
+            id: "AA-custom".into(),
+            display: "项目资料".into(),
+            class: "IPF.Note".into(),
+            parent: "root".into(),
+        };
+        let custom_ds = ews_folder_descriptors(&[custom]);
+        assert!(custom_ds[0].roles.is_empty());
+        assert_eq!(custom_ds[0].name, "项目资料");
+        let folders: Vec<_> = descriptors
+            .iter()
+            .map(|d| crate::remote::listed_folder(&a.id, d))
+            .collect();
+        store.save_remote_folders(&a.id, &folders).unwrap();
+        let cached = store.remote_folders(Some(&a.id)).unwrap();
+        let inbox = cached.iter().find(|f| f.name == "INBOX").unwrap();
+        assert_eq!(inbox.display_name, "收件箱");
+        let sent = cached.iter().find(|f| f.name == "Sent").unwrap();
+        assert_eq!(sent.display_name, "已发送");
+    }
+    #[test]
+    fn ews_sync_fault_records_folder_health() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                if soap.contains("FindFolder") {
+                    Ok((200, EWS_FOLDERS.to_vec()))
+                } else {
+                    Ok((500, EWS_FAULT.to_vec()))
+                }
+            },
+            seen,
+        );
+        let err = sync_ews_with_transport(&store, &a, "p", "INBOX", &t, || {}).unwrap_err();
+        assert!(err.contains("account.editor.ewsAuthFailed"), "err={err}");
+        assert!(store
+            .folder_isolated_reason(&a.id, "INBOX")
+            .unwrap()
+            .is_some());
+        let logged: bool = store
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM logs WHERE message LIKE '%EWS 同步失败%')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(logged);
+    }
+    #[test]
+    fn ews_read_writeback_updates_change_key() {
+        let (_temp, s, a, op) = ews_flag_seed();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                assert!(soap.contains("UpdateItem"));
+                assert!(soap.contains(r#"ChangeKey="CK1""#));
+                assert!(soap.contains("<t:IsRead>true</t:IsRead>"));
+                assert!(soap.contains(r#"ConflictResolution="AlwaysOverwrite""#));
+                Ok((200, ews_update_xml("ITEM_A", "CK2").into_bytes()))
+            },
+            seen,
+        );
+        apply_ews_read_with_transport(&s, &a, "p", &op, &t)
+            .ok()
+            .unwrap();
+        assert_eq!(
+            s.ews_change_key(&a.id, "INBOX", "ITEM_A").unwrap().unwrap(),
+            "CK2"
+        );
+        s.finish_operation(&op, Ok(())).unwrap();
+        assert_eq!(s.server_operations().unwrap().completed, 1);
+    }
+    #[test]
+    fn ews_read_writeback_conflict_refreshes_once() {
+        let (_temp, s, a, op) = ews_flag_seed();
+        let updates = std::rc::Rc::new(std::cell::Cell::new(0u32));
+        let count = updates.clone();
+        let item_xml = ews_item_xml("ITEM_A", "CKFRESH", &crate::tests::raw());
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            move |soap| {
+                if soap.contains("GetItem") {
+                    Ok((200, item_xml.as_bytes().to_vec()))
+                } else {
+                    count.set(count.get() + 1);
+                    if count.get() == 1 {
+                        Ok((
+                            500,
+                            ews_fault_xml(
+                                "ErrorChangeKeyRequiredForAllUpdates",
+                                "The change key is invalid.",
+                            )
+                            .into_bytes(),
+                        ))
+                    } else {
+                        Ok((200, ews_update_xml("ITEM_A", "CK3").into_bytes()))
+                    }
+                }
+            },
+            seen.clone(),
+        );
+        apply_ews_read_with_transport(&s, &a, "p", &op, &t)
+            .ok()
+            .unwrap();
+        assert_eq!(updates.get(), 2);
+        let bodies = seen.borrow();
+        assert_eq!(bodies.iter().filter(|b| b.contains("GetItem")).count(), 1);
+        let second_update = bodies
+            .iter()
+            .filter(|b| b.contains("UpdateItem"))
+            .nth(1)
+            .unwrap();
+        assert!(second_update.contains(r#"ChangeKey="CKFRESH""#));
+        assert_eq!(
+            s.ews_change_key(&a.id, "INBOX", "ITEM_A").unwrap().unwrap(),
+            "CK3"
+        );
+    }
+    #[test]
+    fn ews_read_writeback_permanent_failure_blocks() {
+        let (_temp, s, a, op) = ews_flag_seed();
+        let updates = std::rc::Rc::new(std::cell::Cell::new(0u32));
+        let count = updates.clone();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            move |_| {
+                count.set(count.get() + 1);
+                Ok((500, EWS_FAULT.to_vec()))
+            },
+            seen,
+        );
+        let outcome = apply_ews_read_with_transport(&s, &a, "p", &op, &t);
+        let failure = match outcome {
+            Err(crate::operations::Failure::Blocked(e)) => e,
+            _ => panic!("永久拒绝必须落入不可重试分类"),
+        };
+        assert!(failure.contains("account.editor.ewsAuthFailed"));
+        assert_eq!(updates.get(), 1, "非冲突故障不得刷新重试");
+        assert!(s.folder_isolated_reason(&a.id, "INBOX").unwrap().is_some());
+        s.finish_operation(&op, Err(crate::operations::Failure::Blocked(failure)))
+            .unwrap();
+        let snapshot = s.server_operations().unwrap();
+        assert_eq!(snapshot.blocked, 1);
+        assert_eq!(snapshot.pending, 0);
+        assert_eq!(
+            crate::archive::read_raw(&s.root, &s.mail(&op.mail_id).unwrap().hash).unwrap(),
+            crate::tests::raw()
+        );
+    }
+    #[test]
+    fn ews_writeback_rejects_non_read_action() {
+        let (_temp, s, a, mut op) = ews_flag_seed();
+        op.action = "star".into();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(|_| panic!("星标不得发起 EWS 请求"), seen);
+        assert!(matches!(
+            apply_ews_read_with_transport(&s, &a, "p", &op, &t),
+            Err(crate::operations::Failure::Blocked(_))
+        ));
+    }
+    #[test]
+    fn ews_sync_transport_failure_keeps_folder_trusted() {
+        let (_temp, s, a, op) = ews_flag_seed();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                if soap.contains("FindFolder") {
+                    Ok((200, EWS_FOLDERS.to_vec()))
+                } else {
+                    Err("EWS 请求失败：connection refused".into())
+                }
+            },
+            seen,
+        );
+        let err = sync_ews_with_transport(&s, &a, "p", "INBOX", &t, || {}).unwrap_err();
+        assert!(err.contains("EWS 请求失败"), "err={err}");
+        // 传输类失败不判来源无效：folder_health 无记录，trusted_sources 仍含该来源。
+        assert!(s.folder_isolated_reason(&a.id, "INBOX").unwrap().is_none());
+        let trusted: i64 = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT COUNT(*) FROM trusted_sources WHERE account_id=?1 AND folder='INBOX' AND remote_id='ews:ITEM_A' AND active=1",
+                [&a.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(trusted, 1);
+        // 在途回写意图不被改成 isolated，恢复后仍可完成。
+        let status: String = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT status FROM server_operations WHERE id=?1",
+                [&op.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(status, "running");
+        let logged: bool = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM logs WHERE message LIKE '%EWS 同步失败%')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(logged);
+    }
+    #[test]
+    fn ews_sync_server_busy_keeps_folder_trusted() {
+        let (_temp, s, a, op) = ews_flag_seed();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                if soap.contains("FindFolder") {
+                    Ok((200, EWS_FOLDERS.to_vec()))
+                } else {
+                    Ok((
+                        500,
+                        ews_fault_xml("ErrorServerBusy", "The server is busy.").into_bytes(),
+                    ))
+                }
+            },
+            seen,
+        );
+        let err = sync_ews_with_transport(&s, &a, "p", "INBOX", &t, || {}).unwrap_err();
+        assert!(err.contains("ErrorServerBusy"), "err={err}");
+        // Exchange 限流是瞬时故障：与传输类同一原则，不隔离目录、不登记 folder_health。
+        assert!(s.folder_isolated_reason(&a.id, "INBOX").unwrap().is_none());
+        let trusted: i64 = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT COUNT(*) FROM trusted_sources WHERE account_id=?1 AND folder='INBOX' AND remote_id='ews:ITEM_A' AND active=1",
+                [&a.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(trusted, 1);
+        // 在途回写意图不被改成 isolated，退避后仍可完成。
+        let status: String = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT status FROM server_operations WHERE id=?1",
+                [&op.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(status, "running");
+        let logged: bool = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM logs WHERE message LIKE '%EWS 同步失败%')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(logged);
+    }
+    #[test]
+    fn ews_sync_item_not_found_tombstones_and_continues() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        // 预置 ITEM_GONE：GetItem 命中 ErrorItemNotFound 时应走删除墓碑路径。
+        let raw_gone = String::from_utf8(crate::tests::raw())
+            .unwrap()
+            .replace("Project invoice", "Gone message");
+        store
+            .ingest(&a, "INBOX", "ews:ITEM_GONE", raw_gone.as_bytes(), false)
+            .unwrap();
+        let mail_gone = store
+            .source_mail_id(&a.id, "INBOX", "ews:ITEM_GONE")
+            .unwrap()
+            .unwrap();
+        store
+            .ews_upsert_item(&a.id, "INBOX", "ITEM_GONE", "CKG", &mail_gone)
+            .unwrap();
+        let item_xml = ews_item_xml("ITEM_A", "CK1", &crate::tests::raw());
+        // 同一页三条 Create：ITEM_GONE（有本地记录）、ITEM_A（正常）、
+        // ITEM_MISSING（无本地记录，同样命中 ErrorItemNotFound，应跳过不报错）。
+        let page = ews_sync_page_xml(
+            r#"<t:Create><t:ItemId Id="ITEM_GONE" ChangeKey="CKG2"/></t:Create><t:Create><t:ItemId Id="ITEM_A" ChangeKey="CK1"/></t:Create><t:Create><t:ItemId Id="ITEM_MISSING" ChangeKey="CKM"/></t:Create>"#,
+            "S1",
+            false,
+        );
+        // ITEM_MISSING 用另一种真实形态：HTTP 200 + ResponseClass=Error。
+        let not_found_200 = ews_envelope(
+            r#"<m:GetItemResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages"><m:ResponseMessages><m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:MessageText>The specified object was not found in the store.</m:MessageText></m:GetItemResponseMessage></m:ResponseMessages></m:GetItemResponse>"#,
+        );
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            move |soap| {
+                if soap.contains("FindFolder") {
+                    Ok((200, EWS_FOLDERS.to_vec()))
+                } else if soap.contains("SyncFolderItems") {
+                    Ok((200, page.as_bytes().to_vec()))
+                } else if soap.contains("ITEM_GONE") {
+                    Ok((
+                        500,
+                        ews_fault_xml(
+                            "ErrorItemNotFound",
+                            "The specified object was not found in the store.",
+                        )
+                        .into_bytes(),
+                    ))
+                } else if soap.contains("ITEM_MISSING") {
+                    Ok((200, not_found_200.as_bytes().to_vec()))
+                } else if soap.contains("GetItem") {
+                    Ok((200, item_xml.as_bytes().to_vec()))
+                } else {
+                    panic!("未预期的 SOAP 请求")
+                }
+            },
+            seen,
+        );
+        let n = sync_ews_with_transport(&store, &a, "p", "INBOX", &t, || {}).unwrap();
+        assert_eq!(n, 1, "其余邮件必须正常入库");
+        assert!(store.has_source(&a.id, "INBOX", "ews:ITEM_A").unwrap());
+        assert_eq!(store.ews_state(&a.id, "INBOX").unwrap().unwrap(), "S1");
+        // 单封邮件消失不是文件夹级拒绝：不隔离、不登记 folder_health。
+        assert!(store
+            .folder_isolated_reason(&a.id, "INBOX")
+            .unwrap()
+            .is_none());
+        // ITEM_GONE 与 Delete 事件同一路径：来源停用、change_key 失效、存档保留。
+        let active_gone: i64 = store
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT active FROM sources WHERE account_id=?1 AND folder='INBOX' AND remote_id='ews:ITEM_GONE'",
+                [&a.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(active_gone, 0);
+        assert!(store
+            .ews_change_key(&a.id, "INBOX", "ITEM_GONE")
+            .unwrap()
+            .is_none());
+        assert!(store.mail(&mail_gone).is_ok());
+        // 无本地记录的消失邮件只是跳过，不产生来源。
+        assert!(!store
+            .has_source(&a.id, "INBOX", "ews:ITEM_MISSING")
+            .unwrap());
+        // 本页按成功完成：没有同步失败日志，SyncState 已推进不会重放。
+        let logged: bool = store
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM logs WHERE message LIKE '%EWS 同步失败%')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(!logged);
+    }
+    #[test]
+    fn ews_read_writeback_refresh_item_not_found_blocks_only_operation() {
+        let (_temp, s, a, op) = ews_flag_seed();
+        let updates = std::rc::Rc::new(std::cell::Cell::new(0u32));
+        let count = updates.clone();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            move |soap| {
+                if soap.contains("GetItem") {
+                    Ok((
+                        500,
+                        ews_fault_xml(
+                            "ErrorItemNotFound",
+                            "The specified object was not found in the store.",
+                        )
+                        .into_bytes(),
+                    ))
+                } else {
+                    count.set(count.get() + 1);
+                    Ok((
+                        500,
+                        ews_fault_xml(
+                            "ErrorChangeKeyRequiredForAllUpdates",
+                            "The change key is invalid.",
+                        )
+                        .into_bytes(),
+                    ))
+                }
+            },
+            seen,
+        );
+        let failure = match apply_ews_read_with_transport(&s, &a, "p", &op, &t) {
+            Err(crate::operations::Failure::Blocked(e)) => e,
+            Err(crate::operations::Failure::Retry(e)) => {
+                panic!("已删除邮件不得落自动重试：{e}")
+            }
+            Ok(()) => panic!("已删除邮件不得判成功"),
+        };
+        assert!(failure.contains("已被服务器删除"), "err={failure}");
+        assert_eq!(updates.get(), 1, "刷新命中已删除后不得再次 UpdateItem");
+        // 只阻断这一条操作：不登记 folder_health、不隔离目录，来源保持可信。
+        assert!(s.folder_isolated_reason(&a.id, "INBOX").unwrap().is_none());
+        let trusted: i64 = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT COUNT(*) FROM trusted_sources WHERE account_id=?1 AND folder='INBOX' AND remote_id='ews:ITEM_A' AND active=1",
+                [&a.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(trusted, 1);
+        s.finish_operation(&op, Err(crate::operations::Failure::Blocked(failure)))
+            .unwrap();
+        let snapshot = s.server_operations().unwrap();
+        assert_eq!(snapshot.blocked, 1);
+        assert_eq!(snapshot.pending, 0);
+    }
+    #[test]
+    fn ews_read_writeback_server_busy_retries() {
+        let (_temp, s, a, op) = ews_flag_seed();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |_| {
+                Ok((
+                    500,
+                    ews_fault_xml("ErrorServerBusy", "The server is busy.").into_bytes(),
+                ))
+            },
+            seen,
+        );
+        let failure = match apply_ews_read_with_transport(&s, &a, "p", &op, &t) {
+            Err(crate::operations::Failure::Retry(e)) => e,
+            Err(crate::operations::Failure::Blocked(e)) => {
+                panic!("Exchange 限流（ErrorServerBusy）是瞬时故障，不得落 blocked：{e}")
+            }
+            Ok(()) => panic!("限流响应不得判成功"),
+        };
+        assert!(failure.contains("ErrorServerBusy"), "err={failure}");
+        // 瞬时故障不登记 folder_health，也不落 blocked。
+        assert!(s.folder_isolated_reason(&a.id, "INBOX").unwrap().is_none());
+        s.finish_operation(&op, Err(crate::operations::Failure::Retry(failure)))
+            .unwrap();
+        let snapshot = s.server_operations().unwrap();
+        assert_eq!(snapshot.blocked, 0);
+        assert_eq!(snapshot.pending, 1);
+    }
+
+    // ---- EWS 发信：CreateItem SendAndSaveCopy + 连接测试（凭据均为假值 u/p） ----
+    fn ews_create_ok_xml() -> String {
+        ews_envelope(
+            r#"<m:CreateItemResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages" xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types"><m:ResponseMessages><m:CreateItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Message><t:ItemId Id="SENT1" ChangeKey="CKS"/></t:Message></m:Items></m:CreateItemResponseMessage></m:ResponseMessages></m:CreateItemResponse>"#,
+        )
+    }
+    fn ews_send_client(a: &Account) -> crate::ews::EwsClient {
+        crate::ews::EwsClient {
+            url: a.ews_url.clone(),
+            user: a.username.clone(),
+            password: "p".into(),
+            proxy: None,
+        }
+    }
+    fn ews_mime_b64(soap: &str) -> Vec<u8> {
+        let start = soap.find("<t:MimeContent>").unwrap() + "<t:MimeContent>".len();
+        let end = soap.find("</t:MimeContent>").unwrap();
+        base64::engine::general_purpose::STANDARD
+            .decode(&soap[start..end])
+            .unwrap()
+    }
+    fn ews_sent_ingest_count(store: &Store, id: &str) -> i64 {
+        store
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM sources WHERE folder='Sent' AND remote_id=?1)
+                    + (SELECT COUNT(*) FROM messages)
+                    + (SELECT COUNT(*) FROM sent_uploads)",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap()
+    }
+    #[test]
+    fn ews_send_uses_create_item_and_skips_local_sent_ingest() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let draft = crate::tests::draft();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                assert!(soap.contains("CreateItem"));
+                Ok((200, ews_create_ok_xml().into_bytes()))
+            },
+            seen.clone(),
+        );
+        let result = send_with(
+            &store,
+            &draft,
+            |_| Ok(ews_send_client(&a)),
+            |client, message| ews_deliver_with_transport(&client, &message.formatted(), &t),
+        )
+        .unwrap();
+        assert_eq!(
+            result,
+            crate::interface_language::text("zh-CN", "notification.send.ewsSubmitted")
+        );
+        assert_ne!(result, "notification.send.ewsSubmitted", "key 必须已解析");
+        // deliver 收到的 MimeContent base64 解码后与 outbox 原件逐字节一致。
+        let raw: Vec<u8> = store
+            .db()
+            .unwrap()
+            .query_row("SELECT raw FROM outbox WHERE id=?1", [&draft.id], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        let bodies = seen.borrow();
+        assert_eq!(bodies.len(), 1);
+        assert!(bodies[0].contains(r#"MessageDisposition="SendAndSaveCopy""#));
+        assert_eq!(ews_mime_b64(&bodies[0]), raw);
+        assert_eq!(store.outbox().unwrap()[0].status, "sent");
+        assert!(store.drafts().unwrap().is_empty());
+        // 服务器已保存已发送副本：不做本地 Sent ingest，也不安排 sent_uploads。
+        assert_eq!(ews_sent_ingest_count(&store, &draft.id), 0);
+        // 既有重复保护仍然生效：同一草稿不得再次提交。
+        assert!(send_with(
+            &store,
+            &draft,
+            |_| Ok(()),
+            |(): (), _| panic!("不得自动重发"),
+        )
+        .is_err());
+        assert_eq!(bodies.len(), 1);
+    }
+    #[test]
+    fn ews_send_fault_maps_to_failed_not_retry() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let draft = crate::tests::draft();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(|_| Ok((500, EWS_FAULT.to_vec())), seen.clone());
+        let err = send_with(
+            &store,
+            &draft,
+            |_| Ok(ews_send_client(&a)),
+            |client, message| ews_deliver_with_transport(&client, &message.formatted(), &t),
+        )
+        .unwrap_err();
+        assert!(err.contains("account.editor.ewsAuthFailed"), "err={err}");
+        let row = &store.outbox().unwrap()[0];
+        assert_eq!(row.status, "failed", "服务器明确拒绝＝既有 failed 分类");
+        assert!(row.error.contains("account.editor.ewsAuthFailed"));
+        assert_eq!(store.drafts().unwrap()[0].id, draft.id);
+        assert_eq!(ews_sent_ingest_count(&store, &draft.id), 0);
+        assert!(send_with(
+            &store,
+            &draft,
+            |_| Ok(()),
+            |(): (), _| panic!("不得自动重发"),
+        )
+        .is_err());
+        assert_eq!(seen.borrow().len(), 1);
+    }
+    #[test]
+    fn ews_send_transport_failure_is_uncertain_and_never_resends() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let draft = crate::tests::draft();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |_| Err("EWS 请求失败：connection reset after POST".into()),
+            seen.clone(),
+        );
+        let err = send_with(
+            &store,
+            &draft,
+            |_| Ok(ews_send_client(&a)),
+            |client, message| ews_deliver_with_transport(&client, &message.formatted(), &t),
+        )
+        .unwrap_err();
+        assert!(err.contains("EWS 请求失败"), "err={err}");
+        // POST 可能已送达：结果不明沿用既有 uncertain 分类，绝不自动重发。
+        assert_eq!(store.outbox().unwrap()[0].status, "uncertain");
+        assert_eq!(store.drafts().unwrap()[0].id, draft.id);
+        assert!(send_with(
+            &store,
+            &draft,
+            |_| Ok(()),
+            |(): (), _| panic!("结果不明不得自动重发"),
+        )
+        .is_err());
+        assert_eq!(seen.borrow().len(), 1);
+    }
+    #[test]
+    fn ews_send_failure_classification_follows_smtp_semantics() {
+        // 服务器明确裁决（认证/故障/异常状态码）＝结果已知 → failed。
+        for e in [
+            "EWS 认证失败：用户名或密码错误，或账户不允许 NTLM",
+            "account.editor.ewsFault: ErrorAccessDenied Access is denied.",
+            "EWS 响应异常（HTTP 503）",
+        ] {
+            assert_eq!(ews_send_failure(e.into()).0, "failed", "e={e}");
+        }
+        // 传输类错误可能发生在 POST 之后 → 结果不明 uncertain。
+        assert_eq!(
+            ews_send_failure("EWS 请求失败：timeout".into()).0,
+            "uncertain"
+        );
+        // 响应体读取失败发生在 POST 已送达、响应头已返回之后 → 同样结果不明。
+        assert_eq!(
+            ews_send_failure("EWS 响应读取失败：connection closed mid-body".into()).0,
+            "uncertain"
+        );
+    }
+    #[test]
+    fn ews_send_pgp_sign_delivers_protected_mime() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        crate::openpgp::generate_key(&store, &a.id, "Test", &a.email, "ed25519", None, None)
+            .unwrap();
+        let mut draft = crate::tests::draft();
+        draft.pgp_sign = true;
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                assert!(soap.contains("CreateItem"));
+                Ok((200, ews_create_ok_xml().into_bytes()))
+            },
+            seen.clone(),
+        );
+        let result = ews_send_protected_with(
+            &store,
+            &draft,
+            |_| Ok(ews_send_client(&a)),
+            |client, raw| ews_deliver_with_transport(&client, raw, &t),
+        )
+        .unwrap();
+        assert_eq!(
+            result,
+            crate::interface_language::text("zh-CN", "notification.send.ewsSubmitted")
+        );
+        let bodies = seen.borrow();
+        assert_eq!(bodies.len(), 1);
+        assert!(bodies[0].contains(r#"MessageDisposition="SendAndSaveCopy""#));
+        let delivered = ews_mime_b64(&bodies[0]);
+        // 投递的必须是保护后的原件，而不是明文 formatted()。
+        let plaintext = build_prepared_message(&store, &a, &draft)
+            .unwrap()
+            .formatted();
+        assert_ne!(delivered, plaintext, "EWS+PGP 不得投递明文");
+        let text = String::from_utf8_lossy(&delivered);
+        assert!(text.contains("multipart/signed"), "RFC 3156 签名结构");
+        assert!(text.contains("application/pgp-signature"));
+        assert!(text.contains("-----BEGIN PGP SIGNATURE-----"));
+        // outbox 冻结的原件与投递字节一致（与定时路径同一保护原件语义）。
+        let raw: Vec<u8> = store
+            .db()
+            .unwrap()
+            .query_row("SELECT raw FROM outbox WHERE id=?1", [&draft.id], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(raw, delivered);
+        assert_eq!(store.outbox().unwrap()[0].status, "sent");
+        assert!(store.drafts().unwrap().is_empty());
+        assert_eq!(ews_sent_ingest_count(&store, &draft.id), 0);
+    }
+    #[test]
+    fn ews_send_pgp_encrypt_delivers_protected_mime() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        crate::openpgp::generate_key(&store, &a.id, "Test", &a.email, "ed25519", None, None)
+            .unwrap();
+        // 收件人（to/cc/bcc）公钥齐备才允许加密发送。
+        for (id, email) in [
+            ("acc-alex", "alex@example.com"),
+            ("acc-other", "other@example.com"),
+            ("acc-private", "private@example.com"),
+        ] {
+            crate::openpgp::generate_key(&store, id, "", email, "ed25519", None, None).unwrap();
+        }
+        let mut draft = crate::tests::draft();
+        draft.pgp_sign = true;
+        draft.pgp_encrypt = true;
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                assert!(soap.contains("CreateItem"));
+                Ok((200, ews_create_ok_xml().into_bytes()))
+            },
+            seen.clone(),
+        );
+        ews_send_protected_with(
+            &store,
+            &draft,
+            |_| Ok(ews_send_client(&a)),
+            |client, raw| ews_deliver_with_transport(&client, raw, &t),
+        )
+        .unwrap();
+        let bodies = seen.borrow();
+        assert_eq!(bodies.len(), 1);
+        let delivered = ews_mime_b64(&bodies[0]);
+        let plaintext = build_prepared_message(&store, &a, &draft)
+            .unwrap()
+            .formatted();
+        assert_ne!(delivered, plaintext, "EWS+PGP 不得投递明文");
+        let text = String::from_utf8_lossy(&delivered);
+        assert!(text.contains("multipart/encrypted"), "RFC 3156 加密结构");
+        assert!(text.contains("application/pgp-encrypted"));
+        assert!(text.contains("-----BEGIN PGP MESSAGE-----"));
+        assert!(!text.contains("Hello Alex"), "明文正文不得出现在投递原件中");
+        let raw: Vec<u8> = store
+            .db()
+            .unwrap()
+            .query_row("SELECT raw FROM outbox WHERE id=?1", [&draft.id], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(raw, delivered);
+        assert_eq!(store.outbox().unwrap()[0].status, "sent");
+        assert!(store.drafts().unwrap().is_empty());
+        assert_eq!(ews_sent_ingest_count(&store, &draft.id), 0);
+    }
+    #[test]
+    fn ews_send_pgp_protection_failure_never_delivers() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        // 未配置任何 OpenPGP 密钥：保护必然失败。
+        let mut draft = crate::tests::draft();
+        draft.pgp_sign = true;
+        let err = ews_send_protected_with(
+            &store,
+            &draft,
+            |_| Ok(ews_send_client(&a)),
+            |_, _| panic!("保护失败绝不投递任何字节（包括明文）"),
+        )
+        .unwrap_err();
+        assert!(err.contains("OpenPGP"), "err={err}");
+        // 保护失败发生在任何 POST 之前＝确定未发送：不留发送记录，更不得发明文。
+        assert!(store.outbox().unwrap().is_empty());
+    }
+    #[test]
+    fn ews_send_200_without_success_evidence_is_uncertain() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let draft = crate::tests::draft();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        // 200 + HTML 登录页（FBA 表单认证 / 代理拦截）：没有任何 SOAP 成功凭据。
+        let t = ews_fake_transport(
+            |_| Ok((200, b"<html><body>Please sign in</body></html>".to_vec())),
+            seen.clone(),
+        );
+        let err = send_with(
+            &store,
+            &draft,
+            |_| Ok(ews_send_client(&a)),
+            |client, message| ews_deliver_with_transport(&client, &message.formatted(), &t),
+        )
+        .unwrap_err();
+        assert!(err.contains("成功凭据"), "err={err}");
+        // POST 可能已送达：不得标 sent、不得删草稿、不得自动重发。
+        assert_eq!(store.outbox().unwrap()[0].status, "uncertain");
+        assert_eq!(store.drafts().unwrap()[0].id, draft.id);
+        assert_eq!(ews_sent_ingest_count(&store, &draft.id), 0);
+        assert!(send_with(
+            &store,
+            &draft,
+            |_| Ok(()),
+            |(): (), _| panic!("结果不明不得自动重发"),
+        )
+        .is_err());
+        assert_eq!(seen.borrow().len(), 1);
+    }
+    #[test]
+    fn ews_scheduled_send_uses_create_item_and_skips_local_sent() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let d = crate::tests::draft();
+        let raw = build_message(&a, &d).unwrap().formatted();
+        let now = chrono::Utc::now();
+        store
+            .schedule_mail(
+                &d,
+                &raw,
+                &(now + chrono::Duration::minutes(1)).to_rfc3339(),
+                now,
+            )
+            .unwrap();
+        let scheduled = store
+            .claim_scheduled(now + chrono::Duration::minutes(2))
+            .unwrap()
+            .unwrap();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                assert!(soap.contains("CreateItem"));
+                Ok((200, ews_create_ok_xml().into_bytes()))
+            },
+            seen.clone(),
+        );
+        let result = deliver_scheduled(&store, scheduled, |_envelope, raw| {
+            ews_deliver_with_transport(&ews_send_client(&a), raw, &t)
+        })
+        .unwrap();
+        assert_eq!(
+            result,
+            crate::interface_language::text("zh-CN", "notification.send.ewsSubmitted")
+        );
+        let raw: Vec<u8> = store
+            .db()
+            .unwrap()
+            .query_row("SELECT raw FROM outbox WHERE id=?1", [&d.id], |r| r.get(0))
+            .unwrap();
+        let bodies = seen.borrow();
+        assert_eq!(bodies.len(), 1);
+        assert_eq!(ews_mime_b64(&bodies[0]), raw);
+        assert_eq!(store.outbox().unwrap()[0].status, "sent");
+        assert_eq!(ews_sent_ingest_count(&store, &d.id), 0);
+    }
+    #[test]
+    fn ews_test_connection_verifies_endpoint_via_find_folder() {
+        let a = crate::tests::ews_account();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                assert!(soap.contains("FindFolder"));
+                Ok((200, EWS_FOLDERS.to_vec()))
+            },
+            seen.clone(),
+        );
+        ews_test_with_transport(&a, "p", &t).unwrap();
+        assert_eq!(seen.borrow().len(), 1);
+        // 故障响应沿用 call_with 的映射文案。
+        let t = ews_fake_transport(|_| Ok((500, EWS_FAULT.to_vec())), seen.clone());
+        let err = ews_test_with_transport(&a, "p", &t).unwrap_err();
+        assert!(err.contains("account.editor.ewsAuthFailed"), "err={err}");
+        // 非 https 端点：任何请求都不得发起。
+        let mut bad = a.clone();
+        bad.ews_url = "http://mail.example.com/EWS/Exchange.asmx".into();
+        let t = ews_fake_transport(|_| panic!("无效端点不得发起请求"), seen);
+        let err = ews_test_with_transport(&bad, "p", &t).unwrap_err();
+        assert!(err.contains("account.editor.ewsUrlInvalid"), "err={err}");
+    }
 
     fn idle_round(mode: &'static str) -> (Result<WatchOutcome>, usize, Vec<String>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -4654,6 +6365,21 @@ pub fn folder_list(store: &Store, a: &Account) -> Result<Vec<RemoteFolder>> {
             roles: vec![FolderRole::Inbox],
         }]);
     }
+    if a.protocol == "ews" {
+        let secret = auth::credentials(a).map_err(|e| format!("读取或刷新邮箱授权失败：{e}"))?;
+        let rows = ews_folders(store, a, &secret)?;
+        let folders: Vec<RemoteFolder> = ews_folder_descriptors(&rows)
+            .iter()
+            .map(|d| crate::remote::listed_folder(&a.id, d))
+            .collect();
+        if !store.account(&a.id)?.same_connection(a) {
+            return Err("账号连接配置已变化，请重新加载文件夹".into());
+        }
+        store
+            .save_remote_folders(&a.id, &folders)
+            .map_err(|e| format!("保存文件夹目录失败：{e}"))?;
+        return store.remote_folders(Some(&a.id));
+    }
     let secret = auth::credentials(a).map_err(|e| format!("读取或刷新邮箱授权失败：{e}"))?;
     guard_imap(|| {
         let session =
@@ -4999,6 +6725,14 @@ pub fn sync_folder_with_updates(
     folder: &str,
     updated: impl Fn(),
 ) -> Result<u32> {
+    if a.protocol == "ews" {
+        let secret = auth::credentials(a)?;
+        let t = ews_transport()?;
+        return catch_unwind(AssertUnwindSafe(|| {
+            sync_ews_with_transport(store, a, &secret.password, folder, &t, updated)
+        }))
+        .unwrap_or_else(|_| Err("EWS 响应处理异常；已下载的本地存档已保留，请重新收取".into()));
+    }
     if a.protocol != "imap" {
         return sync_with_updates(store, a, updated);
     }
@@ -5849,11 +7583,16 @@ mod diagnostic_tests {
 }
 
 pub(crate) fn apply_server_flag(
+    store: &Store,
     a: &Account,
     op: &crate::operations::Operation,
 ) -> std::result::Result<(), crate::operations::Failure> {
     use crate::operations::Failure;
     let secret = auth::credentials(a).map_err(Failure::Retry)?;
+    if a.protocol == "ews" {
+        let t = ews_transport().map_err(Failure::Retry)?;
+        return apply_ews_read_with_transport(store, a, &secret.password, op, &t);
+    }
     let mut session = imap_session(a, &secret).map_err(Failure::Retry)?;
     let result = apply_flag_session(&mut session, op);
     // Dropping the connection does not expunge. Never issue CLOSE/EXPUNGE.
@@ -8317,6 +10056,7 @@ mod saving_inventory_tests {
             server_retention_days: None,
             last_sync: None,
             error: None,
+            ews_url: String::new(),
         };
         let secret = Secret {
             password: "test-password".into(),

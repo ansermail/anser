@@ -66,6 +66,7 @@ export function AccountDialog({
   const advancedId = useId();
   const provider = providers.find((preset) => preset.id === account?.provider);
   const isICloud = provider?.id === "icloud";
+  const isEws = account?.protocol === "ews";
   useEffect(() => {
     if (!open) return;
     setAccount(editing ? { ...editing } : null);
@@ -91,26 +92,33 @@ export function AccountDialog({
   }
   async function connect() {
     if (!account) return;
-    if (
-      [account.incomingPort, account.smtpPort].some(
-        (port) => !Number.isInteger(port) || port < 1 || port > 65535,
-      )
-    ) {
-      setAdvanced(true);
-      setError(t("account.editor.enterServerPorts"));
-      return;
-    }
-    if (
-      !serverEncryptionMatchesPort(
-        "incoming",
-        account.incomingPort,
-        account.incomingTls,
-      ) ||
-      !serverEncryptionMatchesPort("smtp", account.smtpPort, account.smtpTls)
-    ) {
-      setAdvanced(true);
-      setError(t("account.editor.encryptionMatchServerPort"));
-      return;
+    if (isEws) {
+      if (!/^https:\/\/[^\s/]+(\/\S*)?$/.test(account.ewsUrl.trim())) {
+        setError(t("account.editor.ewsUrlInvalid"));
+        return;
+      }
+    } else {
+      if (
+        [account.incomingPort, account.smtpPort].some(
+          (port) => !Number.isInteger(port) || port < 1 || port > 65535,
+        )
+      ) {
+        setAdvanced(true);
+        setError(t("account.editor.enterServerPorts"));
+        return;
+      }
+      if (
+        !serverEncryptionMatchesPort(
+          "incoming",
+          account.incomingPort,
+          account.incomingTls,
+        ) ||
+        !serverEncryptionMatchesPort("smtp", account.smtpPort, account.smtpTls)
+      ) {
+        setAdvanced(true);
+        setError(t("account.editor.encryptionMatchServerPort"));
+        return;
+      }
     }
     setBusy(true);
     setStage("");
@@ -124,15 +132,20 @@ export function AccountDialog({
           if (active) setStage(value);
         };
       const trimmedEmail = account.email.trim();
+      const trimmedEwsUrl = account.ewsUrl.trim();
+      // Placeholder hosts for generic display/fingerprint code only; EWS
+      // network entry points branch on protocol and never open IMAP/SMTP.
+      const ewsHost = isEws ? new URL(trimmedEwsUrl).host : "";
       const cleanedAccount: Account = {
         ...account,
         email: trimmedEmail,
         username: account.username.trim() || trimmedEmail,
         smtpUsername:
           account.smtpUsername.trim() || (isICloud ? trimmedEmail : ""),
-        incomingHost: account.incomingHost.trim(),
-        smtpHost: account.smtpHost.trim(),
+        incomingHost: isEws ? ewsHost : account.incomingHost.trim(),
+        smtpHost: isEws ? ewsHost : account.smtpHost.trim(),
         name: (account.name || trimmedEmail).trim(),
+        ewsUrl: trimmedEwsUrl,
       };
       const cleanedPassword = password.replace(/[\r\n]/g, "");
       const cleanedSmtpPassword = smtpPassword.replace(/[\r\n]/g, "");
@@ -163,7 +176,9 @@ export function AccountDialog({
         result ||
           (editing
             ? t("account.editor.accountSettingsSaved")
-            : t("account.editor.mailboxConnectedIncomingOutgoing")),
+            : isEws
+              ? t("account.editor.ewsConnected")
+              : t("account.editor.mailboxConnectedIncomingOutgoing")),
       );
     } catch (e) {
       setError(String(e));
@@ -196,6 +211,7 @@ export function AccountDialog({
         "smtpUsername",
         "auth",
         "oauthClientId",
+        "ewsUrl",
       ] as const
     ).some((key) => account[key] !== editing[key]);
   return (
@@ -310,6 +326,32 @@ export function AccountDialog({
                       onChange={(e) => update({ name: e.target.value })}
                     />
                   </div>
+                  {isEws && (
+                    <>
+                      <div className="field">
+                        <Label htmlFor="ews-url">
+                          {t("account.editor.ewsUrl")}
+                        </Label>
+                        <Input
+                          id="ews-url"
+                          required
+                          value={account.ewsUrl}
+                          placeholder={t("account.editor.ewsUrlPlaceholder")}
+                          onChange={(e) => update({ ewsUrl: e.target.value })}
+                        />
+                      </div>
+                      <div className="field">
+                        <Label htmlFor="account-username">
+                          {t("account.editor.incomingUsername")}
+                        </Label>
+                        <Input
+                          id="account-username"
+                          value={account.username}
+                          onChange={(e) => update({ username: e.target.value })}
+                        />
+                      </div>
+                    </>
+                  )}
                   {account.auth === "password" ? (
                     <div className="field">
                       <Label htmlFor="password">
@@ -328,7 +370,7 @@ export function AccountDialog({
                         placeholder={
                           editing
                             ? t("account.editor.leaveBlankKeepCurrent")
-                            : isICloud
+                            : isICloud || isEws
                               ? undefined
                               : t("account.editor.providersRequireEnablingImap")
                         }
@@ -382,21 +424,23 @@ export function AccountDialog({
                       {t("account.editor.authorizeBrowser")}
                     </Label>
                   )}
-                  <Button
-                    variant="ghost"
-                    className="advanced-toggle"
-                    type="button"
-                    aria-expanded={advanced}
-                    aria-controls={advanced ? advancedId : undefined}
-                    onClick={() => setAdvanced(!advanced)}
-                  >
-                    {t("account.editor.serversAdvancedSettings")}
-                    <ChevronDown
-                      size={15}
-                      className={advanced ? "rotate-180" : ""}
-                    />
-                  </Button>
-                  {advanced && (
+                  {!isEws && (
+                    <Button
+                      variant="ghost"
+                      className="advanced-toggle"
+                      type="button"
+                      aria-expanded={advanced}
+                      aria-controls={advanced ? advancedId : undefined}
+                      onClick={() => setAdvanced(!advanced)}
+                    >
+                      {t("account.editor.serversAdvancedSettings")}
+                      <ChevronDown
+                        size={15}
+                        className={advanced ? "rotate-180" : ""}
+                      />
+                    </Button>
+                  )}
+                  {advanced && !isEws && (
                     <div className="advanced-fields" id={advancedId}>
                       <div className="field-row">
                         <div className="field">

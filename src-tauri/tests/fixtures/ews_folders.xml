@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+  <s:Body>
+    <m:FindFolderResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages" xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types">
+      <m:ResponseMessages>
+        <m:FindFolderResponseMessage ResponseClass="Success">
+          <m:ResponseCode>NoError</m:ResponseCode>
+          <m:RootFolder TotalItemsInView="2" IncludesLastItemInRange="true">
+            <t:Folders>
+              <t:Folder>
+                <t:FolderId Id="AA-folder-1" ChangeKey="1"/>
+                <t:ParentFolderId Id="AA-root" ChangeKey="1"/>
+                <t:DisplayName>收件箱</t:DisplayName>
+                <t:FolderClass>IPF.Note</t:FolderClass>
+              </t:Folder>
+              <t:Folder>
+                <t:FolderId Id="AA-folder-2" ChangeKey="1"/>
+                <t:ParentFolderId Id="AA-root" ChangeKey="1"/>
+                <t:DisplayName>Sent</t:DisplayName>
+                <t:FolderClass>IPF.Note</t:FolderClass>
+              </t:Folder>
+            </t:Folders>
+          </m:RootFolder>
+        </m:FindFolderResponseMessage>
+      </m:ResponseMessages>
+    </m:FindFolderResponse>
+  </s:Body>
+</s:Envelope>

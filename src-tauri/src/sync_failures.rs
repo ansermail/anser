@@ -439,6 +439,7 @@ mod tests {
             server_retention_days: None,
             last_sync: None,
             error: Some("文件夹「收件箱」邮件「合同」（UID 42）失败：连接超时".into()),
+            ews_url: String::new(),
         }
     }
 

@@ -482,6 +482,17 @@ pub(super) fn account() -> Account {
         server_retention_days: None,
         last_sync: None,
         error: None,
+        ews_url: String::new(),
+    }
+}
+/// EWS 账号夹具：ews_url 为唯一连接端点，incoming/smtp 字段仅展示占位。
+pub(super) fn ews_account() -> Account {
+    Account {
+        protocol: "ews".into(),
+        ews_url: "https://mail.example.com/EWS/Exchange.asmx".into(),
+        incoming_host: String::new(),
+        smtp_host: String::new(),
+        ..account()
     }
 }
 pub(super) fn raw() -> Vec<u8> {

@@ -3,7 +3,7 @@ export interface Account {
   name: string;
   email: string;
   provider: string;
-  protocol: "imap" | "pop3";
+  protocol: "imap" | "pop3" | "ews";
   incomingHost: string;
   incomingPort: number;
   incomingTls: "tls" | "starttls";
@@ -14,6 +14,7 @@ export interface Account {
   smtpUsername: string;
   auth: "password" | "oauth";
   oauthClientId: string;
+  ewsUrl: string;
   enabled: boolean;
   saveLocally?: boolean;
   serverRetentionDays?: number | null;

@@ -443,6 +443,7 @@ mod tests {
             server_retention_days: None,
             last_sync: None,
             error: None,
+            ews_url: String::new(),
         };
         let store = Store::new(root.to_path_buf()).unwrap();
         store.save_account(&account).unwrap();

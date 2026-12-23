@@ -550,28 +550,26 @@ pub fn folder_roles<'a>(
     roles.push(role);
     roles
 }
-pub fn listed_folder(account: &str, name: &imap::types::Name) -> RemoteFolder {
+/// 协议中立的目录描述：IMAP 调用方负责把 LIST 的 Name（modified-UTF7 线名）
+/// 转换为本结构；EWS 直接以本地规范名（INBOX / DisplayName）构造。
+/// name 必须是可直接用于展示与本地来源记录的名称，不是 IMAP UID 或 EWS FolderId。
+pub struct FolderDescriptor {
+    pub name: String,
+    pub display_name: String,
+    pub roles: Vec<FolderRole>,
+    pub delimiter: Option<String>,
+    pub selectable: bool,
+}
+pub fn listed_folder(account: &str, d: &FolderDescriptor) -> RemoteFolder {
     let mut folder = RemoteFolder {
         account_id: account.into(),
         detected_roles: None,
         sync_error: None,
-        name: name.name().into(),
-        display_name: display_name(name.name()),
-        delimiter: name.delimiter().map(str::to_string),
-        selectable: !name
-            .attributes()
-            .contains(&imap::types::NameAttribute::NoSelect),
-        roles: folder_roles(
-            name.name(),
-            name.delimiter(),
-            name.attributes().iter().filter_map(|a| {
-                if let imap::types::NameAttribute::Custom(value) = a {
-                    Some(value.as_ref())
-                } else {
-                    None
-                }
-            }),
-        ),
+        name: d.name.clone(),
+        display_name: d.display_name.clone(),
+        delimiter: d.delimiter.clone(),
+        selectable: d.selectable,
+        roles: d.roles.clone(),
     };
     normalize_folder(&mut folder);
     folder
@@ -698,6 +696,32 @@ pub fn display_activity(message: &str) -> String {
 #[cfg(test)]
 mod folder_tests {
     use super::*;
+    #[test]
+    fn descriptor_builds_folder_without_imap_types() {
+        let d = FolderDescriptor {
+            name: "INBOX".into(),
+            display_name: "收件箱".into(),
+            roles: vec![FolderRole::Inbox],
+            delimiter: None,
+            selectable: true,
+        };
+        let f = listed_folder("a", &d);
+        assert_eq!(f.account_id, "a");
+        assert_eq!(f.name, "INBOX");
+        assert_eq!(f.display_name, "收件箱");
+        assert!(f.selectable);
+        assert_eq!(f.roles, vec![FolderRole::Inbox]);
+        let custom = FolderDescriptor {
+            name: "项目资料".into(),
+            display_name: "项目资料".into(),
+            roles: vec![],
+            delimiter: None,
+            selectable: true,
+        };
+        let f = listed_folder("a", &custom);
+        assert_eq!(f.display_name, "项目资料");
+        assert!(f.roles.is_empty());
+    }
     #[test]
     fn authoritative_roles_override_names_and_preserve_multiple_uses() {
         assert_eq!(

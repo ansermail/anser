@@ -46,7 +46,7 @@ fn now() -> i64 {
     chrono::Utc::now().timestamp()
 }
 pub fn identity(a: &Account) -> String {
-    serde_json::json!([
+    let mut value = serde_json::json!([
         a.email,
         a.protocol,
         a.incoming_host,
@@ -55,8 +55,16 @@ pub fn identity(a: &Account) -> String {
         a.username,
         a.auth,
         a.oauth_client_id
-    ])
-    .to_string()
+    ]);
+    if a.protocol == "ews" {
+        // EWS 的连接身份包含端点 URL；IMAP/POP3 的身份字节保持逐位不变，
+        // 已入队的旧意图不会因本字段而失效。
+        value
+            .as_array_mut()
+            .expect("identity json array")
+            .push(a.ews_url.clone().into());
+    }
+    value.to_string()
 }
 pub fn remote_identity(remote: &str) -> Option<(Option<u32>, u32, Option<&str>)> {
     let parts: Vec<_> = remote.split(':').collect();
@@ -100,7 +108,8 @@ pub fn enqueue(tx: &Transaction<'_>, mail: &Mail, action: &str, value: bool) -> 
         return Ok(());
     };
     let a: Account = serde_json::from_str(&data).map_err(err)?;
-    if a.protocol != "imap" {
+    // EWS 仅回写已读；星标等其余动作保留在本地，不入服务器队列。
+    if a.protocol != "imap" && !(a.protocol == "ews" && action == "read") {
         return Ok(());
     }
     // Preserve the intent transaction rather than enqueueing a UID that may
@@ -122,7 +131,13 @@ pub fn enqueue(tx: &Transaction<'_>, mail: &Mail, action: &str, value: bool) -> 
         .map_err(err)?;
     for (folder, remote_id) in sources {
         // Locally sent outbox UUIDs and POP3 UIDLs are not IMAP identifiers.
-        if remote_identity(&remote_id).is_none() {
+        // EWS 来源使用 "ews:{ItemId}" 字符串标识（绝非 IMAP UID），仅 ews 账号接受。
+        let acceptable = remote_identity(&remote_id).is_some()
+            || (a.protocol == "ews"
+                && remote_id
+                    .strip_prefix("ews:")
+                    .is_some_and(|id| !id.is_empty()));
+        if !acceptable {
             continue;
         }
         let op = Operation {
@@ -273,7 +288,7 @@ impl Store {
         if !a.enabled {
             return Err(Failure::Retry("账号已暂停，恢复收取后继续同步".into()));
         }
-        if a.protocol != "imap" || identity(&a) != op.identity {
+        if !matches!(a.protocol.as_str(), "imap" | "ews") || identity(&a) != op.identity {
             return Err(blocked("账号连接配置已变化，请重新收取后再操作"));
         }
         if let Some(reason) = self
@@ -316,7 +331,7 @@ pub fn start(store: Store, app: tauri::AppHandle) {
                 if let Ok(accounts) = store.accounts() {
                     for a in accounts
                         .into_iter()
-                        .filter(|a| a.enabled && a.protocol == "imap")
+                        .filter(|a| a.enabled && matches!(a.protocol.as_str(), "imap" | "ews"))
                     {
                         let Ok(mut busy) = active.lock() else {
                             continue;
@@ -354,7 +369,7 @@ pub fn start(store: Store, app: tauri::AppHandle) {
                                 }
                                 let result = store.validate_operation(&op).and_then(|account| {
                                     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                        crate::network::apply_server_flag(&account, &op)
+                                        crate::network::apply_server_flag(&store, &account, &op)
                                     }))
                                     .unwrap_or_else(|_| {
                                         Err(Failure::Retry("服务器状态同步中断，将自动重试".into()))
@@ -572,6 +587,35 @@ mod tests {
             s.validate_operation(&jobs[0]),
             Err(Failure::Blocked(_))
         ));
+    }
+    #[test]
+    fn ews_read_enqueues_star_does_not() {
+        let temp = tempfile::tempdir().unwrap();
+        let s = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        s.save_account(&a).unwrap();
+        s.ingest(&a, "INBOX", "ews:ITEM_A", &raw(), false).unwrap();
+        let id = s.snapshot(&query()).unwrap().messages[0].id.clone();
+        s.change_mail(&id, "star", "true").unwrap();
+        assert!(s.mail(&id).unwrap().starred);
+        assert!(s.due_operations(&a.id).unwrap().is_empty());
+        s.change_mail(&id, "read", "true").unwrap();
+        let ops = s.due_operations(&a.id).unwrap();
+        assert_eq!(ops.len(), 1);
+        assert_eq!(ops[0].action, "read");
+        assert_eq!(ops[0].remote_id, "ews:ITEM_A");
+        assert!(s.validate_operation(&ops[0]).is_ok());
+    }
+    #[test]
+    fn ews_identity_tracks_endpoint_without_touching_imap() {
+        let mut a = crate::tests::ews_account();
+        let before = identity(&a);
+        a.ews_url = "https://other.example.com/EWS/Exchange.asmx".into();
+        assert_ne!(identity(&a), before);
+        let mut imap = account();
+        let legacy = identity(&imap);
+        imap.ews_url = "https://mail.example.com/EWS/Exchange.asmx".into();
+        assert_eq!(identity(&imap), legacy);
     }
     #[test]
     fn accepts_only_unambiguous_imap_identifiers() {

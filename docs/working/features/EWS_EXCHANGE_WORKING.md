@@ -1,0 +1,75 @@
+# Exchange EWS 账户支持工作点（2026-12-18）
+
+- **分支与提交**：`feat/ews-exchange`，BASE `56545c9`（设计文档提交），代码 HEAD `c68950d`。设计文档 [EWS_EXCHANGE_PLAN](../../plans/EWS_EXCHANGE_PLAN.md)（已提交）；执行 plan 与 SDD 台账为本地工作产物，不入 PR。
+- **范围**：8 任务计划——1 NTLMv2 客户端、2 EWS SOAP 客户端、3 账号模型/校验/表单、4 存储/同步/文件夹/已读回写、5 发信/定时/连接测试、6 文档与全量门禁、7 用户授权实机验收、8 PR。Tasks 1–7 已完成（Task 7 实测见下），Task 8 未执行。
+- **目标**：让雁信接入只暴露 EWS 的企业内网 Exchange 邮箱（实测内网 Exchange 2010：IMAP/POP3/SMTP 全灭或明文，EWS over HTTPS + NTLM 是唯一满足「强制证书校验 + 加密」红线的全功能路）。不改动 IMAP/POP3/SMTP 既有行为。
+
+## 各任务落地（commits）
+
+| 任务 | 提交 | 内容 |
+| --- | --- | --- |
+| 1 NTLMv2 | `672f943`、`e4868b7` | 新模块 `src-tauri/src/ntlm.rs`：Type1/Type2/Type3 握手、NTLMv2 response、MIC；MS-NLMP 4.2.4 官方向量单测；修正 MsvAvFlags 为 AV pair id 6（9 是 TargetName，plan 原稿笔误） |
+| 2 SOAP 客户端 | `1cd5929`、`fcf87d7`、`f14dc5c` | 新模块 `src-tauri/src/ews.rs`：FindFolder / SyncFolderItems / GetItem / CreateItem / UpdateItem 与 Fault 解析，可注入传输闭包；`fault()` 对 NoError 返回 None；末腿任意 HTTP 状态回传 `(status, body)` 供故障映射；传输自持 reqwest Client；首腿 200 直接返回，不重复 POST |
+| 3 账号入口 | `7391329` | `models.rs` 新增 `ews_url` 字段与 https 校验分支（拒 userinfo/空白/控制字符）；`types.ts`/`providers.ts` 新增「Exchange（EWS）」预设与占位 host 派生；`account-dialog.tsx` 仅显示名称/地址/EWS URL/用户名/密码；中英 i18n 键同步 |
+| 4 同步与回写 | `d0ae88a`、`1367a09`、`5f5e3dd` | `ews_items`/`ews_sync_state` 两张幂等新表；FindFolder 文件夹树（中性 `FolderDescriptor` 重构）；SyncFolderItems 分页增量 + GetItem MIME ingest 复用存档/索引/规则/FTS；已读 UpdateItem 回写；隔离仅限故障类，ErrorServerBusy（限流）与传输类不隔离目录 |
+| 5 发信 | `7d9254b`、`c68950d` | `send_with`/`deliver_scheduled` 的 CreateItem `SendAndSaveCopy` 分支；连接测试 NTLM + FindFolder 收件箱；PGP 保护原件统一经 CreateItem 投递；正文读取失败归类 uncertain；CreateItem 成功须正面证据 |
+| 6 文档与门禁 | 本提交 | USAGE 邮箱配置节 EWS 段、DEVELOPMENT_STATUS 新检查点、本工作点；全量门禁（证据见下） |
+
+## 关键设计决策
+
+1. **手写 NTLMv2 而非 sspi crate**：sspi 0.24 依赖树含智能卡/Kerberos DNS/ASN.1 全栈，对仅需 NTLM 的邮件客户端过重；只新增 RustCrypto 的 `md4`/`md-5`/`hmac`。正确性双保险：MS-NLMP 官方向量单测 + 对服务器实际接受的 NTLMv2 向量逐字节校准（校准证明该服务器接受的 NTOWFv2 key 域为空串）。生产 Type3 域字段取 Type2 挑战的 NbDomainName（key 与域字段自洽）；带域形态的实网接受性已由 Task 7 实证：服务器接受（末腿 HTTP 200），无需改码。校准向量与抓包含密码派生材料，只存本机临时目录，严禁入 Git。
+2. **可注入传输**：EWS 客户端持有 `Fn` 传输闭包（生产 = reqwest blocking + native-tls 系统信任库；测试 = 固定 SOAP 响应脚本），沿用 `send_with` 注入风格。SOAP POST 不跟随重定向（3xx 视为配置错误）；全局代理覆盖 EWS，代理密码从凭据库取；TLS 始终校验主机名与系统信任链，无跳过选项。
+3. **存储**：`ews_items(account_id, folder, item_id, change_key, mail_id, active)` 与 `ews_sync_state(account_id, folder, state)`，`CREATE TABLE IF NOT EXISTS` 幂等建表，无破坏性迁移。`sources.remote_id` 存 `ews:{ItemId}`（不含 ChangeKey，避免标志更新破坏去重）；ChangeKey 只存 `ews_items`。IMAP 标志回写/移动/APPEND 队列按既有协议守卫自动跳过，不伪造 UID/UIDVALIDITY。
+4. **删除即墓碑**：SyncFolderItems Delete 事件置 `sources.active=0` 并走既有 reconcile/留存收敛；不做任何服务器侧删除，`server_retention_days` 对 ews 不生效。
+5. **已读回写**：`UpdateItem IsRead`（ItemId + 当前 ChangeKey）；ChangeKey 冲突时重取 GetItem 刷新一次再试，仍失败记 folder_health，不静默丢。星标保持本地（与 POP3 现状一致）。
+6. **发信成功须正面证据**：CreateItem `MessageDisposition="SendAndSaveCopy"`，成功判据为 `ResponseClass="Success"` 或 NoError；HTTP 200 但无 SOAP 成功证据（如 HTML 门户/登录页）→ uncertain，不标 sent 不删草稿；POST 送达后读响应体失败同属传输类 → uncertain。failed/uncertain 一律不自动重发（「接受 ≠ 送达」红线零改动）。不做本地 outbox-UUID 的 Sent ingest，已发送视图由 Sent 文件夹同步带回服务器副本。
+7. **PGP 保护路径**：ews 账户的 PGP 签名/加密即时发送与定时/队列同路走 `build_prepared_raw`，投递受保护原件；保护失败 → failed，绝不明文发出；PGP 直连 SMTP 捷径排除 ews。
+8. **失败分类与目录隔离**：瞬时传输失败不得隔离目录（仓库不变量「传输失败 alone 不判来源无效」；隔离会隐藏 online-only 邮件并阻断已读 enqueue）；ErrorServerBusy 是 Exchange 限流瞬时态——回写 → Retry、同步 → 只 log+Err 不隔离；仅 SOAP Fault/认证/URL 类故障隔离。分类靠错误串特征（`account.editor.ews*` key 前缀、401 认证文案、「EWS 请求失败/响应读取失败」传输前缀）。
+9. **能力边界**：无推送（按补查间隔轮询）、无日历/联系人、schema 固定 Exchange2010、NTLM only、URL 主机名须在证书 SAN 内、无服务器侧移动/复制/服务器规则动作（本地规则仍生效）。
+
+## 验证证据（2026-12-18，本机 macOS arm64）
+
+- **Rust 全量**：`pnpm test:rust` 602 passed / 0 failed / 9 ignored，另有 1 项集成测试通过。各任务评审轮计数：Task 2 修复轮 ntlm 8+1ign、Task 4 修复轮 589 passed、Task 5 修复轮 600 passed；终审修复波新增 ErrorItemNotFound 竞态 2 项后 602 passed，NTLM 校准（ignored）复跑 PASS。
+- **校准**：NTLMv2 对服务器接受向量逐字节匹配（PASS）；向量文件不入仓库。
+- **全量门禁**（Task 6，逐项）：
+  - `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`：通过。
+  - `pnpm test:rust`：602 passed / 9 ignored（+1 集成）。
+  - `cargo test --manifest-path src-tauri/vendor/imap-proto/Cargo.toml`：40 passed。
+  - `pnpm check:ui`：通过。
+  - `pnpm check:i18n`：通过（2,320 条双语键，键与插值一致；终审删除 2 个未接线键）。
+  - `pnpm format:check`：通过。
+  - `pnpm test:changed`：纯文档改动无用例入选（`--passWithNoTests` 通过）；另行直跑 EWS 相关前端文件（见下）。
+  - `pnpm build`（含 check:ui / check:i18n / tsc -b / vite build）：通过。
+  - `git diff --check`：通过。
+- **前端 EWS 专项直跑**：`pnpm vitest run src/components/account-dialog.test.tsx src/components/remove-account-dialog.test.tsx src/components/remote-folder-actions.test.tsx` → 3 文件 17 项全部通过（account-dialog 12、remove-account-dialog 3、remote-folder-actions 2）。本轮未出现既知的 jsdom 并行超时抖动（App.test.tsx / translation-activity.test.ts 未在直跑范围，全量 Rust 与构建均一次通过）。
+- **真实场景验收**：通过（2026-12-22，用户明确授权例外，见下「实机验收证据」）。**云端构建、正式发布**：未验证。
+
+## 实机验收证据（2026-12-22，Task 7，用户明确授权的例外）
+
+环境：内网 Exchange 2010（mail.example.internal/EWS/Exchange.asmx，主机名脱敏），直连无代理（`ews::http_client` 内置 `no_proxy`），TLS 走系统信任链（内部 CA 已入本机钥匙串），未跳过任何校验。凭据经用户同意存 macOS 钥匙串（service=anser-ews-acceptance），运行时 `security … -w` 经 stdin 进入 harness 内存，不进 argv/日志/文件/Git；harness 为临时 `#[ignore]` 测试（network.rs 内临时模块），运行后整块删除、未入 Git；断言输出仅计数/布尔/状态码，不含密码、NTLM 值与真实邮件主题/正文/地址。
+
+- **NTLM 握手**：Type1 → 401 挑战 → Type3（企业域，key 与域字段自洽的生产形态）→ 末腿 HTTP 200。**遗留裁定实证：服务器接受企业域 Type3，无需改域字段**。Type2 无 AvFlags（mic_required=false），MIC 路径实网未覆盖（与抓包一致）。
+- **只读同步**：`ews_folders` 生产入口返回 9 个文件夹（INBOX TotalCount=76）；`sync_ews` 生产入口 INBOX 入库 76 封；最新一封真实邮件的 MIME 存档与 GetItem 原件逐字节一致，store 检索/FTS 路径命中（matched=1）。
+- **自发自收**：主题「雁信联调」、收件人仅本人公司邮箱（地址脱敏）、无抄送密送。seam：`send_with` + 仓库真实投递核心 `ews_deliver_with_transport`（prepare 缝注入内存凭据以绕开钥匙串应用集成，直连传输由 `ews::http_transport` 构建）。CreateItem 正面成功凭据（ResponseClass=Success）、outbox 状态 sent；Sent 文件夹（显示名「已发送邮件」）参数化同步带回服务器保存副本；INBOX 增量同步收到自收副本。观察：CreateItem 成功后 Sent 副本非即时可见（Exchange 异步保存），数秒后的同步才带回——harness 以轮询等待处理，非客户端缺陷。
+- **已读回写**：operations worker 路径（change_mail → due/claim → `apply_ews_read_with_transport` → finish），UpdateItem Success，新 ChangeKey 持久化且与旧值不同，本地已读态一致。
+- **清理**：仅按精确 ItemId 对本次自建两封（INBOX 副本 + Sent 副本）执行 EWS DeleteItem（DeleteType=MoveToDeletedItems，可恢复删除；仓库无 DeleteItem 构造器，清理信封由 harness 构造、仍经仓库 `call_with` NTLM 传输投递），两封均 Success；随后同步的 Delete 事件将两条来源置 active=0 确认服务器侧删除。测试副本留在「已删除邮件」，未触碰其他真实邮件；本地临时库运行后销毁。
+- **仍未验证**：云端构建、正式发布；PGP+EWS 实网发送（用户无 PGP 密钥，不扩授权）；定时发送实网（`send_scheduled` 钥匙串路由）；`send()`/`send_scheduled()` 完整钥匙串路由（harness 走 send_with seam）；MIC 路径（服务器 Type2 无 AvFlags，无法实网触发）。
+
+## 已知边界与遗留 minor（评审裁定推迟，不阻塞 PR）
+
+- DisplayName 重名文件夹 first-match（与 IMAP 同名行为一致）。
+- FindFolder 返回行全部 `selectable=true`（msgfolderroot 已排除日历/联系人等非邮件目录）。
+- INBOX 识别仅中英别名（德/法语等服务器需 DistinguishedFolderId 解析）。
+- 后端错误串硬编码中文为存量惯例（前端 toast 原样展示），i18n 债务后续统一治理。
+- 无推送/日历/联系人；星标仅本地；无服务器侧移动/复制/服务器规则。
+- 冲突刷新 GetItem 下载全量 MIME 即弃（可改 IdOnly + parse_update 省带宽）；Update 无 ChangeKey 未变跳过（ingest hash 去重保正确）。
+- DisplayName 含 `&…-` 形态会被 modified-UTF7 误解码（仅展示）；`content:` 远端 id 在 ews enqueue 被收但 apply 拒（建议限 `ews:` 前缀）。
+- NTLM MIC 分支克隆 target_info 再插入的 AvFlags 重复/终止符边角；Type3 后非 200 一律报凭据错误，文案未带状态码；负路径（401 不重试/非 NTLM 挑战/畸形 Type2）无专测。
+- `send()`/`send_scheduled()` 的 ews 路由未直测（钥匙串依赖，同 SMTP 先例）：Task 7 已实网覆盖 send_with + 真实投递核心 seam（即时发送）；完整钥匙串路由与定时发送实网仍未验证。
+- 前后端 URL 校验非严格镜像；大写 scheme `HTTPS://` 被拒（从严）；URL 带端口时占位 host 含 `:port`（仅展示）。
+
+## 下一步
+
+1. **Task 7 授权实机验收已完成（2026-12-22）**：结果见上「实机验收证据」；企业域 Type3 被接受，无需改码；MIC 路径因服务器 Type2 无 AvFlags 无法实网触发，维持单测覆盖。
+2. **Task 8 PR**：`gh auth login` 浏览器确认（用户闸门）后 push `feat/ews-exchange`，PR 至 `ansermail/anser:main`，body 含动机/实测证据/设计链接/测试/授权验收/局限。
+3. 云端构建与正式发布未验证；未验收分支不混入正式发布。

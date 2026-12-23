@@ -2084,6 +2084,7 @@ mod tests {
             server_retention_days: None,
             last_sync: None,
             error: None,
+            ews_url: String::new(),
         }
     }
 
