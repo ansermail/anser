@@ -2882,11 +2882,218 @@ pub fn send_scheduled(
         })
     })
 }
+// ---- 邮件列表退订（RFC 2369 / RFC 8058） ----
+
+/// 可注入传输：(url, content_type, body) → HTTP 状态码。
+/// 签名上没有 auth 参数：退订请求结构上就不携带凭据。
+pub type UnsubscribeTransport = dyn Fn(&str, &str, &str) -> std::result::Result<u16, String>;
+
+/// 一键退订 POST 固定正文；manual https 与 mailto-only 分支零请求。
+pub fn unsubscribe_with(
+    t: &UnsubscribeTransport,
+    info: &crate::unsubscribe::UnsubscribeInfo,
+) -> Result<crate::unsubscribe::UnsubscribeOutcome> {
+    use crate::unsubscribe::UnsubscribeOutcome;
+    if let (true, Some(url)) = (info.one_click, info.https_url.as_deref()) {
+        let status = t(
+            url,
+            "application/x-www-form-urlencoded",
+            "List-Unsubscribe=One-Click",
+        )?;
+        if (200..300).contains(&status) {
+            return Ok(UnsubscribeOutcome {
+                status: "unsubscribed".into(),
+                https_url: Some(url.to_string()),
+                mailto: None,
+            });
+        }
+        return Err(format!("Unsubscribe server returned HTTP {status}"));
+    }
+    if let Some(url) = info.https_url.as_deref() {
+        return Ok(UnsubscribeOutcome {
+            status: "manual".into(),
+            https_url: Some(url.to_string()),
+            mailto: None,
+        });
+    }
+    if let Some(mailto) = info.mailto.as_deref() {
+        return Ok(UnsubscribeOutcome {
+            status: "mailto-only".into(),
+            https_url: None,
+            mailto: Some(mailto.to_string()),
+        });
+    }
+    Err("Message has no List-Unsubscribe headers".into())
+}
+
+/// 生产客户端：系统 TLS 信任、不跟随重定向、60 秒超时；
+/// 代理复用全局配置（密码为调用方传入的已解密值）。不开 cookie store。
+pub fn unsubscribe_http_client(
+    proxy: Option<&crate::models::ProxyConfig>,
+    proxy_password: &str,
+) -> Result<reqwest::blocking::Client> {
+    let mut builder = reqwest::blocking::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(60));
+    if let Some(config) = proxy {
+        builder = builder.proxy(crate::proxy::http_proxy(config, proxy_password)?);
+    }
+    builder
+        .build()
+        .map_err(|e| format!("Unsubscribe HTTP client init failed: {e}"))
+}
+
+/// 生产传输：POST 固定正文，无认证头、无 Cookie。
+/// reqwest 错误 Display 可能内嵌完整 URL（含令牌），只回错误类别。
+pub fn unsubscribe_http_transport(
+    client: reqwest::blocking::Client,
+) -> impl Fn(&str, &str, &str) -> std::result::Result<u16, String> {
+    move |url, content_type, body| {
+        let resp = client
+            .post(url)
+            .header("Content-Type", content_type)
+            .body(body.to_owned())
+            .send()
+            .map_err(|e| {
+                let kind = if e.is_timeout() {
+                    "timeout"
+                } else if e.is_connect() {
+                    "connection failed"
+                } else if e.is_decode() {
+                    "invalid response"
+                } else {
+                    "request failed"
+                };
+                format!("Unsubscribe network error: {kind}")
+            })?;
+        Ok(resp.status().as_u16())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::{Cursor, Read};
     use std::sync::{Arc, Mutex};
+
+    // ---- 退订：合成注入传输，绝不触碰真实服务器 ----
+
+    fn unsub_info(
+        https: Option<&str>,
+        mailto: Option<&str>,
+        one_click: bool,
+    ) -> crate::unsubscribe::UnsubscribeInfo {
+        crate::unsubscribe::UnsubscribeInfo {
+            https_url: https.map(str::to_owned),
+            mailto: mailto.map(str::to_owned),
+            one_click,
+        }
+    }
+
+    #[test]
+    fn unsubscribe_one_click_posts_exact_body_and_content_type_once() {
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let recorder = seen.clone();
+        let t = move |url: &str, content_type: &str, body: &str| {
+            recorder.borrow_mut().push((
+                url.to_string(),
+                content_type.to_string(),
+                body.to_string(),
+            ));
+            Ok(200u16)
+        };
+        let out = unsubscribe_with(
+            &t,
+            &unsub_info(Some("https://list.example.com/unsub?t=token"), None, true),
+        )
+        .unwrap();
+        assert_eq!(out.status, "unsubscribed");
+        assert_eq!(
+            out.https_url.as_deref(),
+            Some("https://list.example.com/unsub?t=token")
+        );
+        assert_eq!(
+            *seen.borrow(),
+            vec![(
+                "https://list.example.com/unsub?t=token".to_string(),
+                "application/x-www-form-urlencoded".to_string(),
+                "List-Unsubscribe=One-Click".to_string(),
+            )]
+        );
+    }
+
+    #[test]
+    fn unsubscribe_one_click_accepts_any_2xx() {
+        let t = |_: &str, _: &str, _: &str| Ok(204u16);
+        let out = unsubscribe_with(
+            &t,
+            &unsub_info(Some("https://list.example.com/u"), None, true),
+        )
+        .unwrap();
+        assert_eq!(out.status, "unsubscribed");
+    }
+
+    #[test]
+    fn unsubscribe_one_click_non_2xx_is_err_with_status() {
+        for status in [500u16, 404, 302] {
+            let t = move |_: &str, _: &str, _: &str| Ok(status);
+            let err = unsubscribe_with(
+                &t,
+                &unsub_info(Some("https://list.example.com/u"), None, true),
+            )
+            .unwrap_err();
+            assert!(err.contains(&status.to_string()), "err={err}");
+        }
+    }
+
+    #[test]
+    fn unsubscribe_one_click_transport_error_propagates() {
+        let t = |_: &str, _: &str, _: &str| Err("synthetic transport failure".to_string());
+        let err = unsubscribe_with(
+            &t,
+            &unsub_info(Some("https://list.example.com/u"), None, true),
+        )
+        .unwrap_err();
+        assert!(err.contains("synthetic transport failure"));
+    }
+
+    #[test]
+    fn unsubscribe_manual_https_makes_zero_requests() {
+        let t = |_: &str, _: &str, _: &str| -> std::result::Result<u16, String> {
+            panic!("manual 退订不得发起任何请求")
+        };
+        let out = unsubscribe_with(
+            &t,
+            &unsub_info(Some("https://list.example.com/manual"), None, false),
+        )
+        .unwrap();
+        assert_eq!(out.status, "manual");
+        assert_eq!(
+            out.https_url.as_deref(),
+            Some("https://list.example.com/manual")
+        );
+    }
+
+    #[test]
+    fn unsubscribe_mailto_only_makes_zero_requests_and_never_sends() {
+        let t = |_: &str, _: &str, _: &str| -> std::result::Result<u16, String> {
+            panic!("mailto-only 退订不得发起任何请求")
+        };
+        let out =
+            unsubscribe_with(&t, &unsub_info(None, Some("leave@list.example.com"), false)).unwrap();
+        assert_eq!(out.status, "mailto-only");
+        assert_eq!(out.mailto.as_deref(), Some("leave@list.example.com"));
+        assert_eq!(out.https_url, None);
+    }
+
+    #[test]
+    fn unsubscribe_without_headers_is_err() {
+        let t = |_: &str, _: &str, _: &str| -> std::result::Result<u16, String> {
+            panic!("无退订头不得发起任何请求")
+        };
+        assert!(unsubscribe_with(&t, &unsub_info(None, None, false)).is_err());
+    }
 
     // ---- EWS：假 NTLM 传输 + 合成 SOAP 响应（凭据均为假值 u/p） ----
     const EWS_FOLDERS: &[u8] = include_bytes!("../tests/fixtures/ews_folders.xml");

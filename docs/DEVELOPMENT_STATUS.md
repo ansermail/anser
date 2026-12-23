@@ -2,6 +2,13 @@
 
 依据 PRD 第 5、8、9 节、实施记录和当前代码核查。当前仍为 Alpha；功能代码已存在与真实场景验收通过分别记录。早期回归使用临时存储/演示数据；2026-10-05 用户授权后增加当前腾讯企业邮箱与 QQ 邮箱互发测试，未向其他地址发送，未删除真实邮件。
 
+## [邮件列表退订](working/features/UNSUBSCRIBE_WORKING.md)（2026-12-23，开发版）
+
+- **代码完成**。`feat/unsubscribe`（基线 `a568f9f`，已合并 main `837f29e`，含 send_draft）新增 RFC 2369/8058 退订：`unsubscribe.rs` 按需解析存档原件（MIME 不可变、无迁移）、`network.rs` 可注入传输执行一键 HTTPS POST（无凭据、不跟随重定向、系统 TLS）、`get_unsubscribe_info`/`unsubscribe_mail` 命令、阅读栏「退订」按钮（一键 AlertDialog 确认显示目标主机 / manual 外链 / mailto 草稿预填）、MCP `unsubscribe_mail`（写门 + destructiveHint，工具总数 25→26）。设计、守卫与缺口见[退订工作点](working/features/UNSUBSCRIBE_WORKING.md)。
+- **自动测试通过**。Rust 全量 655 项库测试（9 项既定忽略）与 1 项 MCP stdio 集成测试通过；前端退订组件 8 项、mcp-setup 5 项、App 交互 111 项通过；`cargo fmt --check`、`pnpm check:i18n`（2,338 条）、`pnpm check:ui`、`pnpm format:check`、`git diff --check` 通过。
+- **真实场景验收＝未验证**。未向真实邮件列表端点发起退订请求、未发送真实退订邮件；全部为合成注入传输与虚构数据测试。原生实机走查未执行。
+- **云端构建＝未验证**。
+- **正式发布＝未验证**。未验收分支不混入正式发布。
 ## [MCP send_draft 显式发信](working/features/MCP_WORKING.md)（2026-12-23，开发预览）
 
 - **代码完成**。新增 `send_draft` MCP 工具：两步设计（`create_draft` 先写草稿、`send_draft` 按 `draftId` 显式发送），复用桌面 `network::send` 入口（SMTP/EWS、钥匙串、PGP 与去重守卫沿用），写模式共 25 项工具（单账号写入 17 项），`destructiveHint=true`。MCP 层复用 outbox 锁定谓词拒绝已有发送记录的草稿，后端守卫保证结果不明绝不自动重发。边界变更提案：仅解除对外发信的桌面独占，收取/服务器移动删除/附件导出/凭据仍桌面独占。同步更新 USAGE、IMPLEMENTATION、官网 `/mcp/` 手册与双语文案。

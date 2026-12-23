@@ -199,6 +199,13 @@ const toolGroups: {
         destructive: true,
         params: ["draftId"],
       },
+      {
+        name: "unsubscribe_mail",
+        desc: "mcpToolUnsubscribe",
+        write: true,
+        destructive: true,
+        params: ["mailId"],
+      },
     ],
   },
   {
@@ -459,14 +466,15 @@ export function McpGuide() {
           <div className="mcp-lead">
             <div className="mcp-kicker">
               <Terminal size={14} />
-              <span>MODEL CONTEXT PROTOCOL · 25 LOCAL TOOLS</span>
+              <span>MODEL CONTEXT PROTOCOL · 26 LOCAL TOOLS</span>
             </div>
             <h1>{copy.mcpHeadline}</h1>
             <p>{copy.mcpIntro}</p>
             <div className="mcp-hero-badges">
               <span>stdio · Local-only</span>
-              <span>14 Read / 25 Write</span>
+              <span>14 Read / 26 Write</span>
               <span>0 Auto-resend</span>
+              <span>0 Auto-send</span>
             </div>
             <nav aria-label={copy.mcpTitle}>
               {[
@@ -486,7 +494,7 @@ export function McpGuide() {
             <div className="mcp-setup-head">
               <h2>{copy.mcpSetup}</h2>
               <Badge variant="outline" className="mcp-mode-badge tabular-nums">
-                {writable ? "25 Tools" : "14 Read-only"}
+                {writable ? "26 Tools" : "14 Read-only"}
               </Badge>
             </div>
             <p className="mcp-setup-sub">{copy.mcpPrerequisite}</p>
@@ -698,7 +706,7 @@ export function McpGuide() {
             </a>
             <a href="#mail-read">
               <Mail size={14} />
-              {copy.mcpMail} (17)
+              {copy.mcpMail} (18)
             </a>
             <a href="#workbench-read">
               <CalendarDays size={14} />
