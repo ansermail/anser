@@ -527,7 +527,7 @@ export function Website() {
               <p className="site-section-body">{copy.mcpHomeBody}</p>
               <div className="site-mcp-stats">
                 <div>
-                  <strong className="tabular-nums">14 / 24</strong>
+                  <strong className="tabular-nums">14 / 25</strong>
                   <span>{copy.mcpHomeStatTools}</span>
                 </div>
                 <div>

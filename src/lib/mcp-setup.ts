@@ -75,7 +75,7 @@ export function mcpAgentPrompt(
   const argsJson = JSON.stringify(args);
   if (language === "en") {
     const modeNote = options.writable
-      ? "Write mode is enabled (--mcp-write): Anser can manage flags, local tags/folders, drafts and Workbench items, and never sends emails automatically."
+      ? "Write mode is enabled (--mcp-write): Anser can manage flags, local tags/folders, drafts and Workbench items, and sends an existing draft only via the explicit send_draft tool. It never auto-resends when the outcome is uncertain."
       : "Read-only mode is enabled by default. Append --mcp-write to args later if you want to allow tags, drafts or Workbench edits.";
     return [
       "Please connect Anser's local stdio MCP server in your current client:",
@@ -93,7 +93,7 @@ export function mcpAgentPrompt(
     ].join("\n");
   }
   const modeNote = options.writable
-    ? "当前已开启写入权限（--mcp-write）：支持标记邮件、标签与本地归档、草稿与工作台读写，绝不自动对外发信。"
+    ? "当前已开启写入权限（--mcp-write）：支持标记邮件、标签与本地归档、草稿与工作台读写；对外发信仅在显式调用 send_draft 发送已有草稿时执行，结果不明的发送绝不自动重发。"
     : "当前为默认只读模式；如需标签归档、草稿或工作台写入，可在 args 中追加 --mcp-write。";
   return [
     "请帮我把雁信（Anser）本机 stdio MCP 服务接入你当前的客户端：",
