@@ -566,7 +566,8 @@ impl Store {
         let source_changed = old.protocol != a.protocol
             || old.incoming_host != a.incoming_host
             || old.incoming_port != a.incoming_port
-            || old.username != a.username;
+            || old.username != a.username
+            || (a.protocol == "ews" && old.ews_url.trim() != a.ews_url.trim());
         let mut next = a.clone();
         next.enabled = old.enabled;
         next.last_sync = if source_changed {
@@ -609,6 +610,12 @@ impl Store {
                 .map_err(err)?;
             tx.execute("DELETE FROM sync_failures WHERE account_id=?1", [&a.id])
                 .map_err(err)?;
+            if a.protocol == "ews" {
+                tx.execute("DELETE FROM ews_sync_state WHERE account_id=?1", [&a.id])
+                    .map_err(err)?;
+                tx.execute("DELETE FROM ews_items WHERE account_id=?1", [&a.id])
+                    .map_err(err)?;
+            }
         }
         tx.commit().map_err(err)?;
         self.wake.realtime.notify();
@@ -2082,6 +2089,37 @@ mod tests {
             crate::archive::read_raw(&s.root, &s.mail(&mail_id).unwrap().hash).unwrap(),
             crate::tests::raw()
         );
+    }
+    #[test]
+    fn edit_account_ews_url_change_resets_sync_state_and_sources() {
+        let temp = tempfile::tempdir().unwrap();
+        let s = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        s.save_account(&a).unwrap();
+        s.ews_set_state(&a.id, "INBOX", "S1").unwrap();
+        s.ingest(&a, "INBOX", "ews:ITEM_A", &crate::tests::raw(), false)
+            .unwrap();
+        let mail_id = s
+            .source_mail_id(&a.id, "INBOX", "ews:ITEM_A")
+            .unwrap()
+            .unwrap();
+        s.ews_upsert_item(&a.id, "INBOX", "ITEM_A", "CK1", &mail_id)
+            .unwrap();
+        // 仅改显示名：游标与映射保留。
+        let mut renamed = a.clone();
+        renamed.name = "新名字".into();
+        s.edit_account(&renamed).unwrap();
+        assert_eq!(s.ews_state(&a.id, "INBOX").unwrap().unwrap(), "S1");
+        // UI 编辑路径换服务器：与 save_account 同一语义，旧游标/映射清空。
+        let mut moved = a.clone();
+        moved.ews_url = "https://other.example.com/EWS/Exchange.asmx".into();
+        s.edit_account(&moved).unwrap();
+        assert!(s.ews_state(&a.id, "INBOX").unwrap().is_none());
+        assert!(s
+            .ews_change_key(&a.id, "INBOX", "ITEM_A")
+            .unwrap()
+            .is_none());
+        assert!(s.mail(&mail_id).is_ok());
     }
     #[test]
     fn remove_account_clears_ews_tables() {

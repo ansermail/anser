@@ -73,3 +73,20 @@
 1. **Task 7 授权实机验收已完成（2026-12-22）**：结果见上「实机验收证据」；企业域 Type3 被接受，无需改码；MIC 路径因服务器 Type2 无 AvFlags 无法实网触发，维持单测覆盖。
 2. **Task 8 PR**：`gh auth login` 浏览器确认（用户闸门）后 push `feat/ews-exchange`，PR 至 `ansermail/anser:main`，body 含动机/实测证据/设计链接/测试/授权验收/局限。
 3. 云端构建与正式发布未验证；未验收分支不混入正式发布。
+
+## 外部评审修复（2026-12-23，PR #7 核查反馈）
+
+8 条指控逐条对代码核实：7 条直接属实；「密送遗漏」初判不成立（MIME 构建调用了 bcc()），RED 测试推翻初判——lettre 0.11 默认 drop_bcc，提交的 MIME 实际不含 Bcc 头，指控成立。核实结论与修复：
+
+| 指控 | 核实 | 修复 |
+| --- | --- | --- |
+| 密送遗漏却显示成功 | 属实（lettre 默认丢 Bcc 头） | build_message_parts 对 ews 协议 keep_bcc()；SMTP 信封携带 Bcc、头部不泄露的既有行为不变并有回归断言 |
+| 不完整回执判成功删草稿 | 属实（scan 容忍截断） | scan 到 Eof 元素栈非空即 Err；create_item_succeeded 要求 scan 完整成功，截断的 Success 片段→uncertain、草稿保留 |
+| 截断同步推进游标 | 属实 | 同上严格 scan；截断页 parse_sync Err，游标不推进 |
+| 分页字段 | 属实（只认 "true"） | MoreChangesAvailable 兼容 "1" |
+| 他端已读不回传 | 属实（GetItem 只取 MimeContent） | GetItem 增取 message:IsRead；ews_merge_server_read 只改派生索引，本地待回写意图/本地导入覆盖优先，已发送/草稿类不接受未读观察 |
+| 换服务器留旧游标 | 属实 | save_account 同事务清 ews_sync_state/ews_items、停用 ews: 来源；edit_account 的 source_changed 纳入 ews_url 并同清两表 |
+| 同名子文件夹刷新失败 | 属实（name=显示名，重名 Err） | 文件夹名按父级链层级限定；sync 按限定名解析，保留无歧义旧名回退 |
+| HTML 登录页判连接成功 | 属实（只查 200+无 Fault） | 连接测试须 parse_folders 非空，否则报「可能遇到登录页或代理拦截」 |
+
+测试：Rust 617 通过 / 9 忽略（基线 602 + 评审修复 14 + edit_account 路径 1），全部先 RED 后 GREEN；cargo fmt / check:i18n / check:ui / format:check / git diff --check 通过。未做实网复测（合成注入传输测试，遵守真实收发授权边界）；Bcc 实网投递、IsRead 实网回传待维护者环境或后续授权验收。
