@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a">
+  <Response>
+    <Account>
+      <AccountType>email</AccountType>
+      <Action>redirectUrl</Action>
+      <RedirectUrl>https://autodiscover.example.com/autodiscover/autodiscover.xml</RedirectUrl>
+    </Account>
+  </Response>
+</Autodiscover>

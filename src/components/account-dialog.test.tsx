@@ -273,7 +273,7 @@ describe("Exchange EWS setup", () => {
           protocol: "ews",
           auth: "password",
           email: "fixture@example.com",
-          username: "fixture@example.com",
+          username: "fixture",
           ewsUrl: "https://mail.example.com/EWS/Exchange.asmx",
           incomingHost: "mail.example.com",
           smtpHost: "mail.example.com",
@@ -285,6 +285,94 @@ describe("Exchange EWS setup", () => {
       }),
     );
     expect(done).toHaveBeenCalledOnce();
+  });
+
+  it("autofills the username with the local part and shows the domain hint", async () => {
+    await openExchange();
+    await act(async () => input("email", "testuser@example.com"));
+    expect(
+      (document.getElementById("account-username") as HTMLInputElement).value,
+    ).toBe("testuser");
+    expect(document.body.textContent).toContain("通常为邮箱 @ 前的部分");
+    expect(document.body.textContent).toContain("DOMAIN\\用户名");
+  });
+
+  it("keeps the full email as username for non-EWS providers", async () => {
+    await act(async () =>
+      root.render(
+        <AccountDialog open onOpenChange={() => {}} onDone={() => {}} />,
+      ),
+    );
+    const provider = [...document.querySelectorAll(".providers button")].find(
+      (button) => button.textContent === "自定义邮箱",
+    ) as HTMLButtonElement;
+    await act(async () => provider.click());
+    await act(async () => input("email", "someone@example.com"));
+    expect(
+      (document.getElementById("account-username") as HTMLInputElement).value,
+    ).toBe("someone@example.com");
+  });
+
+  function autodetectButton() {
+    return [...document.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("自动获取"),
+    ) as HTMLButtonElement;
+  }
+
+  it("fills the EWS URL via autodetect and clears the URL error", async () => {
+    const detect = vi
+      .spyOn(api, "ewsAutodiscover")
+      .mockResolvedValue("https://mail.example.com/EWS/Exchange.asmx");
+    await openExchange();
+    await act(async () => {
+      input("email", "fixture@example.com");
+      input("password", "fake-password");
+      input("ews-url", "ftp://x");
+    });
+    await submit();
+    expect(document.body.textContent).toContain(
+      "EWS URL 无效：需 https 完整地址",
+    );
+    await act(async () => autodetectButton().click());
+    expect(detect).toHaveBeenCalledWith(
+      "fixture@example.com",
+      "fixture",
+      "fake-password",
+    );
+    expect((document.getElementById("ews-url") as HTMLInputElement).value).toBe(
+      "https://mail.example.com/EWS/Exchange.asmx",
+    );
+    expect(document.body.textContent).not.toContain(
+      "EWS URL 无效：需 https 完整地址",
+    );
+  });
+
+  it("shows autodetect failures and keeps the entered URL", async () => {
+    vi.spyOn(api, "ewsAutodiscover").mockRejectedValue(
+      new Error("EWS 自动发现失败：示例错误"),
+    );
+    await openExchange();
+    await act(async () => {
+      input("email", "fixture@example.com");
+      input("password", "fake-password");
+      input("ews-url", "https://old.example.com/EWS/Exchange.asmx");
+    });
+    await act(async () => autodetectButton().click());
+    expect(document.body.textContent).toContain("EWS 自动发现失败：示例错误");
+    expect((document.getElementById("ews-url") as HTMLInputElement).value).toBe(
+      "https://old.example.com/EWS/Exchange.asmx",
+    );
+  });
+
+  it("disables autodetect until email, username and password are present", async () => {
+    await openExchange();
+    expect(autodetectButton().disabled).toBe(true);
+    await act(async () => input("email", "fixture@example.com"));
+    expect(autodetectButton().disabled).toBe(true);
+    await act(async () => input("password", "fake-password"));
+    expect(autodetectButton().disabled).toBe(false);
+    await act(async () => input("account-username", ""));
+    expect(autodetectButton().disabled).toBe(true);
   });
 });
 

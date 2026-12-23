@@ -93,3 +93,29 @@
 - **真实场景验收**。本轮未验证。下一步需验证真实 Exchange 多页、跨设备已读、密送投递及收件人看不到密送名单。另需单独跟进在线阅读与空间估算回落 POP3、自动收取范围仅 INBOX 的既有问题。
 - **云端构建**。未验证。
 - **正式发布**。未验证。
+
+## 账号设置 UX 跟进：用户名默认本地部分 + EWS URL 自动发现（2026-12-23）
+
+**范围裁定**：autodiscover 自动发现是原批准方案 [EWS_EXCHANGE_PLAN](../../plans/EWS_EXCHANGE_PLAN.md) §2 的明确非目标，本轮按用户要求作为后续跟进加入；批准方案的非目标行不改写，以本节记录该跟进决定。分支 `feat/ews-autodiscover-ux`（自 origin/main）。
+
+### 设计
+
+- **用户名自动填充**：`account-dialog.tsx` 邮箱 onChange 对 EWS 账户（`protocol === "ews"`）默认填 @ 前的本地部分（与 iCloud 同规则），其余服务商仍填完整邮箱。依据：实机验证 NTLM 域账号的 @ 前本地部分可登录、完整邮箱形态被拒。EWS 用户名输入框下新增双语提示（`account.editor.ewsUsernameHint`）：通常为邮箱 @ 前的部分；域环境也可填 `DOMAIN\用户名`。
+- **Autodiscover 协议（Outlook 风格 POX）**：`ews.rs` 新增 `autodiscover_request_soap(email)`（标准 requestschema/2006 请求，邮箱经 `esc()` 转义）与 `parse_autodiscover(xml)`（复用 `scan()` local-name 匹配）：提取 Protocol 下 EwsUrl（首选 Type=EXCH/EWS 的 Protocol，其次按出现顺序），Action=redirectUrl 的 RedirectUrl 供一跳跟随；Response/Error（ErrorCode/Message 属性或子元素形态）→ Err 携带服务器错误文本；非 https EwsUrl 拒绝；两者皆无 → Err。
+- **网络核心**：`network.rs` `ews_autodiscover_with_transport(email, user, password, t)`：域名取邮箱最后一个 @ 之后（校验非空、无空白/控制字符/斜杠，本地部分非空且不含 @），请求 `https://autodiscover.{domain}/autodiscover/autodiscover.xml`，NTLM 与其余 EWS 入口同经 `call_with`；无 EwsUrl 且有 RedirectUrl 时仅跟随一跳（https only），第二次重定向不再跟随；传输类失败附「可手动填写 EWS URL」提示。生产入口 `ews_autodiscover` 经 `ews_transport()`（全局代理、不跟随 HTTP 重定向、60 秒超时）。
+- **命令与前端**：`lib.rs` 新增 `#[tauri::command] ews_autodiscover(email, username, password)`（spawn_blocking，密码去换行后仅入 NTLM 传输，不落日志/存储），注册 invoke_handler。`api.ts` 新增 `ewsAutodiscover` 包装并列入 publicPreview 拒绝清单；EWS URL 输入框旁新增 shadcn Button（outline/sm，`account.editor.ewsUrlAutodetect`「自动获取 / Auto-detect」），邮箱/用户名/密码任一为空或正在获取时禁用；成功填入 `ewsUrl` 并清除错误，失败经既有 `form-error` 展示。获取中 busy（`detecting`）与连接 busy 分离，期间禁用表单与提交。
+- **手动填写仍是兜底**：自动发现失败不阻断手动输入 URL 连接。
+
+### 测试（全部合成注入传输，不触真实服务器）
+
+- `ews.rs` 6 项：请求转义与 schema；EXCH 优先解析；redirect-only；Error 属性/子元素两形态；非 https EwsUrl 拒绝；空响应报错。夹具 `tests/fixtures/ews_autodiscover_{settings,redirect,error}.xml`。
+- `network.rs` 6 项（`ews_fake_transport` 缝）：直取 EwsUrl；请求 URL 为 autodiscover.{domain}（两腿闭包断言）；一跳跟随；第二跳不跟随（恰好 2 次请求）；非 https 重定向拒绝；7 种无效邮箱在发起任何请求前被拒。
+- 前端 `account-dialog.test.tsx` 新增 5 项：EWS 用户名填本地部分并显示提示；非 EWS 服务商仍填完整邮箱；自动获取成功填 URL 并清除 URL 错误；失败展示错误且保留已填 URL；邮箱/用户名/密码不全时按钮禁用。既有「trimmed EWS URL 连接」用例的 username 断言随行为更新为本地部分。
+
+### 五阶段
+
+- **代码完成**。见上；Rust 全量与前端专项结果记入 [开发进度](../../DEVELOPMENT_STATUS.md) 当日检查点。
+- **自动测试通过**。`cargo test` 全量、`cargo fmt --check`、`pnpm check:i18n`（2,328 条双语键）、`pnpm check:ui`、`pnpm format:check`、EWS 相关前端文件直跑与 `git diff --check` 通过（逐项数字见开发进度检查点）。
+- **真实场景验收＝未验证**。未在真实 Exchange 上执行 Autodiscover（需内网 autodiscover 主机可达与用户授权）；用户名本地部分可登录沿用 2026-12-22 实机结论。
+- **云端构建＝未验证**。
+- **正式发布＝未验证**。
