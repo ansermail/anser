@@ -5,18 +5,18 @@
 ## [MCP send_draft 显式发信](working/features/MCP_WORKING.md)（2026-12-23，开发预览）
 
 - **代码完成**。新增 `send_draft` MCP 工具：两步设计（`create_draft` 先写草稿、`send_draft` 按 `draftId` 显式发送），复用桌面 `network::send` 入口（SMTP/EWS、钥匙串、PGP 与去重守卫沿用），写模式共 25 项工具（单账号写入 17 项），`destructiveHint=true`。MCP 层复用 outbox 锁定谓词拒绝已有发送记录的草稿，后端守卫保证结果不明绝不自动重发。边界变更提案：仅解除对外发信的桌面独占，收取/服务器移动删除/附件导出/凭据仍桌面独占。同步更新 USAGE、IMPLEMENTATION、官网 `/mcp/` 手册与双语文案。
-- **自动测试通过**。TDD 4 项新 MCP 测试 RED→GREEN；Rust 全量 623 项库测试（9 项既定忽略）与 1 项 MCP stdio 集成测试通过；`cargo fmt --check`、`pnpm check:i18n`（2,326 条）、`pnpm check:ui`、`pnpm format:check`、`git diff --check` 通过；前端 `mcp-setup` 5 项与 `App.test.tsx` 111 项通过。
+- **自动测试通过**。TDD 4 项新 MCP 测试 RED→GREEN；Rust 全量 624 项库测试（9 项既定忽略）与 1 项 MCP stdio 集成测试通过；`cargo fmt --check`、`pnpm check:i18n`（2,326 条）、`pnpm check:ui`、`pnpm format:check`、`git diff --check` 通过；前端 `mcp-setup` 5 项与 `App.test.tsx` 111 项通过。
 - **真实场景验收＝未验证**。经 MCP 的真实服务器发送未执行；钥匙串成功路径由既有 `send_with` 测试覆盖；真实客户端 destructiveHint 确认交互未验证。
 - **云端构建＝未验证**。
 - **正式发布＝未验证**。
 
-## [0.1.61 发布准备](working/releases/RELEASE_0_1_61_WORKING.md) · 小屏自适应与 Exchange 邮箱（2026-12-23）
+## [0.1.61 已发布](working/releases/RELEASE_0_1_61_WORKING.md) · 小屏自适应与 Exchange 邮箱（2026-12-23）
 
 - **代码完成**。同步版本和[发布说明](releases/v0.1.61.md)，包含三栏、两栏、单栏切换与 Exchange EWS 支持及修复。
 - **本地自动测试通过**。前端 717 项、桌面脚本 57 项、Rust 库 619 项（另忽略 9 项）、集成测试 1 项、IMAP 40 项通过。格式、版本、UI、双语、生产和预览构建通过。
 - **场景验收**。Chrome 虚构数据通过 707/708、995/996 像素临界宽度与 680×650 单栏阅读和返回检查。原生安装版小屏、原位升级及本轮 Exchange 实网未验证。
-- **云端构建**。未验证。
-- **正式发布**。未验证。
+- **云端构建完成**。固定源码 `8fa578c` 的 Checks、Windows validation 与 Pages 构建通过。GitHub ARM 运行器容量不足，Apple Silicon 包由 Intel Mac 补构建，五个平台完成后独立汇总和审计。
+- **正式发布完成**。[v0.1.61](https://github.com/ansermail/anser/releases/tag/v0.1.61) 已公开为 latest，17 项资源、五平台更新签名、标准更新端点、官网和 Homebrew 已核验。以下为各开发阶段的历史记录。
 
 ## [Exchange EWS 复核](working/features/EWS_EXCHANGE_WORKING.md)（2026-12-23，开发版）
 
@@ -35,7 +35,7 @@
 - **云端构建**。未验证。
 - **正式发布**。未验证。
 
-## [未发布 开发中](working/features/EWS_EXCHANGE_WORKING.md) · Exchange EWS 账户支持（2026-12-18）
+## [Exchange 初版开发记录](working/features/EWS_EXCHANGE_WORKING.md) · Exchange EWS 账户支持（2026-12-18）
 
 - **代码完成**。新增 `ews` 协议后端与「Exchange（EWS）」账号入口，覆盖手写 NTLMv2 认证、可注入传输的 EWS SOAP 客户端、账号模型与表单校验、文件夹发现与增量同步、已读回写、CreateItem SendAndSaveCopy 发信/定时发信及连接测试；IMAP/POP3/SMTP 既有行为不变。Tasks 1–5 提交范围 `56545c9..c68950d`（11 个提交），每个任务经独立评审通过。设计取舍、验证证据与已知边界见 [EWS 工作点](working/features/EWS_EXCHANGE_WORKING.md)。
 - **自动测试通过**。Rust 全量 602 项通过、9 项既定忽略，另有 1 项集成测试；vendored `imap-proto` 40 项通过。`cargo fmt --check`、`pnpm check:ui`、`pnpm check:i18n`（2,320 条双语键）、`pnpm format:check`、`pnpm build` 与 `git diff --check` 通过；`pnpm test:changed` 在纯文档改动下无用例入选，另行直跑 account-dialog / remove-account-dialog / remote-folder-actions 三个 EWS 相关前端文件，17 项全部通过。逐项命令与结果见 [EWS 工作点](working/features/EWS_EXCHANGE_WORKING.md)。
