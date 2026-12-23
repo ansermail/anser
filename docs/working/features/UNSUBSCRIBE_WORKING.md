@@ -31,9 +31,13 @@
 - **静态门禁**：`cargo fmt --check`、`pnpm check:i18n`（2,338 条双语）、`pnpm check:ui`、`pnpm format:check`、`git diff --check` 全部通过。
 - **TDD 轨迹**：解析/执行缝/MCP 守卫 RED（12 失败/7 通过，桩实现）→ GREEN（19 项过滤通过）；合并 send_draft 后计数断言更新为 18/26 并复跑全量。
 
+## 真实验收（2026-12-23 17:55，用户逐封确认）
+
+- **一键退订真实通过**：经用户明确选定并确认 QQ 邮箱中的 Coursera 促销邮件（2026-12-19「New Year sale: 50% off a year of Coursera Plus」），用生产代码路径（`unsubscribe::parse` → `network::unsubscribe_with` + 生产 reqwest 客户端）向真实端点 `05.emailinboundprocessing.com` 直连发送固定正文一键 POST，服务器返回 2xx，`status=unsubscribed`。临时验收测试跑完即删，未提交；日志仅主机名与状态。
+
 ## 未验证
 
-- **真实服务器退订未执行**：未向任何真实邮件列表端点发起一键 POST、未打开真实退订链接、未发送真实退订邮件；一键成功路径仅由合成注入传输覆盖。
+- 手动 https 与 mailto-only 的真实端点未执行（零请求分支由合成测试覆盖）；未发送真实退订邮件。
 - MCP 层一键成功路径不可注入，未做端到端验证（守卫路径已测）。
 - MCP stdio 进程直连形态未在有代理的真实环境验证。
 - 原生桌面（Tauri WebView）实机走查、Windows、云端构建、正式发布：未验证。
