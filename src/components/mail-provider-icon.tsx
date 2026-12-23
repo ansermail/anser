@@ -1,4 +1,5 @@
 import { Mail } from "lucide-react";
+import exchange from "@/assets/mail-providers/exchange.svg";
 import exmail from "@/assets/mail-providers/exmail.png";
 import gmail from "@/assets/mail-providers/gmail.svg";
 import icloud from "@/assets/mail-providers/icloud.svg";
@@ -8,6 +9,7 @@ import outlook from "@/assets/mail-providers/outlook.svg";
 import qq from "@/assets/mail-providers/qq.png";
 
 const providerIcons = new Map([
+  ["exchange", exchange],
   ["exmail", exmail],
   ["gmail", gmail],
   ["icloud", icloud],
