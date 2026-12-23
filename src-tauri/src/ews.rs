@@ -155,6 +155,7 @@ pub struct SyncChange {
     pub kind: String,
     pub item_id: String,
     pub change_key: String,
+    pub is_read: Option<bool>,
 }
 
 pub struct SyncPage {
@@ -299,6 +300,14 @@ pub fn parse_folders(xml: &[u8]) -> Result<Vec<FolderRow>, String> {
     Ok(rows)
 }
 
+fn xml_bool(value: &str) -> Option<bool> {
+    match value.trim() {
+        "true" | "1" => Some(true),
+        "false" | "0" => Some(false),
+        _ => None,
+    }
+}
+
 pub fn parse_sync(xml: &[u8]) -> Result<SyncPage, String> {
     let mut page = SyncPage {
         changes: Vec::new(),
@@ -306,15 +315,18 @@ pub fn parse_sync(xml: &[u8]) -> Result<SyncPage, String> {
         more: false,
     };
     let mut cur: Option<SyncChange> = None;
+    let mut includes_last = String::new();
+    let mut more_available = String::new();
     scan(xml, |path, ev| {
         let name = last(path);
         match ev {
             Ev::Open(a) => match name {
-                "Create" | "Update" | "Delete" => {
+                "Create" | "Update" | "Delete" | "ReadFlagChange" => {
                     cur = Some(SyncChange {
                         kind: name.to_ascii_lowercase(),
                         item_id: String::new(),
                         change_key: String::new(),
+                        is_read: None,
                     })
                 }
                 "ItemId" => {
@@ -327,12 +339,17 @@ pub fn parse_sync(xml: &[u8]) -> Result<SyncPage, String> {
             },
             Ev::Text(t) => match name {
                 "SyncState" => page.state.push_str(&t),
-                // XML Schema boolean 允许 "true" 与 "1" 两种字面量。
-                "MoreChangesAvailable" => page.more = matches!(t.trim(), "true" | "1"),
+                "IncludesLastItemInRange" => includes_last.push_str(&t),
+                "MoreChangesAvailable" => more_available.push_str(&t),
+                "IsRead" => {
+                    if let Some(change) = cur.as_mut().filter(|c| c.kind == "readflagchange") {
+                        change.is_read = xml_bool(&t);
+                    }
+                }
                 _ => {}
             },
             Ev::Close => {
-                if matches!(name, "Create" | "Update" | "Delete") {
+                if matches!(name, "Create" | "Update" | "Delete" | "ReadFlagChange") {
                     if let Some(c) = cur.take() {
                         page.changes.push(c);
                     }
@@ -340,6 +357,21 @@ pub fn parse_sync(xml: &[u8]) -> Result<SyncPage, String> {
             }
         }
     })?;
+    // SyncFolderItems 的标准字段表示“已到末页”，旧响应的 more 字段语义相反。
+    page.more = if !includes_last.is_empty() {
+        !xml_bool(&includes_last).ok_or("EWS IncludesLastItemInRange 无效")?
+    } else if !more_available.is_empty() {
+        xml_bool(&more_available).ok_or("EWS MoreChangesAvailable 无效")?
+    } else {
+        false
+    };
+    if page
+        .changes
+        .iter()
+        .any(|c| c.item_id.is_empty() || (c.kind == "readflagchange" && c.is_read.is_none()))
+    {
+        return Err("EWS 同步变更缺少有效的 ItemId 或 IsRead".into());
+    }
     Ok(page)
 }
 
@@ -357,11 +389,7 @@ pub fn parse_item(xml: &[u8]) -> Result<(String, String, Vec<u8>, Option<bool>),
         }
         Ev::Text(t) if last(path) == "MimeContent" => mime.push_str(&t),
         Ev::Text(t) if last(path) == "IsRead" && is_read.is_none() => {
-            is_read = match t.trim() {
-                "true" | "1" => Some(true),
-                "false" | "0" => Some(false),
-                _ => None,
-            };
+            is_read = xml_bool(&t);
         }
         _ => {}
     })?;

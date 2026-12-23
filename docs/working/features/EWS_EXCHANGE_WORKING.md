@@ -1,7 +1,7 @@
 # Exchange EWS 账户支持工作点（2026-12-18）
 
 - **分支与提交**：`feat/ews-exchange`，BASE `56545c9`（设计文档提交），代码 HEAD `c68950d`。设计文档 [EWS_EXCHANGE_PLAN](../../plans/EWS_EXCHANGE_PLAN.md)（已提交）；执行 plan 与 SDD 台账为本地工作产物，不入 PR。
-- **范围**：8 任务计划——1 NTLMv2 客户端、2 EWS SOAP 客户端、3 账号模型/校验/表单、4 存储/同步/文件夹/已读回写、5 发信/定时/连接测试、6 文档与全量门禁、7 用户授权实机验收、8 PR。Tasks 1–7 已完成（Task 7 实测见下），Task 8 未执行。
+- **范围**：8 任务计划——1 NTLMv2 客户端、2 EWS SOAP 客户端、3 账号模型/校验/表单、4 存储/同步/文件夹/已读回写、5 发信/定时/连接测试、6 文档与全量门禁、7 用户授权实机验收、8 PR。Tasks 1–7 已完成（Task 7 实测见下），Task 8 已通过 [PR #7](https://github.com/ansermail/anser/pull/7) 合入主线。
 - **目标**：让雁信接入只暴露 EWS 的企业内网 Exchange 邮箱（实测内网 Exchange 2010：IMAP/POP3/SMTP 全灭或明文，EWS over HTTPS + NTLM 是唯一满足「强制证书校验 + 加密」红线的全功能路）。不改动 IMAP/POP3/SMTP 既有行为。
 
 ## 各任务落地（commits）
@@ -55,9 +55,9 @@
 - **清理**：仅按精确 ItemId 对本次自建两封（INBOX 副本 + Sent 副本）执行 EWS DeleteItem（DeleteType=MoveToDeletedItems，可恢复删除；仓库无 DeleteItem 构造器，清理信封由 harness 构造、仍经仓库 `call_with` NTLM 传输投递），两封均 Success；随后同步的 Delete 事件将两条来源置 active=0 确认服务器侧删除。测试副本留在「已删除邮件」，未触碰其他真实邮件；本地临时库运行后销毁。
 - **仍未验证**：云端构建、正式发布；PGP+EWS 实网发送（用户无 PGP 密钥，不扩授权）；定时发送实网（`send_scheduled` 钥匙串路由）；`send()`/`send_scheduled()` 完整钥匙串路由（harness 走 send_with seam）；MIC 路径（服务器 Type2 无 AvFlags，无法实网触发）。
 
-## 已知边界与遗留 minor（评审裁定推迟，不阻塞 PR）
+## 已知边界
 
-- DisplayName 重名文件夹 first-match（与 IMAP 同名行为一致）。
+- 不同父目录下的同名子文件夹按层级路径区分。旧目录名只在无歧义时回退。
 - FindFolder 返回行全部 `selectable=true`（msgfolderroot 已排除日历/联系人等非邮件目录）。
 - INBOX 识别仅中英别名（德/法语等服务器需 DistinguishedFolderId 解析）。
 - 后端错误串硬编码中文为存量惯例（前端 toast 原样展示），i18n 债务后续统一治理。
@@ -68,17 +68,11 @@
 - `send()`/`send_scheduled()` 的 ews 路由未直测（钥匙串依赖，同 SMTP 先例）：Task 7 已实网覆盖 send_with + 真实投递核心 seam（即时发送）；完整钥匙串路由与定时发送实网仍未验证。
 - 前后端 URL 校验非严格镜像；大写 scheme `HTTPS://` 被拒（从严）；URL 带端口时占位 host 含 `:port`（仅展示）。
 
-## 下一步
-
-1. **Task 7 授权实机验收已完成（2026-12-22）**：结果见上「实机验收证据」；企业域 Type3 被接受，无需改码；MIC 路径因服务器 Type2 无 AvFlags 无法实网触发，维持单测覆盖。
-2. **Task 8 PR**：`gh auth login` 浏览器确认（用户闸门）后 push `feat/ews-exchange`，PR 至 `ansermail/anser:main`，body 含动机/实测证据/设计链接/测试/授权验收/局限。
-3. 云端构建与正式发布未验证；未验收分支不混入正式发布。
-
 ## 外部评审修复（2026-12-23，PR #7 核查反馈）
 
-8 条指控逐条对代码核实：7 条直接属实；「密送遗漏」初判不成立（MIME 构建调用了 bcc()），RED 测试推翻初判——lettre 0.11 默认 drop_bcc，提交的 MIME 实际不含 Bcc 头，指控成立。核实结论与修复：
+[作者在原 PR 评论中提供了两笔修复](https://github.com/ansermail/anser/pull/7#issuecomment-7977774085)。原提交 `25a069a`、`fad79fb` 依次对应主线 `92e58d9`、`bc2c70e`，文件内容已比对一致。下表记录作者改动。
 
-| 指控 | 核实 | 修复 |
+| 问题 | 核实 | 修复 |
 | --- | --- | --- |
 | 密送遗漏却显示成功 | 属实（lettre 默认丢 Bcc 头） | build_message_parts 对 ews 协议 keep_bcc()；SMTP 信封携带 Bcc、头部不泄露的既有行为不变并有回归断言 |
 | 不完整回执判成功删草稿 | 属实（scan 容忍截断） | scan 到 Eof 元素栈非空即 Err；create_item_succeeded 要求 scan 完整成功，截断的 Success 片段→uncertain、草稿保留 |
@@ -89,4 +83,12 @@
 | 同名子文件夹刷新失败 | 属实（name=显示名，重名 Err） | 文件夹名按父级链层级限定；sync 按限定名解析，保留无歧义旧名回退 |
 | HTML 登录页判连接成功 | 属实（只查 200+无 Fault） | 连接测试须 parse_folders 非空，否则报「可能遇到登录页或代理拦截」 |
 
-测试：Rust 617 通过 / 9 忽略（基线 602 + 评审修复 14 + edit_account 路径 1），全部先 RED 后 GREEN；cargo fmt / check:i18n / check:ui / format:check / git diff --check 通过。未做实网复测（合成注入传输测试，遵守真实收发授权边界）；Bcc 实网投递、IsRead 实网回传待维护者环境或后续授权验收。
+作者报告的测试结果为 Rust 617 通过 / 9 忽略（基线 602 + 评审修复 14 + edit_account 路径 1），全部先 RED 后 GREEN；cargo fmt / check:i18n / check:ui / format:check / git diff --check 通过。未做实网复测（合成注入传输测试，遵守真实收发授权边界）；Bcc 实网投递、IsRead 实网回传待维护者环境或后续授权验收。
+
+## 维护者复核（2026-12-23）
+
+- **代码完成**。原 PR 合并后在作者分支上追加的两笔提交通过 7/9 项复现测试。仅兼容 MoreChangesAvailable 的数字值仍会在标准响应中提前结束，仅在 GetItem 中获取 IsRead 则会遗漏 ReadFlagChange。补齐两项后，读取同步页时先验证游标，拒绝停滞的续页、缺少标识和无效的已读事件。收到已读变更时不下载原件，不覆盖本地待回写意图，按需更新 ChangeKey。
+- **自动测试通过**。macOS arm64，在独立工作区临时应用上次的 9 项测试补丁，执行 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib pr7_`，补修后全部通过。移除临时补丁，保留标准多页、纯已读事件、错误游标及定时密送断言。`pnpm test:rust` 619 项库测试及 1 项集成测试通过，9 项既定忽略。vendored imap-proto 40 项、`cargo fmt --check` 与 `git diff --check` 通过。
+- **真实场景验收**。本轮未验证。下一步需验证真实 Exchange 多页、跨设备已读、密送投递及收件人看不到密送名单。另需单独跟进在线阅读与空间估算回落 POP3、自动收取范围仅 INBOX 的既有问题。
+- **云端构建**。未验证。
+- **正式发布**。未验证。

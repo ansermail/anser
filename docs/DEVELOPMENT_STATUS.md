@@ -2,6 +2,14 @@
 
 依据 PRD 第 5、8、9 节、实施记录和当前代码核查。当前仍为 Alpha；功能代码已存在与真实场景验收通过分别记录。早期回归使用临时存储/演示数据；2026-10-05 用户授权后增加当前腾讯企业邮箱与 QQ 邮箱互发测试，未向其他地址发送，未删除真实邮件。
 
+## [Exchange EWS 复核](working/features/EWS_EXCHANGE_WORKING.md)（2026-12-23，开发版）
+
+- **代码完成**。接入 [PR #7 作者补交的两笔修复](https://github.com/ansermail/anser/pull/7#issuecomment-7977774085)，覆盖密送、截断响应、目录重名、换服务器、连接验证等问题。复测发现标准分页和独立已读事件仍未处理，已补齐这两条路径。
+- **自动测试通过**。原 9 项复现用例从 7 项通过提升到全部通过。最终 Rust 库 619 项通过、9 项既定忽略，集成测试 1 项与 vendored imap-proto 40 项通过。Rust 格式及差异检查通过。本轮无前端改动，未重跑前端测试。
+- **真实场景验收**。本轮仅使用模拟响应和临时库。Exchange 密送实际投递与地址隐藏、真实多页邮箱及跨设备已读同步未验证。
+- **云端构建**。未验证。
+- **正式发布**。未验证。
+
 ## 窗口自适应与读写布局（2026-12-23，基于 0.1.60 的本地开发版）
 
 - **追加调整**。单栏邮件操作栏移到「返回邮件列表」下方，发件人与收件人连续显示，键盘焦点同步调整。专项测试 15 项、格式检查、生产与网页预览构建通过，Chrome 和独立 macOS WKWebView 使用虚构数据复核。安装版、Windows、Linux、真实触屏、云端构建和正式发布未验证。
@@ -14,9 +22,8 @@
 ## [未发布 开发中](working/features/EWS_EXCHANGE_WORKING.md) · Exchange EWS 账户支持（2026-12-18）
 
 - **代码完成**。新增 `ews` 协议后端与「Exchange（EWS）」账号入口，覆盖手写 NTLMv2 认证、可注入传输的 EWS SOAP 客户端、账号模型与表单校验、文件夹发现与增量同步、已读回写、CreateItem SendAndSaveCopy 发信/定时发信及连接测试；IMAP/POP3/SMTP 既有行为不变。Tasks 1–5 提交范围 `56545c9..c68950d`（11 个提交），每个任务经独立评审通过。设计取舍、验证证据与已知边界见 [EWS 工作点](working/features/EWS_EXCHANGE_WORKING.md)。
-- **自动测试通过**。Rust 全量 617 项通过、9 项既定忽略，另有 1 项集成测试；vendored `imap-proto` 40 项通过。`cargo fmt --check`、`pnpm check:ui`、`pnpm check:i18n`（2,320 条双语键）、`pnpm format:check`、`pnpm build` 与 `git diff --check` 通过；`pnpm test:changed` 在纯文档改动下无用例入选，另行直跑 account-dialog / remove-account-dialog / remote-folder-actions 三个 EWS 相关前端文件，17 项全部通过。逐项命令与结果见 [EWS 工作点](working/features/EWS_EXCHANGE_WORKING.md)。
+- **自动测试通过**。Rust 全量 602 项通过、9 项既定忽略，另有 1 项集成测试；vendored `imap-proto` 40 项通过。`cargo fmt --check`、`pnpm check:ui`、`pnpm check:i18n`（2,320 条双语键）、`pnpm format:check`、`pnpm build` 与 `git diff --check` 通过；`pnpm test:changed` 在纯文档改动下无用例入选，另行直跑 account-dialog / remove-account-dialog / remote-folder-actions 三个 EWS 相关前端文件，17 项全部通过。逐项命令与结果见 [EWS 工作点](working/features/EWS_EXCHANGE_WORKING.md)。
 - **真实场景验收＝通过（2026-12-22，用户明确授权的例外，Task 7）**。内网 Exchange 2010（mail.example.internal，主机名脱敏）直连、无代理、TLS 系统信任链校验：NTLM 握手末腿 HTTP 200，生产 Type3 的企业域形态（key 与域字段自洽）被服务器接受（此前遗留裁定就此实证，无需改码）；FindFolder 返回 9 个文件夹；INBOX 同步入库 76 封，最新一封 MIME 存档与 GetItem 原件逐字节一致且检索/FTS 可命中；自发自收「雁信联调」（收件人仅本人公司邮箱，地址脱敏）经 send_with + 仓库投递核心完成，CreateItem 正面成功凭据、outbox sent、Sent 文件夹同步带回服务器副本、INBOX 收到自收副本；已读回写 UpdateItem Success 且新 ChangeKey 持久化；清理仅按精确 ItemId 删除本次自建两封（MoveToDeletedItems 可恢复），同步 Delete 事件确认墓碑。凭据经钥匙串→stdin→内存，不入 argv/日志/Git；临时 harness 与临时库运行后销毁。未验证：云端构建、正式发布、PGP+EWS 实网发送（无 PGP 密钥）、定时发送实网、MIC 路径（服务器 Type2 无 AvFlags）。详见 [EWS 工作点](working/features/EWS_EXCHANGE_WORKING.md)。
-- **外部评审修复（2026-12-23）**。PR 外部核查 8 条指控逐条对代码核实后全部修复：截断 XML 一律报错（同步游标不再因截断页推进、发信成功凭据须完整响应否则结果不明）；MoreChangesAvailable 兼容 XML 布尔 "1"；GetItem 增取 IsRead，他端已读状态回传派生索引（本地待回写意图与本地导入覆盖优先，MIME 存档不动）；更换 EWS URL 清空同步游标与映射（save_account 与 edit_account 双路径，存档保留）；文件夹名按父级层级限定，重名子文件夹不再使目录刷新失败；连接测试须解析出非空 FindFolder 响应，200 登录页不再判成功；EWS 提交 MIME 保留 Bcc 头（lettre 默认丢弃，SMTP 信封行为不变）。新增 15 项回归测试。
 - **云端构建＝未验证**。
 - **正式发布＝未验证**。未验收分支不混入正式发布。
 

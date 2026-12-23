@@ -1,5 +1,9 @@
 # 实施与验收状态
 
+## Exchange EWS 同步（2026-12-23，开发版）
+
+`src-tauri/src/ews.rs` 解析 [SyncFolderItems](https://learn.microsoft.com/en-us/exchange/client-developer/web-service-reference/syncfolderitems-operation)，以 [IncludesLastItemInRange](https://learn.microsoft.com/en-us/exchange/client-developer/web-service-reference/includeslastiteminrange) 判断末页，兼容 MoreChangesAvailable。单独的 [ReadFlagChange](https://learn.microsoft.com/en-us/exchange/client-developer/web-service-reference/readflagchange) 通过活跃来源关联本地邮件，按需更新 ChangeKey 和已读索引。已有本地覆盖或尚待回写的已读意图优先，原始 MIME 保持不变。具体复测结果见 [EWS 工作点](working/features/EWS_EXCHANGE_WORKING.md)。
+
 ## 自适应主窗口（2026-12-23，开发版）
 
 `src/components/resizable-layout.tsx` 根据列表、阅读区和导航的可用宽度切换分栏。单栏保留相同的列表和阅读实例，隐藏区域设为 inert。用户拖动分栏后记录偏好，临时布局变化只在当前窗口生效。三份主窗口配置下限统一为 680×650。写信预览、工作台清单和设置分类各自按实际容器宽度切换。验收结果及限制见[布局工作点](working/features/ADAPTIVE_LAYOUT_AUDIT_WORKING.md)。

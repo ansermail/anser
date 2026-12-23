@@ -812,45 +812,55 @@ impl Store {
         &self,
         a: &Account,
         folder: &str,
-        remote: &str,
+        item_id: &str,
         read: bool,
+        change_key: Option<&str>,
     ) -> Result<bool> {
+        let remote = format!("ews:{item_id}");
         let mut db = self.db()?;
+        // 未变化的 GetItem 不读取正文，也不占用写锁。
+        let candidate = |db: &rusqlite::Connection| -> Result<Option<String>> {
+            db.query_row(
+                "SELECT m.id FROM sources s JOIN message_listing m ON m.id=s.mail_id AND m.account_id=s.account_id
+                 WHERE s.account_id=?1 AND s.folder=?2 AND s.remote_id=?3 AND s.active=1
+                   AND json_extract(m.data,'$.isRead')!=?4 AND json_extract(m.data,'$.localReadOverride') IS NULL
+                   AND NOT EXISTS(SELECT 1 FROM server_operations o WHERE o.account_id=s.account_id
+                       AND o.folder=s.folder AND o.remote_id=s.remote_id AND o.action='read'
+                       AND o.status IN ('queued','running','blocked') AND json_extract(o.data,'$.identity')=?5
+                       AND json_extract(o.data,'$.mailId')=m.id
+                       AND json_extract(o.data,'$.value')=json_extract(m.data,'$.isRead'))",
+                params![a.id, folder, remote, read, crate::operations::identity(a)],
+                |r| r.get(0)
+            ).optional().map_err(err)
+        };
+        let key = change_key.filter(|key| !key.is_empty());
+        if key.is_none() && candidate(&db)?.is_none() {
+            return Ok(false);
+        }
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(err)?;
-        let row: Option<(String, String)> = tx
-            .query_row(
-                "SELECT m.id,m.data FROM sources s JOIN messages m ON m.id=s.mail_id AND m.account_id=s.account_id WHERE s.account_id=?1 AND s.folder=?2 AND s.remote_id=?3 AND s.active=1",
-                params![a.id, folder, remote],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()
-            .map_err(err)?;
-        let Some((id, data)) = row else {
-            return Ok(false);
-        };
-        let mut mail: Mail = serde_json::from_str(&data).map_err(err)?;
-        if mail.is_read == read || mail.local_read_override.is_some() {
-            return Ok(false);
+        let current = crate::remote::account_in(&tx, &a.id)?;
+        if !current.enabled || !current.same_connection(a) {
+            return Err(crate::network::SYNC_STOPPED_BY_ACCOUNT_CHANGE.into());
         }
-        let protected: bool = tx
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM server_operations WHERE account_id=?1 AND folder=?2 AND remote_id=?3 AND action='read' AND status IN ('queued','running','blocked') AND json_extract(data,'$.identity')=?4 AND json_extract(data,'$.value')=?5)",
-                params![a.id, folder, remote, crate::operations::identity(a), mail.is_read],
-                |r| r.get(0),
-            )
-            .map_err(err)?;
-        if protected {
-            return Ok(false);
+        if let Some(key) = key {
+            tx.execute("UPDATE ews_items SET change_key=?4 WHERE account_id=?1 AND folder=?2 AND item_id=?3 AND active=1 AND change_key!=?4",
+                params![a.id, folder, item_id, key]).map_err(err)?;
         }
-        if !read && crate::search::is_non_unread_mail(&tx, &id)? {
-            return Ok(false);
+        let mut changed = false;
+        if let Some(id) = candidate(&tx)? {
+            if read || !crate::search::is_non_unread_mail(&tx, &id)? {
+                tx.execute(
+                    "UPDATE messages SET data=json_set(data,'$.isRead',json(?2)) WHERE id=?1",
+                    params![id, if read { "true" } else { "false" }],
+                )
+                .map_err(err)?;
+                changed = true;
+            }
         }
-        mail.is_read = read;
-        Self::update_mail_in(&tx, &mail)?;
         tx.commit().map_err(err)?;
-        Ok(true)
+        Ok(changed)
     }
     /// 来源对应的本地邮件 id（ingest 只返回是否新邮件，不回传 id）。
     pub(crate) fn source_mail_id(

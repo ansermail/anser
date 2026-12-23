@@ -1972,6 +1972,13 @@ fn sync_ews_pages(
         )?;
         ews_fault_check(&body)?;
         let page = crate::ews::parse_sync(&body)?;
+        if page.state.is_empty() || (page.more && state.as_deref() == Some(&page.state)) {
+            return Err("EWS SyncFolderItems 响应缺少 SyncState 或分页游标未推进".into());
+        }
+        let current = store.account(&a.id)?;
+        if !current.enabled || !current.same_connection(a) {
+            return Err(SYNC_STOPPED_BY_ACCOUNT_CHANGE.into());
+        }
         for change in &page.changes {
             match change.kind.as_str() {
                 "create" | "update" => {
@@ -1997,7 +2004,7 @@ fn sync_ews_pages(
                         return Err(SYNC_STOPPED_BY_ACCOUNT_CHANGE.into());
                     }
                     let remote = format!("ews:{item_id}");
-                    if store.ingest(&latest, folder, &remote, &raw, false)? {
+                    if store.ingest(&latest, folder, &remote, &raw, is_read.unwrap_or(false))? {
                         count += 1;
                         updated();
                     }
@@ -2008,9 +2015,22 @@ fn sync_ews_pages(
                     // 其他设备（Outlook/OWA）的已读变更随同步带回：只改派生
                     // 索引，本地待回写意图优先，MIME 存档绝不改写。
                     if let Some(read) = is_read {
-                        if store.ews_merge_server_read(&latest, folder, &remote, read)? {
+                        if store.ews_merge_server_read(&latest, folder, &item_id, read, None)? {
                             updated();
                         }
+                    }
+                }
+                "readflagchange" => {
+                    // 纯标记事件不需要重新下载 MIME，也不能生成反向回写。
+                    let read = change.is_read.ok_or("EWS 已读变更缺少 IsRead")?;
+                    if store.ews_merge_server_read(
+                        a,
+                        folder,
+                        &change.item_id,
+                        read,
+                        Some(&change.change_key),
+                    )? {
+                        updated();
                     }
                 }
                 "delete" => {
@@ -2020,9 +2040,6 @@ fn sync_ews_pages(
                 }
                 _ => {}
             }
-        }
-        if page.state.is_empty() {
-            return Err("EWS SyncFolderItems 响应缺少 SyncState".into());
         }
         store.ews_set_state(&a.id, folder, &page.state)?;
         state = Some(page.state);
@@ -3909,6 +3926,7 @@ mod tests {
         let bodies = seen.borrow();
         assert_eq!(bodies.len(), 1);
         assert_eq!(ews_mime_b64(&bodies[0]), raw);
+        assert!(String::from_utf8_lossy(&raw).contains("Bcc: private@example.com"));
         assert_eq!(store.outbox().unwrap()[0].status, "sent");
         assert_eq!(ews_sent_ingest_count(&store, &d.id), 0);
     }
@@ -4003,6 +4021,107 @@ mod tests {
         .is_err());
         assert_eq!(seen.borrow().len(), 1);
     }
+    #[test]
+    fn ews_sync_standard_pages_apply_read_flags_without_downloading_mime() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        store
+            .ingest(&a, "INBOX", "ews:A", &crate::tests::raw(), false)
+            .unwrap();
+        let id = store
+            .source_mail_id(&a.id, "INBOX", "ews:A")
+            .unwrap()
+            .unwrap();
+        store
+            .ews_upsert_item(&a.id, "INBOX", "A", "CK1", &id)
+            .unwrap();
+        let t = ews_fake_transport(
+            move |soap| {
+                if soap.contains("FindFolder") {
+                    return Ok((200, EWS_FOLDERS.to_vec()));
+                }
+                assert!(soap.contains("SyncFolderItems"));
+                let (state, last, changes) = if soap.contains("<m:SyncState>S1</m:SyncState>") {
+                    (
+                        "S2",
+                        "true",
+                        r#"<t:ReadFlagChange><t:ItemId Id="A" ChangeKey="CK2"/><t:IsRead>1</t:IsRead></t:ReadFlagChange>"#,
+                    )
+                } else if soap.contains("<m:SyncState>S2</m:SyncState>") {
+                    (
+                        "S3",
+                        "1",
+                        r#"<t:ReadFlagChange><t:ItemId Id="A"/><t:IsRead>false</t:IsRead></t:ReadFlagChange>"#,
+                    )
+                } else {
+                    ("S1", "false", "")
+                };
+                let page = ews_sync_page_xml(changes, state, false).replace(
+                    "<m:MoreChangesAvailable>false</m:MoreChangesAvailable>",
+                    &format!("<m:IncludesLastItemInRange>{last}</m:IncludesLastItemInRange>"),
+                );
+                Ok((200, page.into_bytes()))
+            },
+            Default::default(),
+        );
+        let sync = || sync_ews_with_transport(&store, &a, "p", "INBOX", &t, || {}).unwrap();
+        assert_eq!(sync(), 0);
+        assert_eq!(
+            store.ews_state(&a.id, "INBOX").unwrap().as_deref(),
+            Some("S2")
+        );
+        assert!(store.mail(&id).unwrap().is_read);
+        assert_eq!(sync(), 0);
+        assert!(!store.mail(&id).unwrap().is_read);
+        assert_eq!(
+            store
+                .ews_change_key(&a.id, "INBOX", "A")
+                .unwrap()
+                .as_deref(),
+            Some("CK2")
+        );
+        assert_eq!(store.server_operations().unwrap().pending, 0);
+        assert_eq!(
+            crate::archive::read_raw(&store.root, &store.mail(&id).unwrap().hash).unwrap(),
+            crate::tests::raw()
+        );
+    }
+
+    #[test]
+    fn ews_sync_rejects_invalid_read_flags_and_stalled_paging() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        store.ews_set_state(&a.id, "INBOX", "S1").unwrap();
+        for page in [
+            ews_sync_page_xml(
+                r#"<t:ReadFlagChange><t:ItemId Id="A"/><t:IsRead>?</t:IsRead></t:ReadFlagChange>"#,
+                "S2",
+                false,
+            ),
+            ews_sync_page_xml("", "S1", true),
+        ] {
+            let t = ews_fake_transport(
+                move |soap| {
+                    if soap.contains("FindFolder") {
+                        Ok((200, EWS_FOLDERS.to_vec()))
+                    } else {
+                        Ok((200, page.as_bytes().to_vec()))
+                    }
+                },
+                Default::default(),
+            );
+            assert!(sync_ews_with_transport(&store, &a, "p", "INBOX", &t, || {}).is_err());
+            assert_eq!(
+                store.ews_state(&a.id, "INBOX").unwrap().as_deref(),
+                Some("S1")
+            );
+        }
+    }
+
     #[test]
     fn ews_sync_more_changes_numeric_one_requests_next_page() {
         let temp = tempfile::tempdir().unwrap();
