@@ -1486,12 +1486,23 @@ impl Mailbox {
         // send() owns the draft/outbox lifecycle exactly like the desktop path,
         // including the duplicate guard that never auto-resends uncertain sends.
         let message = crate::network::send(&self.store, &compose)
-            .map_err(|error| format!("Send failed: {error}"))?;
+            .map_err(|error| format!("Send failed: {}", send_error_text(&error)))?;
         Ok(json!({
             "draftId": compose.id,
             "status": "submitted",
             "message": message
         }))
+    }
+}
+
+/// 跨进程竞态的败者撞 outbox 主键（真正的串行点）：把裸 UNIQUE 报错映射为
+/// 与锁定谓词一致的友好文案，避免向 MCP 客户端泄露存储细节。
+pub(crate) fn send_error_text(error: &str) -> String {
+    if error.contains("UNIQUE constraint failed: outbox.id") {
+        "This draft already has a sending record; check Sent/Outbox in Anser before retrying."
+            .into()
+    } else {
+        error.to_string()
     }
 }
 

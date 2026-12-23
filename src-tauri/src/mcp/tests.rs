@@ -825,3 +825,13 @@ fn send_draft_passes_through_disabled_account_error() {
     assert_eq!(outbox_count(&store), 0);
     assert!(call(&writable, "get_draft", json!({"draftId": draft_id})).is_ok());
 }
+
+#[test]
+fn send_error_text_maps_race_loser_unique_to_friendly_lock_message() {
+    let mapped = tools::send_error_text("UNIQUE constraint failed: outbox.id");
+    assert_eq!(
+        mapped,
+        "This draft already has a sending record; check Sent/Outbox in Anser before retrying."
+    );
+    assert_eq!(tools::send_error_text("此账号已暂停"), "此账号已暂停");
+}
