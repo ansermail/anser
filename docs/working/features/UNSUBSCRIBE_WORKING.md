@@ -26,7 +26,10 @@
 
 ## 验证证据
 
-（待门禁完成后填写）
+- **Rust 全量**（合并 main `ab96412` 后）：655 项库测试通过、0 失败、9 项既定忽略；MCP stdio 集成测试 1 项通过（2026-12-23 16:54）。
+- **前端**：`mail-unsubscribe.test.tsx` 8 项、`mcp-setup` 5 项、`App.test.tsx` 111 项通过；完整前端套件 730 项通过（preview-api 与 translation-activity 两项在并行负载下超时，单独复跑均通过，属已知负载抖动）。
+- **静态门禁**：`cargo fmt --check`、`pnpm check:i18n`（2,338 条双语）、`pnpm check:ui`、`pnpm format:check`、`git diff --check` 全部通过。
+- **TDD 轨迹**：解析/执行缝/MCP 守卫 RED（12 失败/7 通过，桩实现）→ GREEN（19 项过滤通过）；合并 send_draft 后计数断言更新为 18/26 并复跑全量。
 
 ## 未验证
 
