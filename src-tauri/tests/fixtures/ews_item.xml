@@ -9,6 +9,7 @@
             <t:Message>
               <t:ItemId Id="AA-item-1" ChangeKey="ck1"/>
               <t:MimeContent CharacterSet="UTF-8">RnJvbTogYUBiDQpTdWJqZWN0OiB0DQoNCmJvZHk=</t:MimeContent>
+              <t:IsRead>true</t:IsRead>
             </t:Message>
           </m:Items>
         </m:GetItemResponseMessage>

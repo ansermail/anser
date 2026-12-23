@@ -381,14 +381,44 @@ impl Store {
     }
     pub fn save_account(&self, a: &Account) -> Result<()> {
         a.validate()?;
-        self.db()?
-            .execute(
-                "INSERT INTO accounts(id,data,position)
+        let mut db = self.db()?;
+        let tx = db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(err)?;
+        // 更换 EWS 服务器＝更换同步宇宙：旧 SyncState/ItemId 绝不发给新服务器。
+        // 与 upsert 同事务清空增量游标与映射、停用 ews: 来源（同 ews_delete_item
+        // 模式）；MIME 存档与本地邮件记录一律保留。
+        let old: Option<String> = tx
+            .query_row("SELECT data FROM accounts WHERE id=?1", [&a.id], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(err)?;
+        if let Some(data) = old {
+            let old: Account = serde_json::from_str(&data).map_err(err)?;
+            if old.protocol == "ews"
+                && a.protocol == "ews"
+                && old.ews_url.trim() != a.ews_url.trim()
+            {
+                tx.execute("DELETE FROM ews_sync_state WHERE account_id=?1", [&a.id])
+                    .map_err(err)?;
+                tx.execute("DELETE FROM ews_items WHERE account_id=?1", [&a.id])
+                    .map_err(err)?;
+                tx.execute(
+                    "UPDATE sources SET active=0 WHERE account_id=?1 AND remote_id LIKE 'ews:%'",
+                    [&a.id],
+                )
+                .map_err(err)?;
+            }
+        }
+        tx.execute(
+            "INSERT INTO accounts(id,data,position)
              VALUES(?1,?2,COALESCE((SELECT MAX(position)+1 FROM accounts),0))
              ON CONFLICT(id) DO UPDATE SET data=excluded.data",
-                params![a.id, serde_json::to_string(a).map_err(err)?],
-            )
-            .map_err(err)?;
+            params![a.id, serde_json::to_string(a).map_err(err)?],
+        )
+        .map_err(err)?;
+        tx.commit().map_err(err)?;
         self.wake.realtime.notify();
         self.wake.operations.notify();
         self.wake.directory_operations.notify();
@@ -765,6 +795,55 @@ impl Store {
         )
         .map_err(err)?;
         tx.commit().map_err(err)
+    }
+    /// EWS 同步观察到的服务器已读状态：只更新派生索引（messages.data），
+    /// 绝不改写 MIME 存档，也不入队回写。本地导入覆盖（localReadOverride）
+    /// 与尚未完成的本地回写意图（queued/running/blocked 且目标值等于当前
+    /// 本地值、连接身份一致）优先，服务器观察不得覆盖；已发送/草稿类邮件
+    /// 不接受未读观察。返回是否实际发生变更。
+    pub(crate) fn ews_merge_server_read(
+        &self,
+        a: &Account,
+        folder: &str,
+        remote: &str,
+        read: bool,
+    ) -> Result<bool> {
+        let mut db = self.db()?;
+        let tx = db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(err)?;
+        let row: Option<(String, String)> = tx
+            .query_row(
+                "SELECT m.id,m.data FROM sources s JOIN messages m ON m.id=s.mail_id AND m.account_id=s.account_id WHERE s.account_id=?1 AND s.folder=?2 AND s.remote_id=?3 AND s.active=1",
+                params![a.id, folder, remote],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(err)?;
+        let Some((id, data)) = row else {
+            return Ok(false);
+        };
+        let mut mail: Mail = serde_json::from_str(&data).map_err(err)?;
+        if mail.is_read == read || mail.local_read_override.is_some() {
+            return Ok(false);
+        }
+        let protected: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM server_operations WHERE account_id=?1 AND folder=?2 AND remote_id=?3 AND action='read' AND status IN ('queued','running','blocked') AND json_extract(data,'$.identity')=?4 AND json_extract(data,'$.value')=?5)",
+                params![a.id, folder, remote, crate::operations::identity(a), mail.is_read],
+                |r| r.get(0),
+            )
+            .map_err(err)?;
+        if protected {
+            return Ok(false);
+        }
+        if !read && crate::search::is_non_unread_mail(&tx, &id)? {
+            return Ok(false);
+        }
+        mail.is_read = read;
+        Self::update_mail_in(&tx, &mail)?;
+        tx.commit().map_err(err)?;
+        Ok(true)
     }
     /// 来源对应的本地邮件 id（ingest 只返回是否新邮件，不回传 id）。
     pub(crate) fn source_mail_id(
@@ -1943,6 +2022,65 @@ mod tests {
         assert_eq!(
             s.ews_change_key(&a.id, "INBOX", "ITEM_A").unwrap().unwrap(),
             "CK3"
+        );
+    }
+    #[test]
+    fn save_account_ews_url_change_resets_sync_state_and_sources() {
+        let temp = tempfile::tempdir().unwrap();
+        let s = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        s.save_account(&a).unwrap();
+        s.ews_set_state(&a.id, "INBOX", "S1").unwrap();
+        s.ingest(&a, "INBOX", "ews:ITEM_A", &crate::tests::raw(), false)
+            .unwrap();
+        let mail_id = s
+            .source_mail_id(&a.id, "INBOX", "ews:ITEM_A")
+            .unwrap()
+            .unwrap();
+        s.ews_upsert_item(&a.id, "INBOX", "ITEM_A", "CK1", &mail_id)
+            .unwrap();
+        // 同一端点重复保存（trim 后相同）：游标与映射保留。
+        let mut same = a.clone();
+        same.ews_url = format!("{} ", a.ews_url);
+        s.save_account(&same).unwrap();
+        assert_eq!(s.ews_state(&a.id, "INBOX").unwrap().unwrap(), "S1");
+        assert_eq!(
+            s.ews_change_key(&a.id, "INBOX", "ITEM_A").unwrap().unwrap(),
+            "CK1"
+        );
+        // 更换服务器：旧 SyncState/ItemId 绝不发给新服务器；来源停用，存档保留。
+        let mut moved = a.clone();
+        moved.ews_url = "https://other.example.com/EWS/Exchange.asmx".into();
+        s.save_account(&moved).unwrap();
+        assert!(s.ews_state(&a.id, "INBOX").unwrap().is_none());
+        assert!(s
+            .ews_change_key(&a.id, "INBOX", "ITEM_A")
+            .unwrap()
+            .is_none());
+        let remaining: i64 = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT (SELECT count(*) FROM ews_items)+(SELECT count(*) FROM ews_sync_state)",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(remaining, 0);
+        let active: i64 = s
+            .db()
+            .unwrap()
+            .query_row(
+                "SELECT active FROM sources WHERE account_id=?1 AND folder='INBOX' AND remote_id='ews:ITEM_A'",
+                [&a.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(active, 0);
+        assert!(s.mail(&mail_id).is_ok());
+        assert_eq!(
+            crate::archive::read_raw(&s.root, &s.mail(&mail_id).unwrap().hash).unwrap(),
+            crate::tests::raw()
         );
     }
     #[test]

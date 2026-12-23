@@ -109,7 +109,8 @@ pub fn get_item_soap(item_id: &str) -> String {
         &format!(
             "<m:GetItem xmlns:m=\"{NS_M}\">\
 <m:ItemShape><t:BaseShape>IdOnly</t:BaseShape>\
-<t:AdditionalProperties><t:FieldURI FieldURI=\"item:MimeContent\"/></t:AdditionalProperties></m:ItemShape>\
+<t:AdditionalProperties><t:FieldURI FieldURI=\"item:MimeContent\"/>\
+<t:FieldURI FieldURI=\"message:IsRead\"/></t:AdditionalProperties></m:ItemShape>\
 <m:ItemIds><t:ItemId Id=\"{}\"/></m:ItemIds></m:GetItem>",
             esc(item_id)
         ),
@@ -142,6 +143,7 @@ pub fn update_item_read_soap(item_id: &str, change_key: &str, read: bool) -> Str
     )
 }
 
+#[derive(Clone)]
 pub struct FolderRow {
     pub id: String,
     pub display: String,
@@ -222,7 +224,15 @@ fn scan(xml: &[u8], mut visit: impl FnMut(&[String], Ev)) -> Result<(), String> 
             Event::Text(e) => visit(&stack, Ev::Text(e.as_ref().to_owned())),
             Event::CData(e) => visit(&stack, Ev::Text(e.as_ref().to_owned())),
             Event::GeneralRef(e) => visit(&stack, Ev::Text(resolve_ref(&e)?)),
-            Event::Eof => break,
+            Event::Eof => {
+                // 元素栈未清空即到达输入末尾＝响应被截断。截断的同步页可能
+                // 已含 SyncState、截断的发信响应可能已含 Success 属性，
+                // 绝不静默当作完整响应，交由调用方按失败/结果不明处理。
+                if !stack.is_empty() {
+                    return Err("EWS XML 响应不完整（截断）".into());
+                }
+                break;
+            }
             _ => {}
         }
     }
@@ -317,7 +327,8 @@ pub fn parse_sync(xml: &[u8]) -> Result<SyncPage, String> {
             },
             Ev::Text(t) => match name {
                 "SyncState" => page.state.push_str(&t),
-                "MoreChangesAvailable" => page.more = t.trim() == "true",
+                // XML Schema boolean 允许 "true" 与 "1" 两种字面量。
+                "MoreChangesAvailable" => page.more = matches!(t.trim(), "true" | "1"),
                 _ => {}
             },
             Ev::Close => {
@@ -332,16 +343,26 @@ pub fn parse_sync(xml: &[u8]) -> Result<SyncPage, String> {
     Ok(page)
 }
 
-pub fn parse_item(xml: &[u8]) -> Result<(String, String, Vec<u8>), String> {
+/// GetItem 响应：ItemId/ChangeKey、MIME 原件字节与服务器已读状态。
+/// IsRead 缺失（旧响应或未请求该属性）时为 None，调用方不得猜测。
+pub fn parse_item(xml: &[u8]) -> Result<(String, String, Vec<u8>, Option<bool>), String> {
     let mut id = String::new();
     let mut change_key = String::new();
     let mut mime = String::new();
+    let mut is_read: Option<bool> = None;
     scan(xml, |path, ev| match ev {
         Ev::Open(a) if last(path) == "ItemId" && id.is_empty() => {
             id = attr(&a, "Id");
             change_key = attr(&a, "ChangeKey");
         }
         Ev::Text(t) if last(path) == "MimeContent" => mime.push_str(&t),
+        Ev::Text(t) if last(path) == "IsRead" && is_read.is_none() => {
+            is_read = match t.trim() {
+                "true" | "1" => Some(true),
+                "false" | "0" => Some(false),
+                _ => None,
+            };
+        }
         _ => {}
     })?;
     if id.is_empty() {
@@ -353,7 +374,7 @@ pub fn parse_item(xml: &[u8]) -> Result<(String, String, Vec<u8>), String> {
     let raw = base64::engine::general_purpose::STANDARD
         .decode(mime.trim())
         .map_err(|e| format!("EWS MimeContent 解码失败：{e}"))?;
-    Ok((id, change_key, raw))
+    Ok((id, change_key, raw, is_read))
 }
 
 /// UpdateItem 成功响应：取回服务端返回的 ItemId/ChangeKey（调用方已先查 fault）。
@@ -377,6 +398,9 @@ pub fn parse_update(xml: &[u8]) -> Result<(String, String), String> {
 
 /// 提取首个 ResponseCode/MessageText（按 local-name，兼容任意前缀）。
 /// Some 即存在故障；成功响应的 ResponseCode=NoError 与缺失均返回 None。
+/// 截断审计：本函数只做尽力提取，忽略 scan 的截断 Err 是安全的——
+/// 非 200 路径调用方本就落错误；200 路径随后必经 parse_*（截断会传播 Err）
+/// 或 create_item_succeeded（截断判无凭据），不会把截断响应当成功。
 pub fn fault(xml: &[u8]) -> Option<(String, String)> {
     let mut code = String::new();
     let mut msg = String::new();
@@ -397,11 +421,13 @@ pub fn fault(xml: &[u8]) -> Option<(String, String)> {
 }
 
 /// CreateItem 成功的正面凭据：CreateItemResponseMessage 携带 ResponseClass="Success"，
-/// 或其子树内出现 ResponseCode=NoError。200 的登录页 / 代理 HTML 两者皆无 → false，
-/// 调用方必须按「结果不明」处理（POST 可能已送达），绝不据此标记已发送。
+/// 或其子树内出现 ResponseCode=NoError，且响应完整（未被截断）。
+/// 200 的登录页 / 代理 HTML 两者皆无 → false；Success 属性刚出现即截断的
+/// 响应同样不算凭据。调用方必须按「结果不明」处理（POST 可能已送达），
+/// 绝不据此标记已发送。
 pub fn create_item_succeeded(xml: &[u8]) -> bool {
     let mut ok = false;
-    let _ = scan(xml, |path, ev| match ev {
+    let complete = scan(xml, |path, ev| match ev {
         Ev::Open(a)
             if last(path) == "CreateItemResponseMessage"
                 && attr(&a, "ResponseClass") == "Success" =>
@@ -417,7 +443,7 @@ pub fn create_item_succeeded(xml: &[u8]) -> bool {
         }
         _ => {}
     });
-    ok
+    ok && complete.is_ok()
 }
 
 pub fn map_fault(code: &str) -> &'static str {
@@ -506,10 +532,25 @@ mod tests {
     }
     #[test]
     fn parse_item_mime() {
-        let (id, ck, raw) = parse_item(ITEM).unwrap();
+        let (id, ck, raw, is_read) = parse_item(ITEM).unwrap();
         assert!(!id.is_empty());
         assert!(!ck.is_empty());
         assert!(raw.starts_with(b"From:"));
+        assert_eq!(is_read, Some(true));
+    }
+    #[test]
+    fn parse_item_is_read_variants() {
+        let with_read = |body: &str| {
+            let xml = format!(
+                r#"<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><m:GetItemResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages" xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types"><m:ResponseMessages><m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Message><t:ItemId Id="I1" ChangeKey="CK1"/><t:MimeContent>RnJvbTogYUBiDQoNCmJvZHk=</t:MimeContent>{body}</t:Message></m:Items></m:GetItemResponseMessage></m:ResponseMessages></m:GetItemResponse></s:Body></s:Envelope>"#
+            );
+            parse_item(xml.as_bytes()).unwrap().3
+        };
+        assert_eq!(with_read("<t:IsRead>true</t:IsRead>"), Some(true));
+        assert_eq!(with_read("<t:IsRead>1</t:IsRead>"), Some(true));
+        assert_eq!(with_read("<t:IsRead>false</t:IsRead>"), Some(false));
+        assert_eq!(with_read("<t:IsRead>0</t:IsRead>"), Some(false));
+        assert_eq!(with_read(""), None);
     }
     #[test]
     fn fault_mapping() {
@@ -599,6 +640,64 @@ mod tests {
   </s:Body>
 </s:Envelope>"#;
         assert!(!create_item_succeeded(find_folder_ok));
+    }
+    #[test]
+    fn scan_rejects_truncated_responses() {
+        // 同步页在 SyncState 之后被截断：游标已出现但信封未闭合，
+        // 绝不能当作完整页推进 SyncState。
+        let text = std::str::from_utf8(SYNC).unwrap();
+        let cut = text.find("</m:SyncState>").unwrap() + "</m:SyncState>".len();
+        let err = parse_sync(&SYNC[..cut]).err().unwrap();
+        assert!(err.contains("截断"), "err={err}");
+        // 目录 / GetItem / UpdateItem 截断同样必须报错。
+        let folders_text = std::str::from_utf8(FOLDERS).unwrap();
+        let cut = folders_text.find("</t:DisplayName>").unwrap() + "</t:DisplayName>".len();
+        assert!(parse_folders(&FOLDERS[..cut])
+            .err()
+            .unwrap()
+            .contains("截断"));
+        let item_text = std::str::from_utf8(ITEM).unwrap();
+        let cut = item_text.find("</m:ResponseCode>").unwrap() + "</m:ResponseCode>".len();
+        assert!(parse_item(&ITEM[..cut]).err().unwrap().contains("截断"));
+        let update = br#"<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><m:UpdateItemResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages"><m:ResponseMessages><m:UpdateItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode>"#;
+        assert!(parse_update(update).err().unwrap().contains("截断"));
+        // 完整响应不受影响（既有夹具解析测试保持通过）。
+        assert!(parse_sync(SYNC).is_ok());
+        assert!(parse_folders(FOLDERS).is_ok());
+        assert!(parse_item(ITEM).is_ok());
+    }
+    #[test]
+    fn create_item_success_rejects_truncated_response() {
+        let full = br#"<?xml version="1.0"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+  <s:Body>
+    <m:CreateItemResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages">
+      <m:ResponseMessages>
+        <m:CreateItemResponseMessage ResponseClass="Success">
+          <m:ResponseCode>NoError</m:ResponseCode>
+        </m:CreateItemResponseMessage>
+      </m:ResponseMessages>
+    </m:CreateItemResponse>
+  </s:Body>
+</s:Envelope>"#;
+        assert!(create_item_succeeded(full));
+        // Success 属性刚出现响应即被截断：成功凭据不完整，必须按结果不明处理。
+        let text = std::str::from_utf8(full).unwrap();
+        let marker = r#"ResponseClass="Success">"#;
+        let cut = text.find(marker).unwrap() + marker.len();
+        assert!(!create_item_succeeded(&full[..cut]));
+    }
+    #[test]
+    fn more_changes_accepts_xml_boolean_one() {
+        // XML Schema boolean 允许 "true" 与 "1" 两种字面量。
+        let xml = br#"<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><m:SyncFolderItemsResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages"><m:ResponseMessages><m:SyncFolderItemsResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:SyncState>S1</m:SyncState><m:MoreChangesAvailable>1</m:MoreChangesAvailable><m:Changes/></m:SyncFolderItemsResponseMessage></m:ResponseMessages></m:SyncFolderItemsResponse></s:Body></s:Envelope>"#;
+        assert!(parse_sync(xml).unwrap().more);
+    }
+    #[test]
+    fn get_item_soap_requests_mime_and_is_read() {
+        let soap = get_item_soap("ITEM-1");
+        assert!(soap.contains(r#"FieldURI="item:MimeContent""#));
+        assert!(soap.contains(r#"FieldURI="message:IsRead""#));
     }
     #[test]
     fn parse_update_returns_new_change_key() {

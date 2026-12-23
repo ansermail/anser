@@ -1813,37 +1813,77 @@ fn ews_folder_role(row: &crate::ews::FolderRow) -> Option<FolderRole> {
         _ => None,
     }
 }
-/// 本地规范名：收件箱固定 INBOX，其余用 DisplayName。
+/// 本地规范名（与 rows 逐位对齐）：收件箱固定 INBOX，其余沿 ParentFolderId
+/// 链拼接 DisplayName（'/' 分隔），避免不同父目录下的同名文件夹在本地目录表
+/// 中冲突。父链缺失或成环时安全截断；完整路径仍重复时追加短 id 片段兜底。
 /// 不透明 FolderId 只在同步时经 FindFolder 解析，绝不落入本地来源记录。
-fn ews_folder_descriptors(rows: &[crate::ews::FolderRow]) -> Vec<crate::remote::FolderDescriptor> {
+fn ews_folder_names(rows: &[crate::ews::FolderRow]) -> Vec<String> {
+    use std::collections::{HashMap, HashSet};
+    let by_id: HashMap<&str, &crate::ews::FolderRow> =
+        rows.iter().map(|r| (r.id.as_str(), r)).collect();
+    let mut used: HashSet<String> = HashSet::new();
     rows.iter()
         .map(|row| {
-            let role = ews_folder_role(row);
-            let name = if role == Some(FolderRole::Inbox) {
+            let base = if ews_folder_role(row) == Some(FolderRole::Inbox) {
                 "INBOX".to_string()
             } else {
-                row.display.clone()
+                let mut parts = vec![row.display.clone()];
+                let mut seen: HashSet<&str> = HashSet::from([row.id.as_str()]);
+                let mut cur = row;
+                while !cur.parent.is_empty() {
+                    let Some(parent) = by_id.get(cur.parent.as_str()) else {
+                        break;
+                    };
+                    if !seen.insert(parent.id.as_str()) {
+                        break;
+                    }
+                    parts.push(parent.display.clone());
+                    cur = parent;
+                }
+                parts.reverse();
+                parts.join("/")
             };
-            crate::remote::FolderDescriptor {
-                name,
-                display_name: row.display.clone(),
-                roles: role.into_iter().collect(),
-                delimiter: None,
-                selectable: true,
+            let mut name = base.clone();
+            if !used.insert(name.clone()) {
+                let fragment: String = row.id.chars().take(8).collect();
+                name = format!("{base}#{fragment}");
+                if !used.insert(name.clone()) {
+                    name = format!("{base}#{}", row.id);
+                    used.insert(name.clone());
+                }
             }
+            name
+        })
+        .collect()
+}
+fn ews_folder_descriptors(rows: &[crate::ews::FolderRow]) -> Vec<crate::remote::FolderDescriptor> {
+    rows.iter()
+        .zip(ews_folder_names(rows))
+        .map(|(row, name)| crate::remote::FolderDescriptor {
+            name,
+            display_name: row.display.clone(),
+            roles: ews_folder_role(row).into_iter().collect(),
+            delimiter: None,
+            selectable: true,
         })
         .collect()
 }
 fn ews_sync_folder_id(rows: &[crate::ews::FolderRow], folder: &str) -> Option<String> {
     if folder.eq_ignore_ascii_case("INBOX") {
-        rows.iter()
+        return rows
+            .iter()
             .find(|r| ews_folder_role(r) == Some(FolderRole::Inbox))
-            .map(|r| r.id.clone())
-    } else {
-        rows.iter()
-            .find(|r| r.display == folder)
-            .map(|r| r.id.clone())
+            .map(|r| r.id.clone());
     }
+    // 先按与目录刷新同一套路径构造匹配规范名。
+    let names = ews_folder_names(rows);
+    if let Some(index) = names.iter().position(|name| name == folder) {
+        return Some(rows[index].id.clone());
+    }
+    // 旧版本缓存的 DisplayName 仍可解析，但同名歧义时绝不猜测。
+    let mut matches = rows.iter().filter(|r| r.display == folder);
+    let first = matches.next()?;
+    matches.next().is_none().then(|| first.id.clone())
 }
 pub fn ews_folders(
     store: &Store,
@@ -1951,7 +1991,7 @@ fn sync_ews_pages(
                     }
                     let body = body?;
                     ews_fault_check(&body)?;
-                    let (item_id, change_key, raw) = crate::ews::parse_item(&body)?;
+                    let (item_id, change_key, raw, is_read) = crate::ews::parse_item(&body)?;
                     let latest = store.account(&a.id)?;
                     if !latest.enabled || !latest.same_connection(a) {
                         return Err(SYNC_STOPPED_BY_ACCOUNT_CHANGE.into());
@@ -1965,6 +2005,13 @@ fn sync_ews_pages(
                         .source_mail_id(&a.id, folder, &remote)?
                         .ok_or("EWS 邮件入库后缺少来源记录")?;
                     store.ews_upsert_item(&a.id, folder, &item_id, &change_key, &mail_id)?;
+                    // 其他设备（Outlook/OWA）的已读变更随同步带回：只改派生
+                    // 索引，本地待回写意图优先，MIME 存档绝不改写。
+                    if let Some(read) = is_read {
+                        if store.ews_merge_server_read(&latest, folder, &remote, read)? {
+                            updated();
+                        }
+                    }
                 }
                 "delete" => {
                     // EWS 无 IMAP UID 语义，不做 reconcile_folder 全量对账；
@@ -2091,7 +2138,7 @@ pub(crate) fn apply_ews_read_with_transport(
             }
             let body = body.map_err(|e| ews_write_failure(store, a, op, e))?;
             ews_fault_check(&body).map_err(|e| ews_write_failure(store, a, op, e))?;
-            let (fresh_id, fresh_key, _raw) =
+            let (fresh_id, fresh_key, _raw, _is_read) =
                 crate::ews::parse_item(&body).map_err(|e| ews_write_failure(store, a, op, e))?;
             if fresh_id != item_id {
                 return Err(Failure::Blocked(
@@ -2246,6 +2293,8 @@ fn ews_submitted_text(store: &Store) -> String {
 }
 /// 连接测试核心：FindFolder 走与收件相同的端点与认证；成功返回 Ok(())，
 /// 前端 account-dialog 以 account.editor.ewsConnected 提示；失败文案已由 call_with 映射。
+/// HTTP 200 且无 SOAP 故障仍不够：200 的登录页 / 代理拦截 HTML 同样满足两者，
+/// 必须解析出至少一个真实文件夹才算验证通过。
 pub(crate) fn ews_test_with_transport(
     a: &Account,
     password: &str,
@@ -2259,7 +2308,14 @@ pub(crate) fn ews_test_with_transport(
         password,
         &crate::ews::find_folder_soap(),
     )?;
-    ews_fault_check(&body)
+    ews_fault_check(&body)?;
+    let rows = crate::ews::parse_folders(&body)?;
+    if rows.is_empty() {
+        return Err(
+            "EWS 端点未返回有效的文件夹列表，可能遇到登录页或代理拦截，请检查 URL 与网络".into(),
+        );
+    }
+    Ok(())
 }
 
 fn inline_images(html: &str) -> Result<(String, Vec<SinglePart>, usize)> {
@@ -2348,7 +2404,14 @@ fn build_message_parts(
     files: &[crate::compose_files::AttachmentBytes],
     extra_pgp_key: Option<(String, Vec<u8>)>,
 ) -> Result<Message> {
-    let mut builder = Message::builder()
+    let mut builder = Message::builder();
+    if a.protocol == "ews" {
+        // EWS CreateItem 只消费 MIME，没有 SMTP 信封：Bcc 必须保留在提交的
+        // 原件头里，由 Exchange 按头部分类投递收件人并在投递时去除 Bcc。
+        // SMTP 路径仍走信封携带 Bcc，头部绝不泄露（既有防回归约束不变）。
+        builder = builder.keep_bcc();
+    }
+    let mut builder = builder
         .from(a.email.parse().map_err(err)?)
         .message_id(Some(format!(
             "<{}@{}>",
@@ -2790,9 +2853,35 @@ mod tests {
         )
     }
     fn ews_item_xml(item_id: &str, change_key: &str, raw: &[u8]) -> String {
+        ews_item_xml_with_read(item_id, change_key, raw, None)
+    }
+    fn ews_item_xml_with_read(
+        item_id: &str,
+        change_key: &str,
+        raw: &[u8],
+        is_read: Option<bool>,
+    ) -> String {
+        let read_element = is_read
+            .map(|read| format!("<t:IsRead>{read}</t:IsRead>"))
+            .unwrap_or_default();
         ews_envelope(&format!(
-            r#"<m:GetItemResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages" xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types"><m:ResponseMessages><m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Message><t:ItemId Id="{item_id}" ChangeKey="{change_key}"/><t:MimeContent>{}</t:MimeContent></t:Message></m:Items></m:GetItemResponseMessage></m:ResponseMessages></m:GetItemResponse>"#,
+            r#"<m:GetItemResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages" xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types"><m:ResponseMessages><m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Message><t:ItemId Id="{item_id}" ChangeKey="{change_key}"/><t:MimeContent>{}</t:MimeContent>{read_element}</t:Message></m:Items></m:GetItemResponseMessage></m:ResponseMessages></m:GetItemResponse>"#,
             base64::engine::general_purpose::STANDARD.encode(raw)
+        ))
+    }
+    /// 合成 FindFolder 响应：(id, parent, display) 列表，供同名目录测试使用。
+    fn ews_find_folder_xml(entries: &[(&str, &str, &str)]) -> String {
+        let folders: String = entries
+            .iter()
+            .map(|(id, parent, display)| {
+                format!(
+                    r#"<t:Folder><t:FolderId Id="{id}"/><t:ParentFolderId Id="{parent}"/><t:DisplayName>{display}</t:DisplayName><t:FolderClass>IPF.Note</t:FolderClass></t:Folder>"#
+                )
+            })
+            .collect();
+        ews_envelope(&format!(
+            r#"<m:FindFolderResponse xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages" xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types"><m:ResponseMessages><m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder TotalItemsInView="{}" IncludesLastItemInRange="true"><t:Folders>{folders}</t:Folders></m:RootFolder></m:FindFolderResponseMessage></m:ResponseMessages></m:FindFolderResponse>"#,
+            entries.len()
         ))
     }
     fn ews_sync_page_xml(changes: &str, state: &str, more: bool) -> String {
@@ -3846,6 +3935,409 @@ mod tests {
         let t = ews_fake_transport(|_| panic!("无效端点不得发起请求"), seen);
         let err = ews_test_with_transport(&bad, "p", &t).unwrap_err();
         assert!(err.contains("account.editor.ewsUrlInvalid"), "err={err}");
+    }
+
+    #[test]
+    fn ews_sync_truncated_page_does_not_advance_state() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let page = ews_sync_page_xml(
+            r#"<t:Create><t:ItemId Id="ITEM_A" ChangeKey="CK1"/></t:Create>"#,
+            "S1",
+            false,
+        );
+        // 在 SyncState 元素之后、信封闭合之前截断：游标看似完整，响应并不完整。
+        let cut = page.find("</m:SyncState>").unwrap() + "</m:SyncState>".len();
+        let truncated = page[..cut].as_bytes().to_vec();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            move |soap| {
+                if soap.contains("FindFolder") {
+                    Ok((200, EWS_FOLDERS.to_vec()))
+                } else if soap.contains("SyncFolderItems") {
+                    Ok((200, truncated.clone()))
+                } else {
+                    panic!("截断页不得继续收取任何邮件")
+                }
+            },
+            seen,
+        );
+        let err = sync_ews_with_transport(&store, &a, "p", "INBOX", &t, || {}).unwrap_err();
+        assert!(err.contains("截断"), "err={err}");
+        assert!(store.ews_state(&a.id, "INBOX").unwrap().is_none());
+        assert!(!store.has_source(&a.id, "INBOX", "ews:ITEM_A").unwrap());
+    }
+    #[test]
+    fn ews_send_truncated_success_response_is_uncertain() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let draft = crate::tests::draft();
+        let full = ews_create_ok_xml();
+        // ResponseClass="Success" 刚出现响应即被截断：POST 可能已送达，
+        // 成功凭据不完整必须落 uncertain，保留草稿、绝不自动重发。
+        let marker = r#"ResponseClass="Success">"#;
+        let cut = full.find(marker).unwrap() + marker.len();
+        let truncated = full[..cut].as_bytes().to_vec();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(move |_| Ok((200, truncated.clone())), seen.clone());
+        let err = send_with(
+            &store,
+            &draft,
+            |_| Ok(ews_send_client(&a)),
+            |client, message| ews_deliver_with_transport(&client, &message.formatted(), &t),
+        )
+        .unwrap_err();
+        assert!(err.contains("成功凭据"), "err={err}");
+        assert_eq!(store.outbox().unwrap()[0].status, "uncertain");
+        assert_eq!(store.drafts().unwrap()[0].id, draft.id);
+        assert!(send_with(
+            &store,
+            &draft,
+            |_| Ok(()),
+            |(): (), _| panic!("结果不明不得自动重发"),
+        )
+        .is_err());
+        assert_eq!(seen.borrow().len(), 1);
+    }
+    #[test]
+    fn ews_sync_more_changes_numeric_one_requests_next_page() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        // XML Schema boolean 的 "1" 与 "true" 同义：必须继续请求下一页。
+        let page1 = ews_sync_page_xml("", "S1", false).replace(
+            "<m:MoreChangesAvailable>false</m:MoreChangesAvailable>",
+            "<m:MoreChangesAvailable>1</m:MoreChangesAvailable>",
+        );
+        let page2 = ews_sync_page_xml("", "S2", false);
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            move |soap| {
+                if soap.contains("FindFolder") {
+                    Ok((200, EWS_FOLDERS.to_vec()))
+                } else if soap.contains("<m:SyncState>S1</m:SyncState>") {
+                    Ok((200, page2.as_bytes().to_vec()))
+                } else {
+                    Ok((200, page1.as_bytes().to_vec()))
+                }
+            },
+            seen.clone(),
+        );
+        sync_ews_with_transport(&store, &a, "p", "INBOX", &t, || {}).unwrap();
+        assert_eq!(store.ews_state(&a.id, "INBOX").unwrap().unwrap(), "S2");
+        let bodies = seen.borrow();
+        assert_eq!(
+            bodies
+                .iter()
+                .filter(|s| s.contains("SyncFolderItems"))
+                .count(),
+            2
+        );
+    }
+    #[test]
+    fn ews_sync_applies_server_read_state_unless_local_intent_pending() {
+        let temp = tempfile::tempdir().unwrap();
+        let s = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        s.save_account(&a).unwrap();
+        s.ingest(&a, "INBOX", "ews:ITEM_A", &crate::tests::raw(), false)
+            .unwrap();
+        let mail_id = s
+            .source_mail_id(&a.id, "INBOX", "ews:ITEM_A")
+            .unwrap()
+            .unwrap();
+        s.ews_upsert_item(&a.id, "INBOX", "ITEM_A", "CK1", &mail_id)
+            .unwrap();
+        assert!(!s.mail(&mail_id).unwrap().is_read);
+        // 三次同步分别带回 IsRead=true / false / false；第三次前本地已有待回写意图。
+        let get_calls = std::rc::Rc::new(std::cell::Cell::new(0u32));
+        let count = get_calls.clone();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            move |soap| {
+                if soap.contains("FindFolder") {
+                    Ok((200, EWS_FOLDERS.to_vec()))
+                } else if soap.contains("SyncFolderItems") {
+                    let state = if soap.contains("<m:SyncState>S2</m:SyncState>") {
+                        "S3"
+                    } else if soap.contains("<m:SyncState>S1</m:SyncState>") {
+                        "S2"
+                    } else {
+                        "S1"
+                    };
+                    let page = ews_sync_page_xml(
+                        r#"<t:Update><t:ItemId Id="ITEM_A" ChangeKey="CKX"/></t:Update>"#,
+                        state,
+                        false,
+                    );
+                    Ok((200, page.into_bytes()))
+                } else if soap.contains("GetItem") {
+                    count.set(count.get() + 1);
+                    let read = count.get() == 1;
+                    Ok((
+                        200,
+                        ews_item_xml_with_read("ITEM_A", "CKX", &crate::tests::raw(), Some(read))
+                            .into_bytes(),
+                    ))
+                } else {
+                    panic!("未预期的 SOAP 请求")
+                }
+            },
+            seen,
+        );
+        // 第一次：其他设备已读 → 本地派生索引跟随，MIME 存档逐字节不变，不回写。
+        sync_ews_with_transport(&s, &a, "p", "INBOX", &t, || {}).unwrap();
+        assert!(s.mail(&mail_id).unwrap().is_read);
+        assert_eq!(
+            crate::archive::read_raw(&s.root, &s.mail(&mail_id).unwrap().hash).unwrap(),
+            crate::tests::raw()
+        );
+        assert_eq!(s.server_operations().unwrap().pending, 0);
+        // 第二次：其他设备改回未读 → 本地跟随。
+        sync_ews_with_transport(&s, &a, "p", "INBOX", &t, || {}).unwrap();
+        assert!(!s.mail(&mail_id).unwrap().is_read);
+        // 第三次：本地已点击已读且回写未完成 → 本地意图优先，服务器观察不得覆盖。
+        s.change_mail(&mail_id, "read", "true").unwrap();
+        assert_eq!(s.server_operations().unwrap().pending, 1);
+        sync_ews_with_transport(&s, &a, "p", "INBOX", &t, || {}).unwrap();
+        assert!(s.mail(&mail_id).unwrap().is_read);
+        assert_eq!(s.server_operations().unwrap().pending, 1);
+        assert_eq!(s.ews_state(&a.id, "INBOX").unwrap().unwrap(), "S3");
+    }
+    #[test]
+    fn ews_folder_descriptors_qualify_duplicate_display_names() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let rows = vec![
+            crate::ews::FolderRow {
+                id: "F-TEAM-A".into(),
+                display: "TeamA".into(),
+                class: "IPF.Note".into(),
+                parent: "AA-root".into(),
+            },
+            crate::ews::FolderRow {
+                id: "F-TEAM-B".into(),
+                display: "TeamB".into(),
+                class: "IPF.Note".into(),
+                parent: "AA-root".into(),
+            },
+            crate::ews::FolderRow {
+                id: "F-PROJ-A".into(),
+                display: "Projects".into(),
+                class: "IPF.Note".into(),
+                parent: "F-TEAM-A".into(),
+            },
+            crate::ews::FolderRow {
+                id: "F-PROJ-B".into(),
+                display: "Projects".into(),
+                class: "IPF.Note".into(),
+                parent: "F-TEAM-B".into(),
+            },
+            crate::ews::FolderRow {
+                id: "F-TOP".into(),
+                display: "Projects".into(),
+                class: "IPF.Note".into(),
+                parent: "AA-root".into(),
+            },
+        ];
+        let descriptors = ews_folder_descriptors(&rows);
+        let names: Vec<&str> = descriptors.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(
+            names,
+            vec![
+                "TeamA",
+                "TeamB",
+                "TeamA/Projects",
+                "TeamB/Projects",
+                "Projects"
+            ]
+        );
+        // 目录刷新不再因同名失败。
+        let folders: Vec<_> = descriptors
+            .iter()
+            .map(|d| crate::remote::listed_folder(&a.id, d))
+            .collect();
+        store.save_remote_folders(&a.id, &folders).unwrap();
+        assert_eq!(store.remote_folders(Some(&a.id)).unwrap().len(), 5);
+        // 规范名解析到正确的 FolderId；顶层同名目录优先按完整路径匹配。
+        assert_eq!(
+            ews_sync_folder_id(&rows, "TeamA/Projects").unwrap(),
+            "F-PROJ-A"
+        );
+        assert_eq!(
+            ews_sync_folder_id(&rows, "TeamB/Projects").unwrap(),
+            "F-PROJ-B"
+        );
+        assert_eq!(ews_sync_folder_id(&rows, "Projects").unwrap(), "F-TOP");
+        // 旧缓存的 DisplayName 在无歧义时仍可解析；有歧义绝不猜测。
+        assert_eq!(ews_sync_folder_id(&rows, "TeamA").unwrap(), "F-TEAM-A");
+        let ambiguous = vec![
+            rows[0].clone(),
+            rows[1].clone(),
+            rows[2].clone(),
+            rows[3].clone(),
+        ];
+        // 两个 Projects 的规范名都是带父路径的，旧显示名「Projects」有歧义。
+        assert!(ews_sync_folder_id(&ambiguous, "Projects").is_none());
+        // 父链成环时安全截断，不死循环。
+        let cyclic = vec![
+            crate::ews::FolderRow {
+                id: "C1".into(),
+                display: "LoopA".into(),
+                class: "IPF.Note".into(),
+                parent: "C2".into(),
+            },
+            crate::ews::FolderRow {
+                id: "C2".into(),
+                display: "LoopB".into(),
+                class: "IPF.Note".into(),
+                parent: "C1".into(),
+            },
+        ];
+        let cyclic_names: Vec<String> = ews_folder_descriptors(&cyclic)
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
+        assert_eq!(cyclic_names.len(), 2);
+        assert_ne!(cyclic_names[0], cyclic_names[1]);
+        // 完整路径仍冲突时追加短 id 片段兜底。
+        let collide = vec![
+            crate::ews::FolderRow {
+                id: "D1".into(),
+                display: "Dup".into(),
+                class: "IPF.Note".into(),
+                parent: "AA-root".into(),
+            },
+            crate::ews::FolderRow {
+                id: "D2".into(),
+                display: "Dup".into(),
+                class: "IPF.Note".into(),
+                parent: "AA-root".into(),
+            },
+        ];
+        let collide_names: Vec<String> = ews_folder_descriptors(&collide)
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
+        assert_eq!(collide_names[0], "Dup");
+        assert!(collide_names[1].starts_with("Dup#"), "{collide_names:?}");
+        assert_ne!(collide_names[0], collide_names[1]);
+    }
+    #[test]
+    fn ews_sync_resolves_hierarchy_qualified_folder_names() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let find_folder = ews_find_folder_xml(&[
+            ("F-INBOX", "AA-root", "收件箱"),
+            ("F-TEAM-A", "AA-root", "TeamA"),
+            ("F-PROJ-A", "F-TEAM-A", "Projects"),
+            ("F-PROJ-B", "F-TEAM-B", "Projects"),
+        ]);
+        let page = ews_sync_page_xml("", "P1", false);
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            move |soap| {
+                if soap.contains("FindFolder") {
+                    Ok((200, find_folder.as_bytes().to_vec()))
+                } else {
+                    Ok((200, page.as_bytes().to_vec()))
+                }
+            },
+            seen.clone(),
+        );
+        sync_ews_with_transport(&store, &a, "p", "TeamA/Projects", &t, || {}).unwrap();
+        assert!(seen
+            .borrow()
+            .iter()
+            .any(|s| s.contains("SyncFolderItems") && s.contains(r#"Id="F-PROJ-A""#)));
+        // 缺失父目录（F-TEAM-B 不在返回中）时按现有行安全构造路径。
+        sync_ews_with_transport(&store, &a, "p", "Projects", &t, || {}).unwrap();
+        assert!(seen
+            .borrow()
+            .iter()
+            .any(|s| s.contains("SyncFolderItems") && s.contains(r#"Id="F-PROJ-B""#)));
+    }
+    #[test]
+    fn ews_test_connection_rejects_login_page_and_empty_folder_list() {
+        let a = crate::tests::ews_account();
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        // 200 + HTML 登录页：无 SOAP 故障也不得判连接成功。
+        let t = ews_fake_transport(
+            |_| Ok((200, b"<html><body>Please sign in</body></html>".to_vec())),
+            seen.clone(),
+        );
+        let err = ews_test_with_transport(&a, "p", &t).unwrap_err();
+        assert!(err.contains("文件夹列表"), "err={err}");
+        // 200 + 空 FindFolderResponse（0 个文件夹）：同样不是有效端点。
+        let empty = ews_find_folder_xml(&[]);
+        let t = ews_fake_transport(move |_| Ok((200, empty.as_bytes().to_vec())), seen.clone());
+        let err = ews_test_with_transport(&a, "p", &t).unwrap_err();
+        assert!(err.contains("文件夹列表"), "err={err}");
+        // 有效 FindFolder 响应仍然通过。
+        let t = ews_fake_transport(|_| Ok((200, EWS_FOLDERS.to_vec())), seen);
+        ews_test_with_transport(&a, "p", &t).unwrap();
+    }
+    #[test]
+    fn ews_send_mime_carries_bcc_header_for_exchange_recipient_routing() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into()).unwrap();
+        let a = crate::tests::ews_account();
+        store.save_account(&a).unwrap();
+        let draft = crate::tests::draft();
+        assert!(draft.bcc.contains("private@example.com"));
+        // EWS CreateItem 只消费 MIME：Bcc 必须出现在提交的原件头里，
+        // 由 Exchange 按头部分类投递并在投递时去除 Bcc。
+        let message = build_prepared_message(&store, &a, &draft).unwrap();
+        let formatted = message.formatted();
+        let text = String::from_utf8_lossy(&formatted);
+        assert!(text.contains("Bcc: private@example.com"), "{text}");
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let t = ews_fake_transport(
+            |soap| {
+                assert!(soap.contains("CreateItem"));
+                Ok((200, ews_create_ok_xml().into_bytes()))
+            },
+            seen.clone(),
+        );
+        send_with(
+            &store,
+            &draft,
+            |_| Ok(ews_send_client(&a)),
+            |client, message| ews_deliver_with_transport(&client, &message.formatted(), &t),
+        )
+        .unwrap();
+        let bodies = seen.borrow();
+        assert_eq!(bodies.len(), 1);
+        let delivered = ews_mime_b64(&bodies[0]);
+        let delivered_text = String::from_utf8_lossy(&delivered);
+        assert!(
+            delivered_text.contains("Bcc: private@example.com"),
+            "{delivered_text}"
+        );
+        // outbox 冻结原件与投递字节一致。
+        let raw: Vec<u8> = store
+            .db()
+            .unwrap()
+            .query_row("SELECT raw FROM outbox WHERE id=?1", [&draft.id], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(raw, delivered);
+        // SMTP 路径不受影响：Bcc 仍只进信封、绝不进头部（既有防回归约束）。
+        let smtp_message =
+            build_prepared_message(&store, &crate::tests::account(), &draft).unwrap();
+        let smtp_formatted = smtp_message.formatted();
+        let smtp_text = String::from_utf8_lossy(&smtp_formatted);
+        assert!(!smtp_text.contains("Bcc:"));
     }
 
     fn idle_round(mode: &'static str) -> (Result<WatchOutcome>, usize, Vec<String>) {
